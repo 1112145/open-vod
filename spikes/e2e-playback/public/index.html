@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>open-vod spike</title>
+<style>
+  body { font: 14px/1.5 system-ui, sans-serif; max-width: 880px; margin: 24px auto; padding: 0 16px; color: #1d1d1f; }
+  table { border-collapse: collapse; width: 100%; margin-top: 16px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #ddd; vertical-align: top; }
+  .muted { color: #6e6e73; }
+  progress { width: 220px; vertical-align: middle; }
+  td a { margin-right: 10px; }
+</style>
+</head>
+<body>
+<h1>open-vod spike: upload to playback</h1>
+<p class="muted">Local test page (DEV_TOOLS=true). Uploads go straight to the bucket through presigned multipart URLs.</p>
+<p>
+  <input type="file" id="file" accept="video/*">
+  <button id="upload">Upload</button>
+  <progress id="progress" value="0" max="1"></progress>
+  <span id="status" class="muted"></span>
+</p>
+<table>
+  <thead><tr><th>Video</th><th>Status</th><th>Renditions</th><th>Play</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<script>
+const $ = (id) => document.getElementById(id);
+
+async function api(path, body) {
+  const init = body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) };
+  const res = await fetch("/dev/api" + path, init);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "HTTP " + res.status);
+  return data;
+}
+
+$("upload").onclick = async () => {
+  const file = $("file").files[0];
+  if (!file) return;
+  $("upload").disabled = true;
+  $("progress").value = 0;
+  try {
+    const video = await api("/videos", { title: file.name });
+    const up = await api("/videos/" + video.id + "/uploads", { size: file.size, contentType: file.type || "application/octet-stream" });
+    $("status").textContent = up.parts.length + " part(s) of " + up.partSize / 1048576 + " MiB";
+    const etags = [];
+    let next = 0;
+    let sent = 0;
+    const worker = async () => {
+      while (next < up.parts.length) {
+        const part = up.parts[next++];
+        const start = (part.partNumber - 1) * up.partSize;
+        const res = await fetch(part.url, { method: "PUT", body: file.slice(start, start + part.size) });
+        if (!res.ok) throw new Error("part " + part.partNumber + ": HTTP " + res.status);
+        const etag = res.headers.get("etag");
+        if (!etag) throw new Error("no ETag on part " + part.partNumber + " - the bucket CORS rule must expose ETag");
+        etags.push({ partNumber: part.partNumber, etag });
+        sent += part.size;
+        $("progress").value = sent / file.size;
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    await api("/videos/" + video.id + "/uploads/complete", { uploadId: up.uploadId, parts: etags });
+    $("status").textContent = "uploaded, processing…";
+  } catch (err) {
+    $("status").textContent = "failed: " + err.message;
+  } finally {
+    $("upload").disabled = false;
+    refresh();
+  }
+};
+
+async function refresh() {
+  const { videos } = await api("/videos");
+  $("rows").replaceChildren();
+  for (const v of videos) {
+    const tr = document.createElement("tr");
+    const cell = (text) => { const td = document.createElement("td"); td.textContent = text; tr.appendChild(td); return td; };
+    cell(v.title).title = v.id;
+    cell(v.status + (v.status === "processing" ? " " + (v.progress || 0) + "%" : "") + (v.error ? ": " + v.error : ""));
+    cell((v.renditions || []).map((r) => r.height + "p " + Math.round(r.bandwidth / 1000) + " kb/s").join(", "));
+    const play = cell("");
+    if (v.status === "ready") {
+      const links = [
+        ["auto", "/dev/play/" + v.id],
+        ["native", "/dev/play/" + v.id + "?engine=native"],
+        ["hls.js", "/dev/play/" + v.id + "?engine=hlsjs"],
+        ["in an iframe", "/dev/iframe?id=" + v.id],
+      ];
+      for (const [label, href] of links) {
+        const a = document.createElement("a");
+        a.href = href;
+        a.textContent = label;
+        a.target = "_blank";
+        play.appendChild(a);
+      }
+    }
+    $("rows").appendChild(tr);
+  }
+}
+
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

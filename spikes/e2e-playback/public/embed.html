@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>open-vod spike player</title>
+<style>
+  html, body { margin: 0; background: #000; color: #ccc; font: 13px/1.4 system-ui, sans-serif; }
+  .stage { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 75vh; }
+  video { width: 100%; height: 100%; background: #000; display: block; }
+  .wm { position: absolute; top: 10%; left: 10%; pointer-events: none; color: #fff; opacity: .35; font-size: 14px; transition: top 1.5s, left 1.5s; }
+  #log { margin: 0; padding: 8px 12px; white-space: pre-wrap; max-height: 25vh; overflow: auto; }
+</style>
+</head>
+<body>
+<div class="stage"><video id="video" controls playsinline></video><div class="wm" id="wm" hidden></div></div>
+<pre id="log"></pre>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.7.4/dist/hls.min.js"></script>
+<script>
+(async () => {
+  const params = new URLSearchParams(location.search);
+  const video = document.getElementById("video");
+  const logBox = document.getElementById("log");
+  const log = (msg) => { logBox.textContent += new Date().toISOString().slice(11, 19) + "  " + msg + "\n"; };
+
+  // The embed token comes from the customer's backend; here it is in the URL.
+  const res = await fetch("/play/sessions", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ token: params.get("token") || "" }),
+  });
+  const session = await res.json();
+  if (!res.ok) { log("session refused: " + (session.error || res.status)); return; }
+  log("session " + session.sessionId.slice(0, 8) + "…, expires " + session.expiresAt);
+  if (session.watermark) watermark(session.watermark);
+
+  // Apple devices play HLS natively, which is the path most likely to break; elsewhere hls.js.
+  const nativeHls = video.canPlayType("application/vnd.apple.mpegurl") !== "";
+  const hlsJs = !!(window.Hls && Hls.isSupported());
+  const apple = navigator.vendor === "Apple Computer, Inc.";
+  let engine = params.get("engine") || (nativeHls && (apple || !hlsJs) ? "native" : "hlsjs");
+  if (engine === "hlsjs" && !hlsJs) engine = nativeHls ? "native" : "none";
+  log("engine " + engine + " (native HLS: " + (nativeHls ? "yes" : "no") + ", hls.js: " + (hlsJs ? "yes" : "no") + ")");
+
+  video.addEventListener("loadedmetadata", () => log("metadata " + video.videoWidth + "x" + video.videoHeight + ", " + video.duration.toFixed(1) + " s"));
+  video.addEventListener("resize", () => log("picture " + video.videoWidth + "x" + video.videoHeight));
+  video.addEventListener("playing", () => log("playing"));
+  video.addEventListener("seeked", () => log("seeked to " + video.currentTime.toFixed(1) + " s"));
+  video.addEventListener("error", () => log("video error " + (video.error ? video.error.code + " " + video.error.message : "")));
+
+  if (engine === "native") {
+    video.src = session.playlistUrl;
+  } else if (engine === "hlsjs") {
+    const hls = new Hls();
+    hls.on(Hls.Events.KEY_LOADED, () => log("key loaded"));
+    hls.on(Hls.Events.LEVEL_SWITCHED, (_, d) => log("level " + hls.levels[d.level].height + "p"));
+    hls.on(Hls.Events.ERROR, (_, d) => log("error " + d.type + " " + d.details + (d.fatal ? " (fatal)" : "")));
+    hls.loadSource(session.playlistUrl);
+    hls.attachMedia(video);
+  } else {
+    log("this browser cannot play HLS");
+  }
+
+  function watermark(text) {
+    const el = document.getElementById("wm");
+    el.textContent = text;
+    el.hidden = false;
+    const move = () => { el.style.top = (5 + Math.random() * 80) + "%"; el.style.left = (5 + Math.random() * 70) + "%"; };
+    move();
+    setInterval(move, 5000);
+  }
+})();
+</script>
+</body>
+</html>

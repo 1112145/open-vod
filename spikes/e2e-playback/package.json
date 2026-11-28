@@ -1,0 +1,27 @@
+{
+  "name": "@open-vod/spike-e2e-playback",
+  "private": true,
+  "description": "Throwaway spike: one video from multipart upload to AES-128 HLS playback",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "start": "node --import tsx src/server.ts",
+    "setup:s3": "node --import tsx scripts/setup-s3.ts",
+    "e2e": "node --import tsx scripts/e2e.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1179.0",
+    "@aws-sdk/s3-request-presigner": "^3.1179.0",
+    "@hono/node-server": "^2.1.11",
+    "hono": "^4.13.23",
+    "tsx": "^4.23.15"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "typescript": "^7.0.2"
+  }
+}

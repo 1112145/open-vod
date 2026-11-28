@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>open-vod spike: iframe embed</title>
+<style>
+  body { font: 14px/1.5 system-ui, sans-serif; max-width: 880px; margin: 24px auto; padding: 0 16px; }
+  .frame { position: relative; aspect-ratio: 4 / 3; }
+  iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
+</style>
+</head>
+<body>
+<h1>Embedded in an iframe</h1>
+<p>The same embed page, loaded the way a customer's site would load it.</p>
+<div class="frame">
+  <iframe id="player" allow="encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>
+</div>
+<script>
+(async () => {
+  const id = new URLSearchParams(location.search).get("id") || "";
+  const res = await fetch("/dev/embed-url/" + encodeURIComponent(id));
+  const { url } = await res.json();
+  document.getElementById("player").src = url;
+})();
+</script>
+</body>
+</html>
