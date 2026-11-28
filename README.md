@@ -1,0 +1,74 @@
+# open-vod
+
+Self-hosted, open-source video platform: upload, manage, transcode, AES-128 encrypted HLS, any S3-compatible storage, any CDN, and an embeddable player. Think of the core of Bunny Stream, running on your own infrastructure.
+
+> **Status: pre-alpha, specification only.** This repository currently holds the behaviour specifications in [`bdd/`](bdd/). Source code will be added later.
+
+## What it does
+
+- **Upload** large files straight from the browser to object storage (S3 multipart, resumable), or bulk-import a folder from the CLI.
+- **Manage** videos in libraries and nested collections; replace a source file without breaking embeds.
+- **Transcode** once into a clean H.264/AAC ladder (360p–1080p, capped CRF, aligned keyframes).
+- **Package** as HLS with 6-second MPEG-TS segments encrypted with AES-128; content keys never leave the database.
+- **Protect** playback with short-lived sessions, a key server, signed embed tokens, a domain allowlist and a dynamic watermark.
+- **Deliver** through any S3-compatible storage (Cloudflare R2, AWS S3, Backblaze B2, Garage, SeaweedFS…) and a CDN driver chosen by environment variables.
+- **Play** on any modern browser with an hls.js-based player that embeds as an iframe and emits player.js events.
+
+AES-128 is not DRM. The specs in [`bdd/features/protection/`](bdd/features/protection/) state what it stops and what it does not. The design keeps a path open to Widevine and FairPlay later without re-encoding.
+
+## Design principles
+
+1. **Runs on one machine.** `docker compose up` starts everything; scale by adding workers.
+2. **Few moving parts.** Postgres and one object storage are the only hard dependencies; the job queue lives in Postgres.
+3. **No lock-in.** Storage and CDN are drivers selected by environment variables.
+4. **Secure by default.** Segments are always encrypted; keys only travel through the key server.
+5. **Transcode once, package many times.** Clean renditions are kept so packaging can be redone (DRM, DASH) without re-encoding.
+6. **The API is the product.** Everything the dashboard does is available through a documented REST API.
+7. **Honest about limits.** The docs say plainly what AES-128 protects against.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Ingest
+    Admin[Dashboard or CLI] -->|create, presign| API[API /v1]
+    Admin -->|PUT parts| Private[(Private bucket)]
+    API -->|jobs| PG[(Postgres)]
+    PG <-->|jobs, wrapped keys| Worker[Worker + FFmpeg]
+    Worker <-->|source, clean renditions| Private
+    Worker -->|encrypted segments| Media[(Media bucket)]
+  end
+  subgraph Playback
+    Site[Embedding site] -->|iframe + signed token| Player[Player on hls.js]
+    Player <-->|playlists, keys| Play[Playback and key server]
+    Player -->|segments| CDN[CDN]
+    Media --> CDN
+    Play --- PG
+  end
+```
+
+Viewers fetch encrypted segments from the CDN. Playlists and keys only come from the API, and only for a valid playback session.
+
+## Repository layout
+
+```
+bdd/
+  README.md     conventions, tags and glossary
+  features/     Gherkin specifications, one folder per capability
+```
+
+Planned, not created yet: `apps/` (api, worker, dashboard, player), `packages/` (core, sdk-js, embed-sdk), `cli/`, `deploy/` (compose, helm), `docs/`, `examples/`.
+
+## Roadmap
+
+| Milestone | Scope |
+| --- | --- |
+| v0.1 | One library: upload, transcode, AES-128 HLS, key server, embed, watermark, basic dashboard, `cloudflare` and `generic` CDN drivers |
+| v0.2–v0.4 | Multiple libraries, scoped API keys, OpenAPI and SDK, webhooks, strict mode, `cloudfront` and `bunny` drivers, seek previews, analytics, Helm chart |
+| v1.0 | Stable API, complete self-hosting docs, external security review |
+
+Every scenario is tagged with the milestone that must make it pass (`@v0.1`, `@v0.2`).
+
+## License
+
+Not decided yet. The current proposal is AGPL-3.0 for the server and MIT for the player and SDKs. Until a `LICENSE` file is added, all rights are reserved.

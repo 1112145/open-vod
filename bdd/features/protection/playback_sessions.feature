@@ -1,0 +1,54 @@
+@security @playback
+Feature: Playback sessions
+  A viewer can only play through a short-lived session that ties
+  one video, one viewer and one embedding origin together.
+
+  Background:
+    Given a library "Training" with an embed secret
+    And the library allows the origin "https://learn.example.com"
+    And a ready video "v1" in library "Training"
+
+  @v0.1
+  Scenario: Exchange a signed embed token for a playback session
+    Given an embed token for video "v1", viewer "u-42" and watermark "u42@example.com", signed with the embed secret and expiring in 1 hour
+    When the player exchanges the token
+    Then a playback session is created for video "v1" and viewer "u-42"
+    And the response contains a session token and a manifest URL
+
+  @v0.1
+  Scenario Outline: Bad embed tokens are refused
+    Given an embed token for video "v1" that <problem>
+    When the player exchanges the token
+    Then the request fails with error "<error>"
+    And no playback session is created
+
+    Examples:
+      | problem                       | error          |
+      | is signed with another secret | invalid_token  |
+      | expired 1 minute ago          | token_expired  |
+      | was issued for video "v2"     | video_mismatch |
+
+  @v0.1
+  Scenario: Deleted videos cannot be played
+    Given video "v1" has been deleted
+    When the player exchanges a valid embed token for video "v1"
+    Then the request fails with error "video_not_found"
+
+  @v0.1
+  Scenario: A server creates a session for a native app
+    Given I am authenticated with an API key of library "Training"
+    When I create a playback session for video "v1" and viewer "u-42"
+    Then the response contains a manifest URL that plays in a native HLS player
+
+  @v0.1
+  Scenario: A revoked session stops at the next key request
+    Given an active playback session for video "v1"
+    When an admin revokes the session
+    Then the next key request of that session fails with status 403
+
+  @v0.2
+  Scenario: Concurrent sessions per viewer are limited
+    Given the library allows 2 concurrent sessions per viewer
+    And viewer "u-42" has 2 active sessions
+    When viewer "u-42" starts a third session
+    Then the request fails with error "too_many_sessions"
