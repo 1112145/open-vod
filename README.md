@@ -63,11 +63,13 @@ Planned, not created yet: `apps/` (api, worker, dashboard, player), `packages/` 
 
 | Milestone | Scope |
 | --- | --- |
-| v0.1 | One library: upload, transcode, AES-128 HLS, key server, embed, watermark, basic dashboard, `cloudflare` and `generic` CDN drivers |
-| v0.2–v0.4 | Multiple libraries, scoped API keys, OpenAPI and SDK, webhooks, strict mode, `cloudfront` and `bunny` drivers, seek previews, analytics, Helm chart |
-| v1.0 | Stable API, complete self-hosting docs, external security review |
+| [v0.1](https://github.com/1112145/open-vod/milestone/1) | One library: upload, transcode, AES-128 HLS, key server, embed, watermark, basic dashboard, `cloudflare` and `generic` CDN drivers |
+| [v0.2](https://github.com/1112145/open-vod/milestone/2) | Multiple libraries, scoped API keys, OpenAPI and SDK, webhooks, strict mode, signed segment URLs, `cloudfront` and `bunny` drivers, seek previews, captions and chapters |
+| [v0.3](https://github.com/1112145/open-vod/milestone/3) | Chunked parallel encoding, NVENC, progressive availability, Helm chart |
+| [v0.4](https://github.com/1112145/open-vod/milestone/4) | Analytics: views, watch time, bandwidth |
+| [v1.0](https://github.com/1112145/open-vod/milestone/5) | Stable API, complete self-hosting docs, external security review |
 
-Every scenario is tagged with the milestone that must make it pass (`@v0.1`, `@v0.2`).
+Progress is tracked in the [Roadmap issue](https://github.com/1112145/open-vod/issues/1). Every scenario is tagged with the milestone that must make it pass (`@v0.1`, `@v0.2`).
 
 ## License
 
