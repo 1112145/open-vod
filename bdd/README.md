@@ -13,6 +13,7 @@ features/
   playback/     embed, player controls, player events, compatibility
   delivery/     storage and CDN drivers
   api/          API keys, webhooks
+  auth/         dashboard sign-in, users and roles, audit log
   dashboard/    admin dashboard
   operations/   self-hosting, backup and restore
 ```
@@ -22,7 +23,7 @@ features/
 | Tag | Meaning |
 | --- | --- |
 | `@v0.1`, `@v0.2` | Milestone that must make the scenario pass |
-| `@upload`, `@library`, `@processing`, `@security`, `@playback`, `@delivery`, `@api`, `@dashboard`, `@ops` | Area |
+| `@upload`, `@library`, `@processing`, `@security`, `@playback`, `@delivery`, `@api`, `@auth`, `@dashboard`, `@ops` | Area |
 | `@e2e` | Needs a real browser |
 | `@compat` | Runs on the device matrix before each release |
 | `@cli` | Drives the command-line tool |

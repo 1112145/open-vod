@@ -1,9 +1,10 @@
 @v0.1 @dashboard @e2e
 Feature: Admin dashboard
   The dashboard is a client of the public API; it can do nothing the API cannot.
+  Signing in and roles are specified in auth/.
 
   Background:
-    Given I am signed in to the dashboard
+    Given I am signed in as an "editor"
 
   Scenario: Upload from the dashboard
     When I drop a video file on the upload area

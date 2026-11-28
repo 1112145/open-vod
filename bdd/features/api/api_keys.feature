@@ -7,6 +7,14 @@ Feature: API keys
     And only a hash of the key is stored
 
   @v0.1
+  Scenario: A playback-only key can do nothing else
+    Given an API key of library "Training" with the scope "playback"
+    When I create a playback session with that key
+    Then the session is created
+    When I delete a video with that key
+    Then the response status is 403
+
+  @v0.1
   Scenario: A revoked key stops working
     Given an API key that was revoked
     When I list videos with that key

@@ -52,3 +52,11 @@ Feature: Playback sessions
     And viewer "u-42" has 2 active sessions
     When viewer "u-42" starts a third session
     Then the request fails with error "too_many_sessions"
+
+  @v0.2
+  Scenario: Rotating the embed secret does not break live embeds
+    Given the library has an embed secret with key ID "k1"
+    When an owner adds a new embed secret with key ID "k2"
+    Then embed tokens signed with "k1" or "k2" are both accepted
+    When the owner retires "k1"
+    Then embed tokens signed with "k1" are refused with error "invalid_token"
