@@ -13,7 +13,7 @@ Self-hosted, open-source video platform: upload, manage, transcode, AES-128 encr
 - **Protect** playback with short-lived sessions, a key server, signed embed tokens, a domain allowlist and a dynamic watermark.
 - **Deliver** through any S3-compatible storage (Cloudflare R2, AWS S3, Backblaze B2, Garage, SeaweedFS…) and a CDN driver chosen by environment variables.
 - **Play** on any modern browser with an hls.js-based player that embeds as an iframe and emits player.js events.
-- **Control access** with dashboard accounts and roles for people, scoped API keys for your backend, and an audit log.
+- **Control access** with built-in accounts or any OpenID Connect provider (Keycloak, authentik, Zitadel, Microsoft Entra ID, Google…), configured with `AUTH_PROVIDERS` the way Directus does it, roles mapped from your groups, scoped API keys for your backend, and an audit log.
 
 AES-128 is not DRM. The specs in [`bdd/features/protection/`](bdd/features/protection/) state what it stops and what it does not. The design keeps a path open to Widevine and FairPlay later without re-encoding.
 
@@ -64,8 +64,8 @@ Planned, not created yet: `apps/` (api, worker, dashboard, player), `packages/` 
 
 | Milestone | Scope |
 | --- | --- |
-| [v0.1](https://github.com/1112145/open-vod/milestone/1) | One library: upload, transcode, AES-128 HLS, key server, embed, watermark, basic dashboard with sign-in and owner/editor roles, `cloudflare` and `generic` CDN drivers |
-| [v0.2](https://github.com/1112145/open-vod/milestone/2) | Multiple libraries with library-scoped API keys and roles, two-factor sign-in, OIDC single sign-on, audit log, OpenAPI and SDK, webhooks, strict mode, signed segment URLs, `cloudfront` and `bunny` drivers, seek previews, captions and chapters |
+| [v0.1](https://github.com/1112145/open-vod/milestone/1) | One library: upload, transcode, AES-128 HLS, key server, embed, watermark, basic dashboard with sign-in through built-in accounts or any OpenID Connect provider, owner/editor roles, `cloudflare` and `generic` CDN drivers |
+| [v0.2](https://github.com/1112145/open-vod/milestone/2) | Multiple libraries with library-scoped API keys and roles, OAuth 2.0 and trusted-header sign-in, provider tokens for the API, two-factor sign-in, audit log, OpenAPI and SDK, webhooks, strict mode, signed segment URLs, `cloudfront` and `bunny` drivers, seek previews, captions and chapters |
 | [v0.3](https://github.com/1112145/open-vod/milestone/3) | Chunked parallel encoding, NVENC, progressive availability, Helm chart |
 | [v0.4](https://github.com/1112145/open-vod/milestone/4) | Analytics: views, watch time, bandwidth |
 | [v1.0](https://github.com/1112145/open-vod/milestone/5) | Stable API, complete self-hosting docs, external security review |

@@ -13,7 +13,7 @@ features/
   playback/     embed, player controls, player events, compatibility
   delivery/     storage and CDN drivers
   api/          API keys, webhooks
-  auth/         dashboard sign-in, users and roles, audit log
+  auth/         dashboard sign-in, identity providers, users and roles, audit log
   dashboard/    admin dashboard
   operations/   self-hosting, backup and restore
 ```
@@ -42,6 +42,8 @@ A tag on a feature applies to all of its scenarios. Features that mix milestones
 - **Playback session**: what the player gets in exchange for an embed token. It scopes playlists and key requests to one video, one viewer and one origin.
 - **Key server**: the API endpoint that returns a content key for a valid session.
 - **Strict mode**: the key server wraps each key for the session, so only the project's player can unwrap it.
+- **Provider**: one way to sign in to the dashboard, listed in `AUTH_PROVIDERS` and set up with `AUTH_<NAME>_*` variables named as in Directus. Its driver says how it works: `local` (email and password), `openid`, and later `oauth2` and `header`.
+- **Role mapping**: `AUTH_<NAME>_ROLE_MAPPING`, a JSON object from a provider's group names to open-vod roles (`owner`, `editor`).
 
 ## Writing scenarios
 

@@ -1,6 +1,8 @@
 @auth @security
 Feature: Users and roles
   Owners manage people, API keys and library settings. Editors manage videos.
+  A role is set in the dashboard or comes from a provider's role mapping
+  (identity_providers.feature); what a role allows never depends on how someone signed in.
 
   @v0.1
   Scenario Outline: What each role can do
@@ -27,7 +29,7 @@ Feature: Users and roles
     When I add the user "editor@example.com" with the role "editor"
     Then I get an invitation link to copy
     And the link works once and expires after 48 hours
-    And "editor@example.com" sets their own password through the link
+    And "editor@example.com" either sets a password through the link or signs in through a provider with that verified email
 
   @v0.1
   Scenario: The last owner cannot be removed
@@ -46,3 +48,9 @@ Feature: Users and roles
     Given "editor@example.com" is an editor of library "Training" only
     When they open the dashboard
     Then they only see library "Training"
+
+  @v0.2
+  Scenario: Library roles can come from provider groups
+    Given the provider "company" maps the group "training-editors" to "editor" in library "Training"
+    When a member of "training-editors" signs in through "company"
+    Then they are an editor of library "Training" only
