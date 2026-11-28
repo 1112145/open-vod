@@ -74,4 +74,9 @@ Progress is tracked in the [Roadmap issue](https://github.com/1112145/open-vod/i
 
 ## License
 
-Not decided yet. The current proposal is AGPL-3.0 for the server and MIT for the player and SDKs. Until a `LICENSE` file is added, all rights are reserved.
+- Server side (`apps/api`, `apps/worker`, `apps/dashboard`, `packages/core`, `cli`): [AGPL-3.0-only](LICENSE).
+- Player and client libraries (`apps/player`, `packages/sdk-js`, `packages/embed-sdk`): MIT. Each of these carries its own `LICENSE` file.
+
+Sites and apps that embed the player or call the API are not bound by the AGPL. Anyone who runs a modified server for other people must publish their changes.
+
+Contributions come in under the same licenses, with a [DCO](CONTRIBUTING.md#developer-certificate-of-origin) sign-off; there is no CLA.
