@@ -1,0 +1,119 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-openvod}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-openvod}
+      POSTGRES_DB: ${POSTGRES_DB:-openvod}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-openvod} -d ${POSTGRES_DB:-openvod}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  garage:
+    image: dxflrs/garage:v1.0.1
+    profiles: ["local-s3"]
+    ports:
+      - "3900:3900"
+      - "3902:3902"
+      - "3903:3903"
+    volumes:
+      - ./garage.toml:/etc/garage.toml:ro
+      - garage_meta:/var/lib/garage/meta
+      - garage_data:/var/lib/garage/data
+
+  api:
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+      target: prod
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: 3000
+      DATABASE_URL: ${DATABASE_URL:-postgres://openvod:openvod@postgres:5432/openvod}
+      KEY_ENCRYPTION_KEY: ${KEY_ENCRYPTION_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-s3}
+      S3_ENDPOINT: ${S3_ENDPOINT:-http://garage:3900}
+      S3_REGION: ${S3_REGION:-garage}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-GKdev00000000000000000000}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
+      S3_BUCKET_PRIVATE: ${S3_BUCKET_PRIVATE:-open-vod-private}
+      S3_BUCKET_MEDIA: ${S3_BUCKET_MEDIA:-open-vod-media}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
+      CDN_DRIVER: ${CDN_DRIVER:-generic}
+      CDN_BASE_URL: ${CDN_BASE_URL:-http://localhost:3902}
+      AUTH_PROVIDERS: ${AUTH_PROVIDERS:-local}
+      AUTH_DISABLE_DEFAULT: ${AUTH_DISABLE_DEFAULT:-false}
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: apps/worker/Dockerfile
+      target: prod
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgres://openvod:openvod@postgres:5432/openvod}
+      KEY_ENCRYPTION_KEY: ${KEY_ENCRYPTION_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-s3}
+      S3_ENDPOINT: ${S3_ENDPOINT:-http://garage:3900}
+      S3_REGION: ${S3_REGION:-garage}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-GKdev00000000000000000000}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
+      S3_BUCKET_PRIVATE: ${S3_BUCKET_PRIVATE:-open-vod-private}
+      S3_BUCKET_MEDIA: ${S3_BUCKET_MEDIA:-open-vod-media}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
+      CDN_DRIVER: ${CDN_DRIVER:-generic}
+      CDN_BASE_URL: ${CDN_BASE_URL:-http://localhost:3902}
+      AUTH_PROVIDERS: ${AUTH_PROVIDERS:-local}
+      AUTH_DISABLE_DEFAULT: ${AUTH_DISABLE_DEFAULT:-false}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  dashboard:
+    build:
+      context: ../..
+      dockerfile: apps/dashboard/Dockerfile
+      target: prod
+    ports:
+      - "5173:80"
+    depends_on:
+      - api
+
+  player:
+    build:
+      context: ../..
+      dockerfile: apps/player/Dockerfile
+      target: prod
+    ports:
+      - "5174:80"
+
+volumes:
+  postgres_data:
+  garage_meta:
+  garage_data:
