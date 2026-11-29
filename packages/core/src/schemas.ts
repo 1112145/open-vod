@@ -49,3 +49,88 @@ export type CdnDriver = z.infer<typeof CdnDriverSchema>;
 
 export const AuthProviderDriverSchema = z.enum(["local", "openid"]);
 export type AuthProviderDriver = z.infer<typeof AuthProviderDriverSchema>;
+
+export const JobQueueNameSchema = z.enum([
+  "probe",
+  "transcode",
+  "package",
+  "image",
+  "webhook",
+]);
+export type JobQueueName = z.infer<typeof JobQueueNameSchema>;
+
+export const JobStatusSchema = z.enum([
+  "queued",
+  "active",
+  "retrying",
+  "completed",
+  "failed",
+]);
+export type JobStatus = z.infer<typeof JobStatusSchema>;
+
+export const RenditionInputSchema = z.object({
+  name: z.string().min(1),
+  key: z.string().min(1),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  frameRate: z.number().positive(),
+  hasAudio: z.boolean().default(true),
+});
+export type RenditionInput = z.infer<typeof RenditionInputSchema>;
+
+export const ProbeJobDataSchema = z.object({
+  jobId: z.string().uuid(),
+  videoId: z.string().uuid(),
+  version: z.number().int().positive().default(1),
+  sourceKey: z.string().min(1),
+  maxDurationSeconds: z.number().int().positive().optional(),
+  chainTranscode: z.boolean().default(true),
+  chainPackage: z.boolean().default(true),
+  priority: z.number().int().optional(),
+});
+export type ProbeJobData = z.infer<typeof ProbeJobDataSchema>;
+
+export const TranscodeJobDataSchema = z.object({
+  jobId: z.string().uuid(),
+  videoId: z.string().uuid(),
+  version: z.number().int().positive().default(1),
+  sourceKey: z.string().min(1),
+  durationSeconds: z.number().nonnegative().optional(),
+  width: z.number().int().positive().optional(),
+  height: z.number().int().positive().optional(),
+  fps: z.number().positive().optional(),
+  hasAudio: z.boolean().optional(),
+  chainPackage: z.boolean().default(true),
+  priority: z.number().int().optional(),
+});
+export type TranscodeJobData = z.infer<typeof TranscodeJobDataSchema>;
+
+export const PackageJobDataSchema = z.object({
+  jobId: z.string().uuid(),
+  videoId: z.string().uuid(),
+  version: z.number().int().positive().default(1),
+  renditions: z.array(RenditionInputSchema).min(1),
+  durationSeconds: z.number().nonnegative().optional(),
+  keyRotationSegments: z.number().int().nonnegative().default(0),
+  markVideoReady: z.boolean().default(true),
+});
+export type PackageJobData = z.infer<typeof PackageJobDataSchema>;
+
+export const ImageJobDataSchema = z.object({
+  jobId: z.string().uuid(),
+  videoId: z.string().uuid(),
+  version: z.number().int().positive().default(1),
+  sourceKey: z.string().min(1),
+  durationSeconds: z.number().nonnegative().optional(),
+});
+export type ImageJobData = z.infer<typeof ImageJobDataSchema>;
+
+export const WebhookJobDataSchema = z.object({
+  jobId: z.string().uuid().optional(),
+  libraryId: z.string().uuid().optional(),
+  videoId: z.string().uuid().optional(),
+  event: z.string().min(1),
+  payload: z.record(z.string(), z.unknown()).default({}),
+  webhookUrl: z.string().url().optional(),
+});
+export type WebhookJobData = z.infer<typeof WebhookJobDataSchema>;

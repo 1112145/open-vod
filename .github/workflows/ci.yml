@@ -74,7 +74,7 @@ jobs:
         run: |
           pnpm test:bdd:stack -- \
             --tags "@v0.1 and not @e2e" \
-            --name "^(Health and readiness|Metrics for monitoring|Segment URLs use the configured CDN|Switching CDN only takes a restart|The Cloudflare driver only accepts R2 as origin)$" \
+            --name "^(Health and readiness|Metrics for monitoring|Segment URLs use the configured CDN|Switching CDN only takes a restart|The Cloudflare driver only accepts R2 as origin|A failing job is retried before the video fails|A crashed job leaves no partial output|Several workers share the queue)$" \
             --e2e-smoke
 
   ci:

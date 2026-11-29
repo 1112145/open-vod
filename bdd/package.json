@@ -12,10 +12,16 @@
     "lint": "tsc --noEmit && tsx scripts/check-features.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1179.0",
     "@cucumber/cucumber": "^13.3.0",
     "@cucumber/gherkin": "^42.0.1",
     "@cucumber/messages": "^34.2.1",
     "@open-vod/core": "workspace:*",
+    "pg": "^8.23.1",
+    "pg-boss": "^12.40.0",
     "playwright": "^1.65.1"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1"
   }
 }

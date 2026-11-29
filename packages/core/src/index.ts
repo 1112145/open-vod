@@ -5,4 +5,5 @@ export * from "./db/migrator.js";
 export * from "./db/types.js";
 export * from "./env.js";
 export * from "./id.js";
+export * from "./jobs.js";
 export * from "./schemas.js";

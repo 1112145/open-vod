@@ -59,6 +59,9 @@ export const EnvSchema = z
     CDN_BASE_URL: OptionalTrimmedStringSchema,
     AUTH_PROVIDERS: z.string().default("local"),
     AUTH_DISABLE_DEFAULT: BooleanStringSchema,
+    WORKER_CONCURRENCY: z.coerce.number().int().positive().default(1),
+    WORKER_POLL_INTERVAL_SECONDS: z.coerce.number().min(0.5).default(2),
+    MAX_VIDEO_DURATION_SECONDS: z.coerce.number().int().positive().default(14_400),
   })
   .superRefine((data, ctx) => {
     if (data.CDN_DRIVER !== "none" && !data.CDN_BASE_URL) {
