@@ -10,7 +10,8 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "migrate": "tsx --conditions=development src/index.ts migrate"
   },
   "dependencies": {
     "@open-vod/core": "workspace:*",

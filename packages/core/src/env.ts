@@ -5,6 +5,7 @@ import {
   isCloudflareR2Endpoint,
   isValidHttpUrl,
 } from "./cdn.js";
+import { parseMasterKey } from "./crypto.js";
 import { CdnDriverSchema, StorageDriverSchema } from "./schemas.js";
 
 const BooleanStringSchema = z
@@ -20,12 +21,32 @@ const OptionalTrimmedStringSchema = z
     return trimmed ? trimmed : undefined;
   });
 
+const MasterKeyStringSchema = z
+  .string()
+  .min(1, "KEY_ENCRYPTION_KEY is required")
+  .superRefine((value, ctx) => {
+    try {
+      parseMasterKey(value);
+    } catch (error) {
+      ctx.addIssue({
+        code: "custom",
+        message: error instanceof Error ? error.message : "Invalid KEY_ENCRYPTION_KEY",
+      });
+    }
+  });
+
+export const MigrationEnvSchema = z.object({
+  DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
+});
+
+export type MigrationEnv = z.infer<typeof MigrationEnvSchema>;
+
 export const EnvSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
     PORT: z.coerce.number().int().positive().default(3000),
     DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
-    KEY_ENCRYPTION_KEY: z.string().min(1, "KEY_ENCRYPTION_KEY is required"),
+    KEY_ENCRYPTION_KEY: MasterKeyStringSchema,
     STORAGE_DRIVER: StorageDriverSchema.default("s3"),
     S3_ENDPOINT: z.string().min(1, "S3_ENDPOINT is required"),
     S3_REGION: z.string().min(1).default("garage"),
@@ -76,7 +97,7 @@ export const EnvSchema = z
           message:
             error instanceof Error
               ? error.message
-              : "Invalid S3 settings for CDN_DRIVER=\"none\"",
+              : 'Invalid S3 settings for CDN_DRIVER="none"',
         });
       }
     }
@@ -84,14 +105,26 @@ export const EnvSchema = z
 
 export type AppEnv = z.infer<typeof EnvSchema>;
 
+function formatZodIssues(issues: z.ZodIssue[]): string {
+  return issues.map((issue) => `${issue.path.join(".") || "env"}: ${issue.message}`).join("; ");
+}
+
 /** Parses and validates runtime environment variables at service startup. */
 export function parseEnv(source: Record<string, string | undefined> = process.env): AppEnv {
   const result = EnvSchema.safeParse(source);
   if (!result.success) {
-    const details = result.error.issues
-      .map((issue) => `${issue.path.join(".") || "env"}: ${issue.message}`)
-      .join("; ");
-    throw new Error(`Invalid environment configuration: ${details}`);
+    throw new Error(`Invalid environment configuration: ${formatZodIssues(result.error.issues)}`);
+  }
+  return result.data;
+}
+
+/** Parses and validates minimal database environment configuration for migrations. */
+export function parseMigrationEnv(
+  source: Record<string, string | undefined> = process.env,
+): MigrationEnv {
+  const result = MigrationEnvSchema.safeParse(source);
+  if (!result.success) {
+    throw new Error(`Invalid environment configuration: ${formatZodIssues(result.error.issues)}`);
   }
   return result.data;
 }
