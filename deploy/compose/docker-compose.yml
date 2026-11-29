@@ -27,6 +27,26 @@ services:
       - garage_meta:/var/lib/garage/meta
       - garage_data:/var/lib/garage/data
 
+  garage-init:
+    image: node:22-bookworm-slim
+    profiles: ["local-s3"]
+    depends_on:
+      - garage
+    restart: "no"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      GARAGE_ADMIN_URL: http://garage:3903
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:-dev-garage-admin-token}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-GK000000000000000000000001}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
+      S3_BUCKET_PRIVATE: ${S3_BUCKET_PRIVATE:-open-vod-private}
+      S3_BUCKET_MEDIA: ${S3_BUCKET_MEDIA:-open-vod-media}
+    volumes:
+      - ./init-garage.mjs:/init-garage.mjs:ro
+    command: ["node", "/init-garage.mjs"]
+
   api:
     build:
       context: ../..
@@ -36,13 +56,13 @@ services:
       - path: .env
         required: false
     environment:
-      PORT: 3000
+      PORT: ${PORT:-3000}
       DATABASE_URL: ${DATABASE_URL:-postgres://openvod:openvod@postgres:5432/openvod}
       KEY_ENCRYPTION_KEY: ${KEY_ENCRYPTION_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
       STORAGE_DRIVER: ${STORAGE_DRIVER:-s3}
       S3_ENDPOINT: ${S3_ENDPOINT:-http://garage:3900}
       S3_REGION: ${S3_REGION:-garage}
-      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-GKdev00000000000000000000}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-GK000000000000000000000001}
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
       S3_BUCKET_PRIVATE: ${S3_BUCKET_PRIVATE:-open-vod-private}
       S3_BUCKET_MEDIA: ${S3_BUCKET_MEDIA:-open-vod-media}
@@ -82,7 +102,7 @@ services:
       STORAGE_DRIVER: ${STORAGE_DRIVER:-s3}
       S3_ENDPOINT: ${S3_ENDPOINT:-http://garage:3900}
       S3_REGION: ${S3_REGION:-garage}
-      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-GKdev00000000000000000000}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-GK000000000000000000000001}
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
       S3_BUCKET_PRIVATE: ${S3_BUCKET_PRIVATE:-open-vod-private}
       S3_BUCKET_MEDIA: ${S3_BUCKET_MEDIA:-open-vod-media}
