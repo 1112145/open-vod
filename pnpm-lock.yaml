@@ -122,6 +122,9 @@ importers:
       '@cucumber/messages':
         specifier: ^34.2.1
         version: 34.2.1
+      '@open-vod/core':
+        specifier: workspace:*
+        version: link:../packages/core
       playwright:
         specifier: ^1.65.1
         version: 1.65.1

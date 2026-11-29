@@ -1,9 +1,17 @@
 import { serve } from "@hono/node-server";
-import { parseEnv } from "@open-vod/core";
+import { createCdnClientFromEnv, parseEnv, type AppEnv } from "@open-vod/core";
 import { Pool } from "pg";
 import { createApp } from "./app.js";
 
-const env = parseEnv();
+let env: AppEnv;
+try {
+  env = parseEnv();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exit(1);
+}
+
+const cdn = createCdnClientFromEnv(env);
 const pool = new Pool({
   connectionString: env.DATABASE_URL,
   connectionTimeoutMillis: 2000,
@@ -18,6 +26,7 @@ const app = createApp({
     await pool.query("SELECT 1");
     return true;
   },
+  cdn,
 });
 
 const server = serve(

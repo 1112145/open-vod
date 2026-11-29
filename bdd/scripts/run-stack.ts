@@ -127,7 +127,7 @@ function runCucumber(args: string[]): Promise<number> {
         stdio: "inherit",
         env: {
           ...stackEnv,
-          NODE_OPTIONS: [stackEnv.NODE_OPTIONS, "--import tsx"]
+          NODE_OPTIONS: [stackEnv.NODE_OPTIONS, "--import tsx", "--conditions=development"]
             .filter(Boolean)
             .join(" "),
         },

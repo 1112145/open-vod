@@ -1,8 +1,14 @@
-import { parseEnv } from "@open-vod/core";
+import { parseEnv, type AppEnv } from "@open-vod/core";
 import { PgBoss } from "pg-boss";
 import { WORKER_QUEUES } from "./queues.js";
 
-const env = parseEnv();
+let env: AppEnv;
+try {
+  env = parseEnv();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exit(1);
+}
 const boss = new PgBoss(env.DATABASE_URL);
 
 boss.on("error", (error: Error) => {

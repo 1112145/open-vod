@@ -86,3 +86,5 @@ To verify the production Docker build locally:
 ```sh
 docker compose -f deploy/compose/docker-compose.yml --profile local-s3 up --build
 ```
+
+See [CDN delivery configuration](cdn.md) for configuring `none`, `cloudflare` (including the R2 origin rule and Cloudflare Cache Rule), and `generic` CDN drivers.
