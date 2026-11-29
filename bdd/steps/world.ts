@@ -3,7 +3,10 @@ import { createServer as createHttpServer, type Server as HttpServer } from "nod
 import { createServer as createNetServer } from "node:net";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { S3Client } from "@aws-sdk/client-s3";
 import { setWorldConstructor } from "@cucumber/cucumber";
+import { Pool } from "pg";
+import { PgBoss } from "pg-boss";
 import type { Browser, BrowserContext, Page } from "playwright";
 
 export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -57,12 +60,29 @@ export class OpenVodWorld {
     process.env.OPEN_VOD_DATABASE_URL ??
     "postgres://openvod:openvod@127.0.0.1:5432/openvod";
   s3Endpoint = process.env.OPEN_VOD_S3_ENDPOINT ?? "http://127.0.0.1:3900";
+  s3Region = process.env.S3_REGION ?? "garage";
+  s3AccessKeyId = process.env.S3_ACCESS_KEY_ID ?? "GK000000000000000000000001";
+  s3SecretAccessKey =
+    process.env.S3_SECRET_ACCESS_KEY ??
+    "0000000000000000000000000000000000000000000000000000000000000000";
+  s3BucketPrivate = process.env.S3_BUCKET_PRIVATE ?? "open-vod-private";
+  s3BucketMedia = process.env.S3_BUCKET_MEDIA ?? "open-vod-media";
   garageAdminUrl =
     process.env.OPEN_VOD_GARAGE_ADMIN_URL ?? "http://127.0.0.1:3903";
   composeProject = process.env.OPEN_VOD_COMPOSE_PROJECT ?? "open-vod-bdd";
 
   lastResponse?: LastHttpResponse;
   postgresStopped = false;
+  scaledWorkers = false;
+
+  currentVideoId?: string | undefined;
+  currentJobId?: string | undefined;
+  batchVideoIds: string[] = [];
+  batchJobIds: string[] = [];
+
+  private pool?: Pool | undefined;
+  private s3?: S3Client | undefined;
+  private boss?: PgBoss | undefined;
 
   apiEnvOverrides: Record<string, string | undefined> = {};
   apiProcess?: ChildProcess | undefined;
@@ -268,6 +288,92 @@ export class OpenVodWorld {
     await new Promise<void>((resolveClose) => {
       server.close(() => resolveClose());
     });
+  }
+
+  getPool(): Pool {
+    if (!this.pool) {
+      this.pool = new Pool({
+        connectionString: this.databaseUrl,
+        connectionTimeoutMillis: 3000,
+      });
+    }
+    return this.pool;
+  }
+
+  getS3(): S3Client {
+    if (!this.s3) {
+      this.s3 = new S3Client({
+        endpoint: this.s3Endpoint,
+        region: this.s3Region,
+        forcePathStyle: true,
+        credentials: {
+          accessKeyId: this.s3AccessKeyId,
+          secretAccessKey: this.s3SecretAccessKey,
+        },
+        requestChecksumCalculation: "WHEN_REQUIRED",
+        responseChecksumValidation: "WHEN_REQUIRED",
+      });
+    }
+    return this.s3;
+  }
+
+  async getBoss(): Promise<PgBoss> {
+    if (!this.boss) {
+      this.boss = new PgBoss({
+        connectionString: this.databaseUrl,
+        migrate: false,
+        supervise: false,
+        schedule: false,
+        registerInstance: false,
+      });
+      await this.boss.start();
+    }
+    return this.boss;
+  }
+
+  async cleanupResources(): Promise<void> {
+    if (this.boss) {
+      await this.boss.stop({ graceful: false }).catch(() => {});
+      this.boss = undefined;
+    }
+    if (this.pool) {
+      await this.pool.end().catch(() => {});
+      this.pool = undefined;
+    }
+    if (this.s3) {
+      this.s3.destroy();
+      this.s3 = undefined;
+    }
+  }
+
+  async waitForProcessingReady(timeoutMs = 30_000): Promise<void> {
+    const pool = this.getPool();
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      try {
+        const res = await pool.query<{
+          jobs_table: string | null;
+          pgboss_queue: string | null;
+          queue_count: string | null;
+        }>(`
+          SELECT
+            to_regclass('public.jobs')::text AS jobs_table,
+            to_regclass('pgboss.queue')::text AS pgboss_queue,
+            CASE WHEN to_regclass('pgboss.queue') IS NOT NULL
+              THEN (SELECT COUNT(*)::text FROM pgboss.queue WHERE name IN ('transcode', 'package'))
+              ELSE '0'
+            END AS queue_count
+        `);
+        const row = res.rows[0];
+        if (row?.jobs_table && row.pgboss_queue && Number(row.queue_count) >= 2) {
+          return;
+        }
+      } catch {
+        // Worker is still initializing pg-boss and schema
+      }
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    throw new Error("Worker did not initialize Postgres queues and jobs tables in time");
   }
 
   runCompose(args: string[]): void {

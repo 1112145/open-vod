@@ -1,29 +1,16 @@
 import type { CdnClient } from "@open-vod/core";
 import { Hono } from "hono";
+import {
+  type MetricsSnapshot,
+  createEmptyMetricsSnapshot,
+  formatPrometheusMetrics,
+} from "./metrics.js";
 
 export interface AppDependencies {
   checkDb: () => Promise<boolean>;
   cdn?: CdnClient | undefined;
+  getMetrics?: () => Promise<MetricsSnapshot>;
 }
-
-const METRICS_OUTPUT = [
-  "# HELP openvod_queued_jobs Number of queued jobs in pg-boss",
-  "# TYPE openvod_queued_jobs gauge",
-  "openvod_queued_jobs 0",
-  "# HELP openvod_job_duration_seconds Job execution duration in seconds",
-  "# TYPE openvod_job_duration_seconds histogram",
-  'openvod_job_duration_seconds_count{queue="transcode"} 0',
-  "# HELP openvod_failed_jobs_total Total failed jobs",
-  "# TYPE openvod_failed_jobs_total counter",
-  "openvod_failed_jobs_total 0",
-  "# HELP openvod_key_requests_total Total AES-128 key server requests",
-  "# TYPE openvod_key_requests_total counter",
-  "openvod_key_requests_total 0",
-  "# HELP openvod_rejected_tokens_total Total rejected playback or embed tokens",
-  "# TYPE openvod_rejected_tokens_total counter",
-  "openvod_rejected_tokens_total 0",
-  "",
-].join("\n");
 
 /** Builds the Hono HTTP application for the API and playback/key server. */
 export function createApp(deps: AppDependencies): Hono {
@@ -45,8 +32,14 @@ export function createApp(deps: AppDependencies): Hono {
     }
   });
 
-  app.get("/metrics", (c) => {
-    return c.text(METRICS_OUTPUT, 200, {
+  app.get("/metrics", async (c) => {
+    let snapshot: MetricsSnapshot;
+    try {
+      snapshot = deps.getMetrics ? await deps.getMetrics() : createEmptyMetricsSnapshot();
+    } catch {
+      snapshot = createEmptyMetricsSnapshot();
+    }
+    return c.text(formatPrometheusMetrics(snapshot), 200, {
       "Content-Type": "text/plain; version=0.0.4; charset=utf-8",
     });
   });

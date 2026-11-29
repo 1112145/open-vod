@@ -22,3 +22,8 @@ services:
       interval: 2s
       timeout: 2s
       retries: 15
+
+  worker:
+    environment:
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-1}
+      WORKER_POLL_INTERVAL_SECONDS: ${WORKER_POLL_INTERVAL_SECONDS:-0.5}

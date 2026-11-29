@@ -25,9 +25,18 @@ After({ tags: "@e2e" }, async function (this: OpenVodWorld) {
 After(async function (this: OpenVodWorld) {
   await this.stopApiProcess();
   await this.stopLocalMediaServer();
+  if (this.scaledWorkers) {
+    this.runCompose(["up", "-d", "--scale", "worker=1", "--no-recreate", "worker"]);
+    this.scaledWorkers = false;
+  }
+  await this.cleanupResources();
   if (this.postgresStopped) {
     this.runCompose(["start", "postgres"]);
     this.postgresStopped = false;
     await this.waitForReady();
+    this.runCompose(["run", "--rm", "--no-deps", "migrate"]);
+    this.runCompose(["restart", "worker"]);
+    await this.waitForProcessingReady();
+    await this.cleanupResources();
   }
 });

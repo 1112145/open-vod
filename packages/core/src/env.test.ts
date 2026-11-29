@@ -23,6 +23,9 @@ describe("parseEnv", () => {
     expect(env.S3_FORCE_PATH_STYLE).toBe(true);
     expect(env.AUTH_DISABLE_DEFAULT).toBe(false);
     expect(env.CDN_DRIVER).toBe("generic");
+    expect(env.WORKER_CONCURRENCY).toBe(1);
+    expect(env.WORKER_POLL_INTERVAL_SECONDS).toBe(2);
+    expect(env.MAX_VIDEO_DURATION_SECONDS).toBe(14_400);
   });
 
   it("throws naming the missing environment variable", () => {

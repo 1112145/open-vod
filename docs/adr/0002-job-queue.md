@@ -14,7 +14,7 @@ Use [pg-boss](https://github.com/timgit/pg-boss) (12.x at the time of writing; i
 
 ## Retries and backoff
 
-- Every queue sets `retryLimit`, `retryDelay`, `retryBackoff: true` and `retryDelayMax`. Transcode jobs: 3 retries, starting at 30 seconds, capped at 10 minutes. Webhook deliveries: more retries spread over hours, as the webhook spec describes.
+- Every queue sets `retryLimit`, `retryDelay`, `retryBackoff: true` and `retryDelayMax`. Transcode jobs: 3 attempts (2 retries, `retryLimit: 2`), starting at 30 seconds, capped at 10 minutes. Webhook deliveries: more retries spread over hours, as the webhook spec describes.
 - Each job's `expireInSeconds` is derived from the video duration, so a stuck FFmpeg run is failed and retried instead of holding a worker forever.
 - Processing queues use the video ID as `singletonKey`, so one video is never processed twice at the same time.
 - Jobs that run out of retries go to the queue's `deadLetter` queue. Its handler marks the video `failed` with an error code and sends `video.failed`.

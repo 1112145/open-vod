@@ -4,7 +4,8 @@ import {
   verifyOrInitMasterKeyCheck,
   type AppEnv,
 } from "@open-vod/core";
-import { PgBoss } from "pg-boss";
+import { S3ObjectStore, createS3Client } from "./storage.js";
+import { createWorkerRuntime } from "./worker.js";
 import { WORKER_QUEUES } from "./queues.js";
 
 let env: AppEnv;
@@ -20,34 +21,23 @@ pool.on("error", (error: Error) => {
   console.error("Postgres pool error:", error.message);
 });
 
-const boss = new PgBoss(env.DATABASE_URL);
-
-boss.on("error", (error: Error) => {
-  console.error("pg-boss error:", error);
-});
+const store = new S3ObjectStore(createS3Client(env));
+const runtime = createWorkerRuntime({ env, pool, store });
 
 async function start(): Promise<void> {
   await verifyOrInitMasterKeyCheck(pool, env.KEY_ENCRYPTION_KEY);
-  await boss.start();
-
-  for (const queue of WORKER_QUEUES) {
-    await boss.createQueue(queue.deadLetter);
-    await boss.createQueue(queue.name, {
-      deadLetter: queue.deadLetter,
-      retryLimit: queue.retryLimit,
-      retryDelay: queue.retryDelay,
-      retryBackoff: queue.retryBackoff,
-      retryDelayMax: queue.retryDelayMax,
-      warningQueueSize: queue.warningQueueSize,
-    });
-  }
-
-  console.log(`open-vod worker ready (${WORKER_QUEUES.length} queues registered)`);
+  await runtime.start();
+  console.log(
+    `open-vod worker "${runtime.workerId}" ready (${WORKER_QUEUES.length} queues registered, concurrency=${env.WORKER_CONCURRENCY})`,
+  );
 }
 
+let shuttingDown = false;
 async function shutdown(signal: string): Promise<void> {
+  if (shuttingDown) return;
+  shuttingDown = true;
   console.log(`Received ${signal}, stopping worker...`);
-  await boss.stop();
+  await runtime.stop();
   await pool.end();
   process.exit(0);
 }

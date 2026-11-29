@@ -6,6 +6,7 @@ import {
   type AppEnv,
 } from "@open-vod/core";
 import { createApp } from "./app.js";
+import { collectMetrics } from "./metrics.js";
 import { verifyApiStartup } from "./startup.js";
 
 let env: AppEnv;
@@ -34,6 +35,7 @@ async function start(): Promise<void> {
       return true;
     },
     cdn,
+    getMetrics: () => collectMetrics(pool),
   });
 
   server = serve(
