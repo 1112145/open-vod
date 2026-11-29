@@ -7,9 +7,11 @@
   "scripts": {
     "test:bdd": "NODE_OPTIONS='--import tsx' cucumber-js --config cucumber.mjs",
     "typecheck": "tsc --noEmit",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit && tsx scripts/check-features.ts"
   },
   "dependencies": {
-    "@cucumber/cucumber": "^13.3.0"
+    "@cucumber/cucumber": "^13.3.0",
+    "@cucumber/gherkin": "^42.0.1",
+    "@cucumber/messages": "^34.2.1"
   }
 }

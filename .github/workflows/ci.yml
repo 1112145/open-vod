@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Node ${{ matrix.node-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ["22", "24"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint and validate Gherkin specs
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Build
+        run: pnpm build
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Validate Docker Compose configs
+        run: |
+          docker compose -f deploy/compose/docker-compose.yml --profile local-s3 config -q
+          docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.dev.yml --profile local-s3 config -q
+
+  ci:
+    name: CI
+    needs: checks
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify matrix status
+        run: |
+          if [ "${{ needs.checks.result }}" != "success" ]; then
+            echo "Checks failed (${{ needs.checks.result }})"
+            exit 1
+          fi
