@@ -42,20 +42,50 @@ jobs:
       - name: Unit tests
         run: pnpm test
 
+      - name: Verify BDD milestone filtering
+        run: pnpm test:bdd -- --tags "@v0.1 and not @e2e" --dry-run
+
       - name: Validate Docker Compose configs
         run: |
           docker compose -f deploy/compose/docker-compose.yml --profile local-s3 config -q
           docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.dev.yml --profile local-s3 config -q
+          docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.test.yml --profile local-s3 config -q
+
+  bdd:
+    name: BDD (Compose + Playwright)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @open-vod/bdd exec playwright install --with-deps chromium
+
+      - name: Run v0.1 BDD & Playwright smoke against Compose test stack
+        run: |
+          pnpm test:bdd:stack -- \
+            --tags "@v0.1 and not @e2e" \
+            --name "^(Health and readiness|Metrics for monitoring)$" \
+            --e2e-smoke
 
   ci:
     name: CI
-    needs: checks
+    needs: [checks, bdd]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Verify matrix status
         run: |
-          if [ "${{ needs.checks.result }}" != "success" ]; then
-            echo "Checks failed (${{ needs.checks.result }})"
+          if [ "${{ needs.checks.result }}" != "success" ] || [ "${{ needs.bdd.result }}" != "success" ]; then
+            echo "Checks failed (checks=${{ needs.checks.result }}, bdd=${{ needs.bdd.result }})"
             exit 1
           fi

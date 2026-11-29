@@ -1,0 +1,31 @@
+import { After, Before, setDefaultTimeout } from "@cucumber/cucumber";
+import { chromium } from "playwright";
+import type { OpenVodWorld } from "./world.js";
+
+setDefaultTimeout(30_000);
+
+Before({ tags: "@e2e" }, async function (this: OpenVodWorld) {
+  this.browser = await chromium.launch({
+    headless: process.env.HEADLESS !== "false",
+  });
+  this.context = await this.browser.newContext();
+  this.page = await this.context.newPage();
+  this.pageErrors = [];
+  this.page.on("pageerror", (error) => {
+    this.pageErrors.push(error.message);
+  });
+});
+
+After({ tags: "@e2e" }, async function (this: OpenVodWorld) {
+  await this.page?.close();
+  await this.context?.close();
+  await this.browser?.close();
+});
+
+After(async function (this: OpenVodWorld) {
+  if (this.postgresStopped) {
+    this.runCompose(["start", "postgres"]);
+    this.postgresStopped = false;
+    await this.waitForReady();
+  }
+});
