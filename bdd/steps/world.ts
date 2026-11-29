@@ -60,6 +60,8 @@ export class OpenVodWorld {
     process.env.OPEN_VOD_DATABASE_URL ??
     "postgres://openvod:openvod@127.0.0.1:5432/openvod";
   s3Endpoint = process.env.OPEN_VOD_S3_ENDPOINT ?? "http://127.0.0.1:3900";
+  seaweedfsS3Endpoint =
+    process.env.OPEN_VOD_SEAWEEDFS_S3_ENDPOINT ?? "http://127.0.0.1:8333";
   s3Region = process.env.S3_REGION ?? "garage";
   s3AccessKeyId = process.env.S3_ACCESS_KEY_ID ?? "GK000000000000000000000001";
   s3SecretAccessKey =
@@ -69,6 +71,8 @@ export class OpenVodWorld {
   s3BucketMedia = process.env.S3_BUCKET_MEDIA ?? "open-vod-media";
   garageAdminUrl =
     process.env.OPEN_VOD_GARAGE_ADMIN_URL ?? "http://127.0.0.1:3903";
+  garageWebUrl =
+    process.env.OPEN_VOD_GARAGE_WEB_URL ?? "http://127.0.0.1:3902";
   composeProject = process.env.OPEN_VOD_COMPOSE_PROJECT ?? "open-vod-bdd";
 
   lastResponse?: LastHttpResponse;
@@ -88,6 +92,13 @@ export class OpenVodWorld {
   apiProcess?: ChildProcess | undefined;
   spawnedApiUrl?: string | undefined;
   apiStartResult?: ApiProcessStartOutcome | undefined;
+
+  storageContractProvider?: string | undefined;
+  storageContractForcePathStyle?: boolean | undefined;
+  storageContractResult?: Record<string, unknown> | undefined;
+  presignedPartUrl?: string | undefined;
+  presignedBucketName?: string | undefined;
+  privateAccessCheck?: { status: number; denied: boolean; webStatus?: number } | undefined;
 
   localMediaServer?: HttpServer | undefined;
   localMediaBaseUrl?: string | undefined;
@@ -389,6 +400,8 @@ export class OpenVodWorld {
         "deploy/compose/docker-compose.test.yml",
         "--profile",
         "local-s3",
+        "--profile",
+        "seaweedfs",
         ...args,
       ],
       {

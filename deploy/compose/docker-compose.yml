@@ -47,6 +47,24 @@ services:
       - ./init-garage.mjs:/init-garage.mjs:ro
     command: ["node", "/init-garage.mjs"]
 
+  seaweedfs:
+    image: chrislusf/seaweedfs:latest
+    profiles: ["seaweedfs"]
+    ports:
+      - "${SEAWEEDFS_S3_PORT:-8333}:8333"
+    volumes:
+      - ./seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
+      - seaweedfs_data:/data
+    command:
+      [
+        "mini",
+        "-dir=/data",
+        "-ip.bind=0.0.0.0",
+        "-s3.port=8333",
+        "-s3.config=/etc/seaweedfs/s3.json",
+        "-bucket=${S3_BUCKET_PRIVATE:-open-vod-private},${S3_BUCKET_MEDIA:-open-vod-media}",
+      ]
+
   migrate:
     build:
       context: ../..
@@ -157,3 +175,4 @@ volumes:
   postgres_data:
   garage_meta:
   garage_data:
+  seaweedfs_data:

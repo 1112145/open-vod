@@ -1,0 +1,14 @@
+{
+  "identities": [
+    {
+      "name": "openvod",
+      "credentials": [
+        {
+          "accessKey": "GK000000000000000000000001",
+          "secretKey": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      ],
+      "actions": ["Read", "Write", "List", "Tagging", "Admin"]
+    }
+  ]
+}

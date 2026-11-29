@@ -18,6 +18,7 @@ const stackEnv: NodeJS.ProcessEnv = {
   GARAGE_S3_PORT: process.env.GARAGE_S3_PORT ?? "13900",
   GARAGE_WEB_PORT: process.env.GARAGE_WEB_PORT ?? "13902",
   GARAGE_ADMIN_PORT: process.env.GARAGE_ADMIN_PORT ?? "13903",
+  SEAWEEDFS_S3_PORT: process.env.SEAWEEDFS_S3_PORT ?? "18333",
   API_PORT: process.env.API_PORT ?? "13000",
   DASHBOARD_PORT: process.env.DASHBOARD_PORT ?? "15173",
   PLAYER_PORT: process.env.PLAYER_PORT ?? "15174",
@@ -32,8 +33,12 @@ stackEnv.OPEN_VOD_PLAYER_URL =
   process.env.OPEN_VOD_PLAYER_URL ?? `http://127.0.0.1:${stackEnv.PLAYER_PORT}`;
 stackEnv.OPEN_VOD_S3_ENDPOINT =
   process.env.OPEN_VOD_S3_ENDPOINT ?? `http://127.0.0.1:${stackEnv.GARAGE_S3_PORT}`;
+stackEnv.OPEN_VOD_SEAWEEDFS_S3_ENDPOINT =
+  process.env.OPEN_VOD_SEAWEEDFS_S3_ENDPOINT ?? `http://127.0.0.1:${stackEnv.SEAWEEDFS_S3_PORT}`;
 stackEnv.OPEN_VOD_GARAGE_ADMIN_URL =
   process.env.OPEN_VOD_GARAGE_ADMIN_URL ?? `http://127.0.0.1:${stackEnv.GARAGE_ADMIN_PORT}`;
+stackEnv.OPEN_VOD_GARAGE_WEB_URL =
+  process.env.OPEN_VOD_GARAGE_WEB_URL ?? `http://127.0.0.1:${stackEnv.GARAGE_WEB_PORT}`;
 stackEnv.OPEN_VOD_DATABASE_URL =
   process.env.OPEN_VOD_DATABASE_URL ??
   `postgres://openvod:openvod@127.0.0.1:${stackEnv.POSTGRES_PORT}/openvod`;
@@ -48,6 +53,8 @@ const composeBaseArgs = [
   "deploy/compose/docker-compose.test.yml",
   "--profile",
   "local-s3",
+  "--profile",
+  "seaweedfs",
 ];
 
 function runCompose(args: string[]): void {
@@ -91,6 +98,22 @@ async function verifyGarageBuckets(): Promise<void> {
       throw new Error(`Missing required Garage bucket "${required}"`);
     }
   }
+}
+
+async function waitForSeaweedfs(endpoint: string, timeoutMs = 60_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  let lastError = "unknown";
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(endpoint);
+      if (res.status < 500) return;
+      lastError = `status ${res.status}`;
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error(`Timed out waiting for SeaweedFS S3 at ${endpoint} (${lastError})`);
 }
 
 async function verifyPlaywrightE2eSmoke(): Promise<void> {
@@ -145,6 +168,7 @@ try {
   await waitForHttp(stackEnv.OPEN_VOD_DASHBOARD_URL!);
   await waitForHttp(stackEnv.OPEN_VOD_PLAYER_URL!);
   await verifyGarageBuckets();
+  await waitForSeaweedfs(stackEnv.OPEN_VOD_SEAWEEDFS_S3_ENDPOINT!);
 
   if (cucumberArgs.length > 0) {
     exitCode = await runCucumber(cucumberArgs);

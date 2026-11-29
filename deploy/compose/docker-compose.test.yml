@@ -15,6 +15,12 @@ services:
       - /var/lib/garage/meta
       - /var/lib/garage/data
 
+  seaweedfs:
+    volumes: !override
+      - ./seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
+    tmpfs:
+      - /data
+
   api:
     environment:
       CDN_BASE_URL: http://localhost:${GARAGE_WEB_PORT:-3902}

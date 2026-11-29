@@ -70,11 +70,13 @@ Install the Playwright browser binary once:
 pnpm --filter @open-vod/bdd run install:browsers
 ```
 
-Run BDD specs against an isolated Docker Compose test stack (Postgres, Garage with `open-vod-private` & `open-vod-media`, API, worker, dashboard, player):
+Run BDD specs against an isolated Docker Compose test stack (Postgres, Garage + SeaweedFS with `open-vod-private` & `open-vod-media`, API, worker, dashboard, player):
 
 ```sh
-pnpm test:bdd:stack -- --tags "@v0.1 and not @e2e" --name "^(Health and readiness|Metrics for monitoring)$" --e2e-smoke
+pnpm test:bdd:stack -- --tags "@v0.1 and not @e2e" --name "^(Health and readiness|Metrics for monitoring|Segment URLs use the configured CDN|Switching CDN only takes a restart|The Cloudflare driver only accepts R2 as origin|The storage contract passes on every supported provider|Path-style addressing for self-hosted storage|The private bucket is never public|A missing setting stops the service at start-up)$" --e2e-smoke
 ```
+
+To also execute the external cloud storage contract scenarios in `bdd/features/delivery/storage.feature` against Cloudflare R2 and AWS S3, provide `S3_CONTRACT_R2_*` and `S3_CONTRACT_AWS_*` (`ENDPOINT`, `REGION`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`, `BUCKET_PRIVATE`, `BUCKET_MEDIA`, and optional `FORCE_PATH_STYLE`), and set `S3_CONTRACT_REQUIRE_ALL=true` to fail instead of skipping when credentials are absent.
 
 Or run `cucumber-js` directly against an already running stack (filtering by milestone/tags):
 
