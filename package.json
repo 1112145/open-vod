@@ -13,6 +13,7 @@
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",
     "test": "turbo run test",
+    "migrate": "pnpm --filter @open-vod/cli exec tsx --conditions=development src/index.ts migrate",
     "test:bdd": "pnpm --filter @open-vod/bdd test:bdd",
     "test:bdd:stack": "pnpm --filter @open-vod/bdd test:bdd:stack"
   },

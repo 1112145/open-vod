@@ -1,0 +1,243 @@
+import type {
+  ApiKeyScope,
+  ContentKeyAlgorithm,
+  EmbedSecretEntry,
+  InvitationKind,
+  Role,
+  UploadStatus,
+  VideoStatus,
+  WebhookDeliveryStatus,
+} from "../schemas.js";
+
+export interface SchemaMigrationRow {
+  version: string;
+  name: string;
+  checksum: string;
+  applied_at: Date;
+}
+
+export interface InstanceSettingRow {
+  key: string;
+  value: unknown;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface UserRow {
+  id: string;
+  email: string;
+  name: string | null;
+  password_hash: string | null;
+  role: Role;
+  role_managed_by: string | null;
+  email_verified: boolean;
+  failed_login_attempts: number;
+  first_failed_login_at: Date | null;
+  locked_until: Date | null;
+  totp_secret_wrapped: string | null;
+  totp_enabled: boolean;
+  totp_recovery_code_hashes: string[];
+  disabled_at: Date | null;
+  last_sign_in_at: Date | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface UserIdentityRow {
+  id: string;
+  user_id: string;
+  provider: string;
+  subject: string;
+  email: string | null;
+  refresh_token_wrapped: string | null;
+  raw_profile: Record<string, unknown>;
+  last_checked_at: Date | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface UserSessionRow {
+  id: string;
+  user_id: string;
+  identity_id: string | null;
+  provider: string;
+  token_hash: string;
+  ip_address: string | null;
+  user_agent: string | null;
+  last_active_at: Date;
+  expires_at: Date;
+  revoked_at: Date | null;
+  created_at: Date;
+}
+
+export interface InvitationRow {
+  id: string;
+  kind: InvitationKind;
+  email: string;
+  role: Role;
+  user_id: string | null;
+  invited_by: string | null;
+  token_hash: string;
+  expires_at: Date;
+  used_at: Date | null;
+  created_at: Date;
+}
+
+export interface LibraryRow {
+  id: string;
+  name: string;
+  slug: string;
+  allowed_origins: string[];
+  embed_secrets: EmbedSecretEntry[];
+  strict_mode: boolean;
+  watermark_enabled: boolean;
+  max_concurrent_sessions: number | null;
+  key_rotation_segments: number;
+  encoding_ladder: unknown | null;
+  player_theme: Record<string, unknown>;
+  webhook_url: string | null;
+  webhook_secret_wrapped: string | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface ApiKeyRow {
+  id: string;
+  library_id: string;
+  name: string;
+  key_prefix: string;
+  key_hash: string;
+  scope: ApiKeyScope;
+  created_by: string | null;
+  last_used_at: Date | null;
+  expires_at: Date | null;
+  revoked_at: Date | null;
+  created_at: Date;
+}
+
+export interface CollectionRow {
+  id: string;
+  library_id: string;
+  parent_id: string | null;
+  name: string;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface VideoRow {
+  id: string;
+  library_id: string;
+  collection_id: string | null;
+  title: string;
+  status: VideoStatus;
+  current_version_id: string | null;
+  latest_version_number: number;
+  duration_seconds: number | null;
+  width: number | null;
+  height: number | null;
+  progress: number;
+  error_code: string | null;
+  error_message: string | null;
+  metadata: Record<string, unknown>;
+  deleted_at: Date | null;
+  purged_at: Date | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface VideoVersionRow {
+  id: string;
+  library_id: string;
+  video_id: string;
+  version: number;
+  status: VideoStatus;
+  source_key: string | null;
+  source_size_bytes: string | null;
+  source_content_type: string | null;
+  renditions_prefix: string | null;
+  media_prefix: string | null;
+  duration_seconds: number | null;
+  width: number | null;
+  height: number | null;
+  fps: number | null;
+  has_audio: boolean | null;
+  renditions: unknown[];
+  poster_webp_key: string | null;
+  poster_jpeg_key: string | null;
+  progress: number;
+  error_code: string | null;
+  error_message: string | null;
+  ready_at: Date | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface ContentKeyRow {
+  id: string;
+  library_id: string;
+  video_id: string;
+  video_version_id: string;
+  key_index: number;
+  segment_start: number;
+  segment_end: number | null;
+  wrapped_key: string;
+  algorithm: ContentKeyAlgorithm;
+  created_at: Date;
+}
+
+export interface UploadRow {
+  id: string;
+  library_id: string;
+  video_id: string;
+  video_version_id: string | null;
+  s3_upload_id: string;
+  object_key: string;
+  filename: string;
+  content_type: string;
+  file_size_bytes: string;
+  part_size_bytes: number;
+  part_count: number;
+  status: UploadStatus;
+  last_activity_at: Date;
+  completed_at: Date | null;
+  aborted_at: Date | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface PlaybackSessionRow {
+  id: string;
+  library_id: string;
+  video_id: string;
+  video_version_id: string;
+  viewer_id: string;
+  token_hash: string;
+  watermark_text: string | null;
+  origin: string | null;
+  session_key_wrapped: string | null;
+  ip_address: string | null;
+  user_agent: string | null;
+  expires_at: Date;
+  revoked_at: Date | null;
+  created_at: Date;
+}
+
+export interface WebhookDeliveryRow {
+  id: string;
+  library_id: string;
+  video_id: string | null;
+  webhook_id: string;
+  event: string;
+  target_url: string;
+  payload: Record<string, unknown>;
+  status: WebhookDeliveryStatus;
+  attempt_count: number;
+  last_status_code: number | null;
+  last_error: string | null;
+  first_attempt_at: Date | null;
+  last_attempt_at: Date | null;
+  delivered_at: Date | null;
+  expires_at: Date;
+  created_at: Date;
+  updated_at: Date;
+}

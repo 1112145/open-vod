@@ -70,4 +70,10 @@ describe("parseEnv", () => {
     expect(env.CDN_DRIVER).toBe("cloudflare");
     expect(env.CDN_BASE_URL).toBe("https://media.example.com");
   });
+
+  it("throws when KEY_ENCRYPTION_KEY is not a 32-byte hex or base64 key", () => {
+    expect(() => parseEnv({ ...validEnv, KEY_ENCRYPTION_KEY: "not-a-valid-key" })).toThrow(
+      /KEY_ENCRYPTION_KEY/,
+    );
+  });
 });

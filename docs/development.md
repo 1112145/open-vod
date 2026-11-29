@@ -47,8 +47,9 @@ If you prefer running Node/Vite directly on your host machine while keeping depe
    ```sh
    pnpm dev:deps
    ```
-2. Export environment variables (pointing `DATABASE_URL` and `S3_ENDPOINT` to `localhost`), then start all watchers via Turborepo:
+2. Export environment variables (pointing `DATABASE_URL` and `S3_ENDPOINT` to `localhost`), apply database migrations, then start all watchers via Turborepo:
    ```sh
+   pnpm migrate
    pnpm dev
    ```
 
