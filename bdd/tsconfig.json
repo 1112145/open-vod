@@ -3,5 +3,5 @@
   "compilerOptions": {
     "noEmit": true
   },
-  "include": ["steps/**/*.ts"]
+  "include": ["steps/**/*.ts", "scripts/**/*.ts"]
 }
