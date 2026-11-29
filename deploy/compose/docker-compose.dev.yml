@@ -1,0 +1,99 @@
+services:
+  api:
+    build:
+      target: dev
+    environment:
+      NODE_ENV: development
+    develop:
+      watch:
+        - action: sync
+          path: ../../apps/api/src
+          target: /app/apps/api/src
+        - action: sync
+          path: ../../packages/core/src
+          target: /app/packages/core/src
+        - action: rebuild
+          path: ../../apps/api/package.json
+        - action: rebuild
+          path: ../../packages/core/package.json
+        - action: rebuild
+          path: ../../pnpm-lock.yaml
+        - action: rebuild
+          path: ../../apps/api/Dockerfile
+
+  worker:
+    build:
+      target: dev
+    environment:
+      NODE_ENV: development
+    develop:
+      watch:
+        - action: sync
+          path: ../../apps/worker/src
+          target: /app/apps/worker/src
+        - action: sync
+          path: ../../packages/core/src
+          target: /app/packages/core/src
+        - action: rebuild
+          path: ../../apps/worker/package.json
+        - action: rebuild
+          path: ../../packages/core/package.json
+        - action: rebuild
+          path: ../../pnpm-lock.yaml
+        - action: rebuild
+          path: ../../apps/worker/Dockerfile
+
+  dashboard:
+    build:
+      target: dev
+    environment:
+      NODE_ENV: development
+      VITE_API_PROXY_TARGET: http://api:3000
+    ports: !override
+      - "5173:5173"
+    develop:
+      watch:
+        - action: sync
+          path: ../../apps/dashboard/src
+          target: /app/apps/dashboard/src
+        - action: sync
+          path: ../../apps/dashboard/index.html
+          target: /app/apps/dashboard/index.html
+        - action: sync
+          path: ../../packages/sdk-js/src
+          target: /app/packages/sdk-js/src
+        - action: rebuild
+          path: ../../apps/dashboard/package.json
+        - action: rebuild
+          path: ../../packages/sdk-js/package.json
+        - action: rebuild
+          path: ../../pnpm-lock.yaml
+        - action: rebuild
+          path: ../../apps/dashboard/Dockerfile
+
+  player:
+    build:
+      target: dev
+    environment:
+      NODE_ENV: development
+    ports: !override
+      - "5174:5174"
+    develop:
+      watch:
+        - action: sync
+          path: ../../apps/player/src
+          target: /app/apps/player/src
+        - action: sync
+          path: ../../apps/player/index.html
+          target: /app/apps/player/index.html
+        - action: sync
+          path: ../../packages/embed-sdk/src
+          target: /app/packages/embed-sdk/src
+        - action: rebuild
+          path: ../../apps/player/package.json
+        - action: rebuild
+          path: ../../packages/embed-sdk/package.json
+        - action: rebuild
+          path: ../../pnpm-lock.yaml
+        - action: rebuild
+          path: ../../apps/player/Dockerfile

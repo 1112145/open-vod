@@ -1,0 +1,9 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+  - "cli"
+  - "bdd"
+allowBuilds:
+  esbuild: true
+minimumReleaseAgeExclude:
+  - '@lucide/vue@1.84.0'

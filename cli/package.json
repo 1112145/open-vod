@@ -1,0 +1,19 @@
+{
+  "name": "@open-vod/cli",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "bin": {
+    "open-vod": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@open-vod/core": "workspace:*",
+    "@open-vod/sdk": "workspace:*"
+  }
+}

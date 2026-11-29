@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+.git
+.turbo
+.env
+.env.*
+!deploy/compose/.env.example
+coverage
+*.tsbuildinfo

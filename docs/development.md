@@ -1,0 +1,67 @@
+# Local development
+
+## Prerequisites
+
+- Docker and Docker Compose (`v2.24+`, with `compose up --watch` support)
+- Node.js `>=22.12.0` and `pnpm` `11.x` (for running tests/typechecks or host-native dev)
+
+First, copy the example environment file:
+
+```sh
+cp deploy/compose/.env.example deploy/compose/.env
+```
+
+## Option 1: Docker Compose with live reload (Recommended)
+
+This runs every service (`api`, `worker`, `dashboard`, `player`, `postgres`, `garage`) inside the same multi-stage `Dockerfile`s used for production builds (`target: dev`), with automatic file syncing and HMR/process reload:
+
+```sh
+pnpm dev:docker
+```
+
+Equivalent command:
+
+```sh
+docker compose \
+  -f deploy/compose/docker-compose.yml \
+  -f deploy/compose/docker-compose.dev.yml \
+  --profile local-s3 \
+  up --build --watch
+```
+
+How live reload works:
+- **API (`http://localhost:3000`) & Worker**: run `tsx watch --conditions=development`. Edits in `apps/api/src`, `apps/worker/src`, and `packages/core/src` sync directly into the container and restart the Node process immediately.
+- **Dashboard (`http://localhost:5173`) & Player (`http://localhost:5174`)**: run Vite HMR (`--host 0.0.0.0`). Edits in `apps/dashboard/src`, `apps/player/src`, `packages/sdk-js/src`, and `packages/embed-sdk/src` hot-reload in the browser.
+- **Dependencies & Dockerfiles**: changes to `package.json`, `pnpm-lock.yaml`, or a service's `Dockerfile` automatically trigger a container image rebuild.
+
+Why this is preferred over host process managers (such as `pm2`):
+- Matches the production Linux container environment (Node.js 22, FFmpeg in `worker`, internal Docker networking between `api`, `postgres`, and `garage`).
+- Zero drift between local development and `docker compose up --build` production images.
+
+## Option 2: Hybrid host-native dev
+
+If you prefer running Node/Vite directly on your host machine while keeping dependencies in containers:
+
+1. Start Postgres and Garage:
+   ```sh
+   pnpm dev:deps
+   ```
+2. Export environment variables (pointing `DATABASE_URL` and `S3_ENDPOINT` to `localhost`), then start all watchers via Turborepo:
+   ```sh
+   pnpm dev
+   ```
+
+## Testing and verification
+
+```sh
+pnpm typecheck
+pnpm build
+pnpm test
+pnpm test:bdd
+```
+
+To verify the production Docker build locally:
+
+```sh
+docker compose -f deploy/compose/docker-compose.yml --profile local-s3 up --build
+```

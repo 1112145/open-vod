@@ -2,7 +2,7 @@
 
 Self-hosted, open-source video platform: upload, manage, transcode, AES-128 encrypted HLS, any S3-compatible storage, any CDN, and an embeddable player. Think of the core of Bunny Stream, running on your own infrastructure.
 
-> **Status: pre-alpha, specification only.** This repository currently holds the behaviour specifications in [`bdd/`](bdd/). Source code will be added later.
+> **Status: pre-alpha, scaffolded.** Behaviour specifications live in [`bdd/`](bdd/), architecture decisions in [`docs/adr/`](docs/adr/), and the local development guide in [`docs/development.md`](docs/development.md).
 
 ## What it does
 
@@ -53,12 +53,22 @@ Viewers fetch encrypted segments from the CDN. Playlists and keys only come from
 ## Repository layout
 
 ```
-bdd/
-  README.md     conventions, tags and glossary
-  features/     Gherkin specifications, one folder per capability
+apps/
+  api/          Hono HTTP API, playback and key server (AGPL-3.0)
+  worker/       pg-boss + FFmpeg transcode/package worker (AGPL-3.0)
+  dashboard/    Vue 3 + shadcn-vue admin dashboard (AGPL-3.0)
+  player/       hls.js embeddable player (MIT)
+packages/
+  core/         shared Zod schemas, env config and domain types (AGPL-3.0)
+  sdk-js/       JavaScript/TypeScript API client SDK (MIT)
+  embed-sdk/    player.js iframe wrapper SDK (MIT)
+cli/            operator & bulk-import CLI (AGPL-3.0)
+deploy/compose/ Docker Compose production and live-reload stacks
+docs/           ADRs and local development guide
+bdd/            Gherkin specifications and Cucumber.js harness
 ```
 
-Planned, not created yet: `apps/` (api, worker, dashboard, player), `packages/` (core, sdk-js, embed-sdk), `cli/`, `deploy/` (compose, helm), `docs/`, `examples/`.
+Still to be added: `deploy/helm/`, `examples/`.
 
 ## Roadmap
 

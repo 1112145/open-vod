@@ -1,0 +1,17 @@
+{
+  "name": "@open-vod/worker",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --conditions=development src/index.ts",
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@open-vod/core": "workspace:*",
+    "pg-boss": "^12.40.0"
+  }
+}

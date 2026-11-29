@@ -1,0 +1,15 @@
+{
+  "name": "@open-vod/bdd",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "test:bdd": "NODE_OPTIONS='--import tsx' cucumber-js --config cucumber.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@cucumber/cucumber": "^13.3.0"
+  }
+}
