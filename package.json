@@ -13,7 +13,8 @@
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",
     "test": "turbo run test",
-    "test:bdd": "pnpm --filter @open-vod/bdd test:bdd"
+    "test:bdd": "pnpm --filter @open-vod/bdd test:bdd",
+    "test:bdd:stack": "pnpm --filter @open-vod/bdd test:bdd:stack"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

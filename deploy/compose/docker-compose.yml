@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-openvod}
       POSTGRES_DB: ${POSTGRES_DB:-openvod}
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -19,9 +19,9 @@ services:
     image: dxflrs/garage:v1.0.1
     profiles: ["local-s3"]
     ports:
-      - "3900:3900"
-      - "3902:3902"
-      - "3903:3903"
+      - "${GARAGE_S3_PORT:-3900}:3900"
+      - "${GARAGE_WEB_PORT:-3902}:3902"
+      - "${GARAGE_ADMIN_PORT:-3903}:3903"
     volumes:
       - ./garage.toml:/etc/garage.toml:ro
       - garage_meta:/var/lib/garage/meta
@@ -72,7 +72,7 @@ services:
       AUTH_PROVIDERS: ${AUTH_PROVIDERS:-local}
       AUTH_DISABLE_DEFAULT: ${AUTH_DISABLE_DEFAULT:-false}
     ports:
-      - "3000:3000"
+      - "${API_PORT:-3000}:3000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -121,7 +121,7 @@ services:
       dockerfile: apps/dashboard/Dockerfile
       target: prod
     ports:
-      - "5173:80"
+      - "${DASHBOARD_PORT:-5173}:80"
     depends_on:
       - api
 
@@ -131,7 +131,7 @@ services:
       dockerfile: apps/player/Dockerfile
       target: prod
     ports:
-      - "5174:80"
+      - "${PLAYER_PORT:-5174}:80"
 
 volumes:
   postgres_data:

@@ -55,10 +55,30 @@ If you prefer running Node/Vite directly on your host machine while keeping depe
 ## Testing and verification
 
 ```sh
+pnpm lint
 pnpm typecheck
 pnpm build
 pnpm test
-pnpm test:bdd
+```
+
+### BDD tests (Cucumber.js + Playwright)
+
+Install the Playwright browser binary once:
+
+```sh
+pnpm --filter @open-vod/bdd run install:browsers
+```
+
+Run BDD specs against an isolated Docker Compose test stack (Postgres, Garage with `open-vod-private` & `open-vod-media`, API, worker, dashboard, player):
+
+```sh
+pnpm test:bdd:stack -- --tags "@v0.1 and not @e2e" --name "^(Health and readiness|Metrics for monitoring)$" --e2e-smoke
+```
+
+Or run `cucumber-js` directly against an already running stack (filtering by milestone/tags):
+
+```sh
+pnpm test:bdd -- --tags "@v0.1 and not @e2e"
 ```
 
 To verify the production Docker build locally:

@@ -4,7 +4,14 @@ import { Pool } from "pg";
 import { createApp } from "./app.js";
 
 const env = parseEnv();
-const pool = new Pool({ connectionString: env.DATABASE_URL });
+const pool = new Pool({
+  connectionString: env.DATABASE_URL,
+  connectionTimeoutMillis: 2000,
+});
+
+pool.on("error", (error: Error) => {
+  console.error("Postgres pool error:", error.message);
+});
 
 const app = createApp({
   checkDb: async () => {

@@ -5,13 +5,16 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
-    "test:bdd": "NODE_OPTIONS='--import tsx' cucumber-js --config cucumber.mjs",
+    "test:bdd": "tsx scripts/run-cucumber.ts",
+    "test:bdd:stack": "tsx scripts/run-stack.ts",
+    "install:browsers": "playwright install chromium",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit && tsx scripts/check-features.ts"
   },
   "dependencies": {
     "@cucumber/cucumber": "^13.3.0",
     "@cucumber/gherkin": "^42.0.1",
-    "@cucumber/messages": "^34.2.1"
+    "@cucumber/messages": "^34.2.1",
+    "playwright": "^1.65.1"
   }
 }
