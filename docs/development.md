@@ -32,6 +32,7 @@ docker compose \
 How live reload works:
 - **API (`http://localhost:3000`) & Worker**: run `tsx watch --conditions=development`. Edits in `apps/api/src`, `apps/worker/src`, and `packages/core/src` sync directly into the container and restart the Node process immediately.
 - **Dashboard (`http://localhost:5173`) & Player (`http://localhost:5174`)**: run Vite HMR (`--host 0.0.0.0`). Edits in `apps/dashboard/src`, `apps/player/src`, `packages/sdk-js/src`, and `packages/embed-sdk/src` hot-reload in the browser.
+- **Local S3 (`garage` + `garage-init`)**: `--profile local-s3` starts Garage and automatically configures the layout, dev S3 key, and `open-vod-private` / `open-vod-media` buckets.
 - **Dependencies & Dockerfiles**: changes to `package.json`, `pnpm-lock.yaml`, or a service's `Dockerfile` automatically trigger a container image rebuild.
 
 Why this is preferred over host process managers (such as `pm2`):
