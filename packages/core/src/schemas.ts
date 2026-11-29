@@ -16,7 +16,7 @@ export type Role = z.infer<typeof RoleSchema>;
 export const StorageDriverSchema = z.enum(["s3"]);
 export type StorageDriver = z.infer<typeof StorageDriverSchema>;
 
-export const CdnDriverSchema = z.enum(["cloudflare", "generic"]);
+export const CdnDriverSchema = z.enum(["none", "cloudflare", "generic"]);
 export type CdnDriver = z.infer<typeof CdnDriverSchema>;
 
 export const AuthProviderDriverSchema = z.enum(["local", "openid"]);

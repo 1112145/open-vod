@@ -23,6 +23,8 @@ After({ tags: "@e2e" }, async function (this: OpenVodWorld) {
 });
 
 After(async function (this: OpenVodWorld) {
+  await this.stopApiProcess();
+  await this.stopLocalMediaServer();
   if (this.postgresStopped) {
     this.runCompose(["start", "postgres"]);
     this.postgresStopped = false;

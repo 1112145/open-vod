@@ -14,7 +14,7 @@ const child = spawn(
     stdio: "inherit",
     env: {
       ...process.env,
-      NODE_OPTIONS: [process.env.NODE_OPTIONS, "--import tsx"]
+      NODE_OPTIONS: [process.env.NODE_OPTIONS, "--import tsx", "--conditions=development"]
         .filter(Boolean)
         .join(" "),
     },

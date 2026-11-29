@@ -1,3 +1,4 @@
+import { createCdnClient } from "@open-vod/core";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
 
@@ -34,5 +35,17 @@ describe("API health, readiness, and metrics endpoints", () => {
     const body = await res.text();
     expect(body).toContain("openvod_queued_jobs");
     expect(body).toContain("openvod_key_requests_total");
+  });
+
+  it("accepts configured CDN drivers on app creation", async () => {
+    const cdn = createCdnClient({
+      driver: "cloudflare",
+      baseUrl: "https://media.example.com",
+      s3Endpoint: "https://account123.r2.cloudflarestorage.com",
+    });
+    const app = createApp({ checkDb: async () => true, cdn });
+    const res = await app.request("/v1");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ service: "open-vod", version: "0.1.0" });
   });
 });

@@ -1,7 +1,9 @@
+import type { CdnClient } from "@open-vod/core";
 import { Hono } from "hono";
 
 export interface AppDependencies {
   checkDb: () => Promise<boolean>;
+  cdn?: CdnClient | undefined;
 }
 
 const METRICS_OUTPUT = [

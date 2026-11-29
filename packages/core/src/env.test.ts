@@ -29,4 +29,45 @@ describe("parseEnv", () => {
     const { S3_BUCKET_MEDIA: _, ...incomplete } = validEnv;
     expect(() => parseEnv(incomplete)).toThrow(/S3_BUCKET_MEDIA/);
   });
+
+  it("allows CDN_DRIVER=none without CDN_BASE_URL", () => {
+    const { CDN_BASE_URL: _, ...withoutCdnBase } = validEnv;
+    const env = parseEnv({ ...withoutCdnBase, CDN_DRIVER: "none" });
+    expect(env.CDN_DRIVER).toBe("none");
+    expect(env.CDN_BASE_URL).toBeUndefined();
+  });
+
+  it("requires CDN_BASE_URL for generic and cloudflare drivers", () => {
+    const { CDN_BASE_URL: _, ...withoutCdnBase } = validEnv;
+    expect(() => parseEnv({ ...withoutCdnBase, CDN_DRIVER: "generic" })).toThrow(/CDN_BASE_URL/);
+    expect(() =>
+      parseEnv({
+        ...withoutCdnBase,
+        CDN_DRIVER: "cloudflare",
+        S3_ENDPOINT: "https://acct123.r2.cloudflarestorage.com",
+      }),
+    ).toThrow(/CDN_BASE_URL/);
+  });
+
+  it("rejects cloudflare CDN_DRIVER when S3_ENDPOINT is not Cloudflare R2", () => {
+    expect(() =>
+      parseEnv({
+        ...validEnv,
+        CDN_DRIVER: "cloudflare",
+        CDN_BASE_URL: "https://media.example.com",
+        S3_ENDPOINT: "http://garage:3900",
+      }),
+    ).toThrow(/Cloudflare's CDN terms only allow video stored on Cloudflare/);
+  });
+
+  it("accepts cloudflare CDN_DRIVER with a Cloudflare R2 S3_ENDPOINT", () => {
+    const env = parseEnv({
+      ...validEnv,
+      CDN_DRIVER: "cloudflare",
+      CDN_BASE_URL: "https://media.example.com",
+      S3_ENDPOINT: "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com",
+    });
+    expect(env.CDN_DRIVER).toBe("cloudflare");
+    expect(env.CDN_BASE_URL).toBe("https://media.example.com");
+  });
 });

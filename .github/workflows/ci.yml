@@ -74,7 +74,7 @@ jobs:
         run: |
           pnpm test:bdd:stack -- \
             --tags "@v0.1 and not @e2e" \
-            --name "^(Health and readiness|Metrics for monitoring)$" \
+            --name "^(Health and readiness|Metrics for monitoring|Segment URLs use the configured CDN|Switching CDN only takes a restart|The Cloudflare driver only accepts R2 as origin)$" \
             --e2e-smoke
 
   ci:
