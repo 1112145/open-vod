@@ -49,7 +49,7 @@ jobs:
         run: |
           docker compose -f deploy/compose/docker-compose.yml --profile local-s3 config -q
           docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.dev.yml --profile local-s3 config -q
-          docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.test.yml --profile local-s3 config -q
+          docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.test.yml --profile local-s3 --profile seaweedfs config -q
 
   bdd:
     name: BDD (Compose + Playwright)
@@ -74,7 +74,7 @@ jobs:
         run: |
           pnpm test:bdd:stack -- \
             --tags "@v0.1 and not @e2e" \
-            --name "^(Health and readiness|Metrics for monitoring|Segment URLs use the configured CDN|Switching CDN only takes a restart|The Cloudflare driver only accepts R2 as origin|A failing job is retried before the video fails|A crashed job leaves no partial output|Several workers share the queue)$" \
+            --name "^(Health and readiness|Metrics for monitoring|Segment URLs use the configured CDN|Switching CDN only takes a restart|The Cloudflare driver only accepts R2 as origin|A failing job is retried before the video fails|A crashed job leaves no partial output|Several workers share the queue|The storage contract passes on every supported provider|Path-style addressing for self-hosted storage|The private bucket is never public|A missing setting stops the service at start-up)$" \
             --e2e-smoke
 
   ci:

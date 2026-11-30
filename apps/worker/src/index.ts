@@ -1,6 +1,8 @@
 import {
   createDbPool,
+  createStorageDriver,
   parseEnv,
+  S3StorageDriver,
   verifyOrInitMasterKeyCheck,
   type AppEnv,
 } from "@open-vod/core";
@@ -16,12 +18,15 @@ try {
   process.exit(1);
 }
 
+const storage = createStorageDriver(env);
 const pool = createDbPool(env.DATABASE_URL, { connectionTimeoutMillis: 2000 });
 pool.on("error", (error: Error) => {
   console.error("Postgres pool error:", error.message);
 });
 
-const store = new S3ObjectStore(createS3Client(env));
+const store = new S3ObjectStore(
+  storage instanceof S3StorageDriver ? storage.client : createS3Client(env),
+);
 const runtime = createWorkerRuntime({ env, pool, store });
 
 async function start(): Promise<void> {
@@ -38,6 +43,7 @@ async function shutdown(signal: string): Promise<void> {
   shuttingDown = true;
   console.log(`Received ${signal}, stopping worker...`);
   await runtime.stop();
+  storage.destroy();
   await pool.end();
   process.exit(0);
 }
@@ -47,6 +53,7 @@ process.on("SIGTERM", () => void shutdown("SIGTERM"));
 
 start().catch(async (error: unknown) => {
   console.error("Worker startup failed:", error instanceof Error ? error.message : error);
+  storage.destroy();
   await pool.end().catch(() => {});
   process.exit(1);
 });

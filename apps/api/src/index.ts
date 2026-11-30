@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import {
   createCdnClientFromEnv,
   createDbPool,
+  createStorageDriver,
   parseEnv,
   type AppEnv,
 } from "@open-vod/core";
@@ -18,6 +19,7 @@ try {
 }
 
 const cdn = createCdnClientFromEnv(env);
+const storage = createStorageDriver(env);
 const pool = createDbPool(env.DATABASE_URL, { connectionTimeoutMillis: 2000 });
 
 pool.on("error", (error: Error) => {
@@ -36,6 +38,7 @@ async function start(): Promise<void> {
     },
     cdn,
     getMetrics: () => collectMetrics(pool),
+    storage,
   });
 
   server = serve(
@@ -52,6 +55,7 @@ async function start(): Promise<void> {
 async function shutdown(signal: string): Promise<void> {
   console.log(`Received ${signal}, shutting down api...`);
   server?.close();
+  storage.destroy();
   await pool.end();
   process.exit(0);
 }
@@ -61,6 +65,7 @@ process.on("SIGTERM", () => void shutdown("SIGTERM"));
 
 start().catch(async (error: unknown) => {
   console.error("API startup failed:", error instanceof Error ? error.message : error);
+  storage.destroy();
   await pool.end().catch(() => {});
   process.exit(1);
 });

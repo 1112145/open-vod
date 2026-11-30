@@ -1,4 +1,4 @@
-import type { CdnClient } from "@open-vod/core";
+import type { CdnClient, ObjectStorage } from "@open-vod/core";
 import { Hono } from "hono";
 import {
   type MetricsSnapshot,
@@ -10,6 +10,7 @@ export interface AppDependencies {
   checkDb: () => Promise<boolean>;
   cdn?: CdnClient | undefined;
   getMetrics?: () => Promise<MetricsSnapshot>;
+  storage?: ObjectStorage | undefined;
 }
 
 /** Builds the Hono HTTP application for the API and playback/key server. */
