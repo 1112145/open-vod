@@ -6,6 +6,7 @@ import {
   isValidHttpUrl,
 } from "./cdn.js";
 import { parseMasterKey } from "./crypto.js";
+import { isLoopbackHost } from "./net.js";
 import { CdnDriverSchema, StorageDriverSchema } from "./schemas.js";
 import { parseByteSize, parseDurationSeconds } from "./units.js";
 
@@ -76,6 +77,12 @@ export const X264_PRESETS = [
   "veryslow",
 ] as const;
 
+/** The secrets of deploy/compose/.env.example, which everybody can read. */
+const EXAMPLE_SECRETS = {
+  KEY_ENCRYPTION_KEY: "0123456789abcdef".repeat(4),
+  S3_SECRET_ACCESS_KEY: "0".repeat(64),
+} as const;
+
 const MasterKeyStringSchema = z
   .string()
   .min(1, "KEY_ENCRYPTION_KEY is required")
@@ -131,9 +138,25 @@ export const EnvSchema = z
     AUTH_DISABLE_DEFAULT: BooleanStringSchema,
     WORKER_CONCURRENCY: z.coerce.number().int().positive().default(1),
     WORKER_POLL_INTERVAL_SECONDS: z.coerce.number().min(0.5).default(2),
+    WORKER_HEALTH_PORT: withDefault("0").transform(Number).pipe(z.number().int().min(0).max(65_535)),
     MAX_VIDEO_DURATION_SECONDS: z.coerce.number().int().positive().default(14_400),
   })
   .superRefine((data, ctx) => {
+    const isLocal = [data.PUBLIC_API_URL, data.PUBLIC_DASHBOARD_URL, data.PUBLIC_PLAYER_URL].every(
+      (url) => isLoopbackHost(new URL(url).hostname),
+    );
+    if (!isLocal && data.NODE_ENV !== "test") {
+      for (const [name, example] of Object.entries(EXAMPLE_SECRETS)) {
+        if (data[name as keyof typeof EXAMPLE_SECRETS] !== example) continue;
+        ctx.addIssue({
+          code: "custom",
+          path: [name],
+          message:
+            "is still the example from .env.example, which is only safe on localhost. Create your own with: openssl rand -hex 32",
+        });
+      }
+    }
+
     if (data.CDN_DRIVER !== "none" && !data.CDN_BASE_URL) {
       ctx.addIssue({
         code: "custom",

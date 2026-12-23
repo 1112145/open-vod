@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isValidHttpUrl } from "../cdn.js";
+import { isLoopbackHost } from "../net.js";
 import { type AuthProviderDriver, type Role, RoleSchema } from "../schemas.js";
 
 export const LOCAL_PROVIDER = "local";
@@ -102,15 +103,6 @@ function readRoleMapping(name: string, raw: string | undefined): Record<string, 
     );
   }
   return parsed.data;
-}
-
-function isLoopbackHost(hostname: string): boolean {
-  return (
-    hostname === "localhost" ||
-    hostname.endsWith(".localhost") ||
-    hostname === "[::1]" ||
-    /^127\./.test(hostname)
-  );
 }
 
 function readIssuerUrl(name: string, raw: string | undefined, isProduction: boolean): string {

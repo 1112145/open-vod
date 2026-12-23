@@ -28,6 +28,22 @@ describe("parseEnv", () => {
     expect(env.MAX_VIDEO_DURATION_SECONDS).toBe(14_400);
   });
 
+  it("refuses the example secrets anywhere but on localhost", () => {
+    const publicUrls = { PUBLIC_DASHBOARD_URL: "https://vod.example.com" };
+    expect(() => parseEnv({ ...validEnv, ...publicUrls })).toThrow(/KEY_ENCRYPTION_KEY.*openssl/);
+    expect(() =>
+      parseEnv({ ...validEnv, ...publicUrls, KEY_ENCRYPTION_KEY: "ab".repeat(32) }),
+    ).not.toThrow();
+    expect(() =>
+      parseEnv({
+        ...validEnv,
+        ...publicUrls,
+        KEY_ENCRYPTION_KEY: "ab".repeat(32),
+        S3_SECRET_ACCESS_KEY: "0".repeat(64),
+      }),
+    ).toThrow(/S3_SECRET_ACCESS_KEY/);
+  });
+
   it("throws naming the missing environment variable", () => {
     const { S3_BUCKET_MEDIA: _, ...incomplete } = validEnv;
     expect(() => parseEnv(incomplete)).toThrow(/S3_BUCKET_MEDIA/);

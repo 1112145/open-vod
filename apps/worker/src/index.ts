@@ -1,3 +1,4 @@
+import { createServer } from "node:http";
 import {
   createDbPool,
   createStorageDriver,
@@ -30,9 +31,27 @@ pool.on("error", (error: Error) => {
 const store = new S3ObjectStore(storage.client);
 const runtime = createWorkerRuntime({ env, pool, storage, store });
 
+let ready = false;
+
+/** Answers container health checks. Off by default, so several workers can share one machine. */
+const healthServer = createServer((_req, res) => {
+  void (async () => {
+    const healthy =
+      ready &&
+      (await pool.query("SELECT 1").then(
+        () => true,
+        () => false,
+      ));
+    res.writeHead(healthy ? 200 : 503, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ status: healthy ? "ok" : "unavailable" }));
+  })();
+});
+
 async function start(): Promise<void> {
+  if (env.WORKER_HEALTH_PORT > 0) healthServer.listen(env.WORKER_HEALTH_PORT);
   await verifyOrInitMasterKeyCheck(pool, env.KEY_ENCRYPTION_KEY);
   await runtime.start();
+  ready = true;
   console.log(
     `open-vod worker "${runtime.workerId}" ready (${WORKER_QUEUES.length} queues registered, concurrency=${env.WORKER_CONCURRENCY})`,
   );
@@ -43,6 +62,8 @@ async function shutdown(signal: string): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log(`Received ${signal}, stopping worker...`);
+  ready = false;
+  healthServer.close();
   await runtime.stop();
   storage.destroy();
   await pool.end();
