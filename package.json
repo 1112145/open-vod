@@ -8,7 +8,7 @@
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
-    "dev:deps": "docker compose -f deploy/compose/docker-compose.yml --profile local-s3 up -d postgres garage",
+    "dev:deps": "docker compose -f deploy/compose/docker-compose.yml --profile local-s3 up -d postgres garage garage-init",
     "dev:docker": "docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.dev.yml --profile local-s3 up --build --watch",
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",

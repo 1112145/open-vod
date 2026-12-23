@@ -47,6 +47,9 @@ services:
     image: dxflrs/garage:v1.0.1
     profiles: ["local-s3"]
     restart: unless-stopped
+    environment:
+      # Wins over the value in garage.toml.
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:-dev-garage-admin-token}
     ports:
       - "${GARAGE_S3_PORT:-3900}:3900"
       - "${GARAGE_WEB_PORT:-3902}:3902"
@@ -116,8 +119,8 @@ services:
     environment:
       <<: *app-environment
       PORT: 3000
-      # For "docker compose exec api open-vod ...", which runs next to the API.
-      OPEN_VOD_API_URL: http://127.0.0.1:3000
+      # For "docker compose exec api open-vod ..." and "docker compose run api open-vod ...".
+      OPEN_VOD_API_URL: http://api:3000
       OPEN_VOD_STORAGE_NETWORK: internal
     ports:
       - "${API_PORT:-3000}:3000"

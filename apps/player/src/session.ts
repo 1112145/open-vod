@@ -1,0 +1,134 @@
+/** What the page was asked to show, read from its address. */
+export interface EmbedRequest {
+  library: string;
+  video: string;
+  token: string;
+  start: number | null;
+  lang: string | null;
+}
+
+export function readEmbedRequest(location: Pick<Location, "pathname" | "search">): EmbedRequest {
+  const [, , library = "", video = ""] = location.pathname.split("/");
+  const params = new URLSearchParams(location.search);
+  const start = Number(params.get("start") ?? Number.NaN);
+  return {
+    library,
+    video,
+    token: params.get("token") ?? "",
+    start: Number.isFinite(start) && start >= 0 ? start : null,
+    lang: params.get("lang"),
+  };
+}
+
+export interface PlaySession {
+  sessionToken: string;
+  manifestUrl: string;
+  expiresAt: string;
+  viewerId: string;
+  watermark: string | null;
+  video: {
+    id: string;
+    title: string;
+    durationSeconds: number | null;
+    posterUrl: { webp: string; jpeg: string } | null;
+  };
+}
+
+export class PlayError extends Error {
+  constructor(readonly code: string) {
+    super(code);
+  }
+}
+
+async function post<T>(url: string, body: unknown): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new PlayError("unavailable");
+  }
+  const json = (await response.json().catch(() => null)) as
+    | (T & { error?: { code?: string } })
+    | null;
+  if (!response.ok || !json) throw new PlayError(json?.error?.code ?? "unavailable");
+  return json;
+}
+
+function embedOrigin(): string | undefined {
+  const ancestor = window.location.ancestorOrigins?.[0];
+  if (ancestor) return ancestor;
+  try {
+    return new URL(document.referrer).origin;
+  } catch {
+    return undefined;
+  }
+}
+
+export function createPlaySession(apiUrl: string, request: EmbedRequest): Promise<PlaySession> {
+  const { library, video, token } = request;
+  return post(`${apiUrl}/play/sessions`, { library, video, token, embedOrigin: embedOrigin() });
+}
+
+/** Extends the running session, so its addresses keep working. */
+export function refreshPlaySession(
+  apiUrl: string,
+  session: PlaySession,
+  token: string,
+): Promise<{ expiresAt: string }> {
+  return post(`${apiUrl}/play/sessions/refresh`, {
+    sessionToken: session.sessionToken,
+    video: session.video.id,
+    token,
+  });
+}
+
+const MAX_LEAD_MS = 60_000;
+const RETRY_MS = 5_000;
+
+/** How long to wait before asking for a new token: one minute early, or halfway if that is later. */
+export function refreshDelay(expiresAt: number, now: number): number {
+  const remaining = expiresAt - now;
+  return Math.max(0, remaining - Math.min(MAX_LEAD_MS, remaining / 2));
+}
+
+/** Asks for tokens in time and keeps the session alive until `stop` is called. */
+export function keepSessionAlive(params: {
+  apiUrl: string;
+  session: PlaySession;
+  requestToken: () => Promise<string>;
+  onRefreshed: () => void;
+}): { refreshNow: () => void } {
+  const { apiUrl, session, requestToken, onRefreshed } = params;
+  let timer: number | undefined;
+  let busy = false;
+
+  const refresh = async (): Promise<void> => {
+    if (busy) return;
+    busy = true;
+    window.clearTimeout(timer);
+    let delay = RETRY_MS;
+    try {
+      const { expiresAt } = await refreshPlaySession(apiUrl, session, await requestToken());
+      const expiry = Date.parse(expiresAt);
+      // A host page that answers with the old token would otherwise be asked without pause.
+      delay = Math.max(RETRY_MS, refreshDelay(expiry, Date.now()));
+      onRefreshed();
+    } catch {
+      // The host page may not support this, or be offline for a moment. Keep asking.
+    } finally {
+      busy = false;
+      schedule(delay);
+    }
+  };
+  const schedule = (delay: number): void => {
+    window.clearTimeout(timer);
+    // Browsers fire timers beyond 2^31 ms at once.
+    timer = window.setTimeout(() => void refresh(), Math.min(delay, 2 ** 31 - 1));
+  };
+  schedule(refreshDelay(Date.parse(session.expiresAt), Date.now()));
+  return { refreshNow: () => void refresh() };
+}

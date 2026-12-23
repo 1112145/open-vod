@@ -1,0 +1,180 @@
+import Hls, { type ErrorData, type LoadPolicy } from "hls.js";
+
+export interface Quality {
+  /** Position in the manifest. */
+  index: number;
+  name: string;
+  height: number;
+}
+
+export type EngineError = "expired" | "revoked" | "unavailable" | "unsupported";
+
+export interface Engine {
+  name: "hls.js" | "native";
+  /** Highest first. Empty when the browser does not let us choose. */
+  qualities: Quality[];
+  /** Null lets the player adapt to the connection. */
+  setQuality(index: number | null): void;
+  /** Starts loading media at this position. Until then only the manifest is loaded. */
+  start(position: number): void;
+  /** Tries again after an error, or after the session was extended. */
+  recover(): void;
+}
+
+export interface EngineCallbacks {
+  onQualities(qualities: Quality[]): void;
+  onError(error: EngineError): void;
+}
+
+/** iPads say they are Macs, but Macs have no touch screen. */
+export function isIos(nav: Pick<Navigator, "userAgent" | "maxTouchPoints">): boolean {
+  return (
+    /iPhone|iPad|iPod/.test(nav.userAgent) ||
+    (/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1)
+  );
+}
+
+// An API or CDN that restarts must not stop anyone's video, so retry for about a minute.
+const retry = {
+  maxNumRetry: 12,
+  retryDelayMs: 500,
+  maxRetryDelayMs: 8_000,
+  shouldRetry: (
+    config: { maxNumRetry: number } | null | undefined,
+    count: number,
+    isTimeout: boolean,
+    response: { code?: number } | undefined,
+  ): boolean => {
+    const code = response?.code ?? 0;
+    const isTemporary = isTimeout || code === 0 || code === 429 || code >= 500;
+    return isTemporary && count < (config?.maxNumRetry ?? 0);
+  },
+};
+const loadPolicy = (maxLoadTimeMs: number): LoadPolicy => ({
+  default: {
+    maxTimeToFirstByteMs: 10_000,
+    maxLoadTimeMs,
+    timeoutRetry: { ...retry, retryDelayMs: 0 },
+    errorRetry: retry,
+  },
+});
+
+function classify(data: ErrorData): EngineError {
+  if (data.response?.code === 401) return "expired";
+  if (data.response?.code === 403) return "revoked";
+  return "unavailable";
+}
+
+function createHlsJsEngine(
+  video: HTMLVideoElement,
+  manifestUrl: string,
+  callbacks: EngineCallbacks,
+): Engine {
+  const hls = new Hls({
+    autoStartLoad: false,
+    // Playlists and keys come from our API; segments are large and may be slow.
+    manifestLoadPolicy: loadPolicy(20_000),
+    playlistLoadPolicy: loadPolicy(20_000),
+    keyLoadPolicy: loadPolicy(20_000),
+    fragLoadPolicy: loadPolicy(120_000),
+  });
+  let started = false;
+  let mediaRecoveries = 0;
+
+  const engine: Engine = {
+    name: "hls.js",
+    qualities: [],
+    setQuality: (index) => {
+      // Replaces what is already buffered ahead, without a pause in what is on screen.
+      hls.nextLevel = index ?? -1;
+    },
+    start: (position) => {
+      if (started) return;
+      started = true;
+      hls.startLoad(position);
+    },
+    recover: () => {
+      if (hls.levels.length === 0) hls.loadSource(manifestUrl);
+      else if (started) hls.startLoad();
+    },
+  };
+
+  hls.on(Hls.Events.MANIFEST_PARSED, () => {
+    engine.qualities = hls.levels
+      .map((level, index) => ({ index, name: level.name || `${level.height}p`, height: level.height }))
+      .sort((a, b) => b.height - a.height);
+    callbacks.onQualities(engine.qualities);
+    if (started) hls.startLoad(video.currentTime || -1);
+  });
+  hls.on(Hls.Events.FRAG_BUFFERED, () => {
+    mediaRecoveries = 0;
+  });
+  hls.on(Hls.Events.ERROR, (_event, data) => {
+    if (!data.fatal) return;
+    if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 3) {
+      mediaRecoveries += 1;
+      hls.recoverMediaError();
+      return;
+    }
+    callbacks.onError(
+      data.type === Hls.ErrorTypes.NETWORK_ERROR ? classify(data) : "unavailable",
+    );
+  });
+  hls.loadSource(manifestUrl);
+  hls.attachMedia(video);
+  return engine;
+}
+
+function createNativeEngine(
+  video: HTMLVideoElement,
+  manifestUrl: string,
+  callbacks: EngineCallbacks,
+): Engine {
+  video.preload = "none";
+  video.src = manifestUrl;
+  const seekWhenPossible = (position: number): void => {
+    if (position <= 0) return;
+    if (video.readyState >= HTMLMediaElement.HAVE_METADATA) video.currentTime = position;
+    else {
+      video.addEventListener("loadedmetadata", () => (video.currentTime = position), {
+        once: true,
+      });
+    }
+  };
+  let started = false;
+  let lastPosition = 0;
+  video.addEventListener("timeupdate", () => {
+    if (video.currentTime > 0) lastPosition = video.currentTime;
+  });
+  video.addEventListener("error", () => callbacks.onError("unavailable"));
+  return {
+    name: "native",
+    qualities: [],
+    setQuality: () => undefined,
+    start: (position) => {
+      if (started) return;
+      started = true;
+      seekWhenPossible(position);
+    },
+    recover: () => {
+      if (!video.error) return;
+      const position = lastPosition;
+      video.load();
+      seekWhenPossible(position);
+      void video.play().catch(() => undefined);
+    },
+  };
+}
+
+/** hls.js wherever it runs; the system player on iOS, for AirPlay and battery life. */
+export function createEngine(
+  video: HTMLVideoElement,
+  manifestUrl: string,
+  callbacks: EngineCallbacks,
+): Engine | null {
+  const hasNative = video.canPlayType("application/vnd.apple.mpegurl") !== "";
+  if (hasNative && (isIos(navigator) || !Hls.isSupported())) {
+    return createNativeEngine(video, manifestUrl, callbacks);
+  }
+  return Hls.isSupported() ? createHlsJsEngine(video, manifestUrl, callbacks) : null;
+}
