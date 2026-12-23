@@ -26,6 +26,12 @@ export interface MetricsSnapshot {
   rejectedTokensTotal: number;
 }
 
+/** Counted in memory by each API process, as Prometheus expects: a restart starts at zero. */
+export interface PlaybackCounters {
+  keyRequests: number;
+  rejectedTokens: number;
+}
+
 export const DURATION_BUCKETS_SECONDS = [0.5, 1, 5, 15, 30, 60, 300, 600, 1800] as const;
 
 function emptyQueueCounts(): QueueCounts {
@@ -59,8 +65,13 @@ function escapeLabel(value: string): string {
   return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n");
 }
 
-export async function collectMetrics(pool: Pool): Promise<MetricsSnapshot> {
+export async function collectMetrics(
+  pool: Pool,
+  counters: PlaybackCounters = { keyRequests: 0, rejectedTokens: 0 },
+): Promise<MetricsSnapshot> {
   const snapshot = createEmptyMetricsSnapshot();
+  snapshot.keyRequestsTotal = counters.keyRequests;
+  snapshot.rejectedTokensTotal = counters.rejectedTokens;
 
   const ensureQueue = (name: string): QueueCounts => {
     let existing = snapshot.queues[name];
