@@ -1,84 +1,59 @@
+#!/usr/bin/env node
 import { existsSync } from "node:fs";
-import {
-  createDbPool,
-  getMigrationStatus,
-  parseMigrationEnv,
-  runMigrations,
-} from "@open-vod/core";
+import { createOwner, resetPassword, signInLink } from "./commands/accounts.js";
+import { createApiKey } from "./commands/api-key.js";
+import { importFolder } from "./commands/import.js";
+import { migrate } from "./commands/migrate.js";
+import { repackage } from "./commands/repackage.js";
+import { UsageError } from "./usage.js";
 
-const args = process.argv.slice(2);
-const [command, ...rest] = args;
+const HELP_TEXT = `open-vod: operate an open-vod instance
 
-const HELP_TEXT = `open-vod CLI
+On the server (needs DATABASE_URL, so run it in the API container):
+  open-vod migrate [--status]            Update the database schema, or show what is pending
+  open-vod create-owner <email>          Create an owner and print a link to choose a password
+      --name <name>
+      --password-stdin                   Read the password from standard input instead
+  open-vod reset-password <email>        Sign someone out everywhere and print a new password link
+  open-vod sign-in-link <email>          Print a link that signs someone in once
+  open-vod create-api-key <name>         Create an API key and print it
+      --scope full|playback              playback keys only create playback sessions
+      --expires-in <duration>            For example 90d
 
-Usage:
-  open-vod migrate [--status]   Run pending database schema migrations
-  open-vod create-owner         Create the initial owner account
-  open-vod import               Bulk import videos from a local folder
+Anywhere (needs OPEN_VOD_API_URL and OPEN_VOD_API_KEY):
+  open-vod import <folder>               Upload every video in a folder; run again to continue
+      --collections                      Turn sub-folders into collections
+      --mapping <file.csv|file.json>     Write which file became which video
+      --parallel <n>                     Files and parts to send at the same time (default 4)
+  open-vod repackage <video-id>...       Encrypt the files of videos again, without encoding
+  open-vod repackage --all
 `;
 
-function loadOptionalDotEnv(): void {
-  if (!process.env.DATABASE_URL && existsSync(".env")) {
-    process.loadEnvFile(".env");
-  }
-}
-
-async function handleMigrate(flags: readonly string[]): Promise<void> {
-  loadOptionalDotEnv();
-  const { DATABASE_URL } = parseMigrationEnv(process.env);
-  const pool = createDbPool(DATABASE_URL);
-
-  try {
-    if (flags.includes("--status")) {
-      const status = await getMigrationStatus(pool);
-      console.log(`Applied migrations (${status.applied.length}):`);
-      for (const row of status.applied) {
-        console.log(`  - ${row.version}_${row.name}`);
-      }
-      console.log(`Pending migrations (${status.pending.length}):`);
-      for (const migration of status.pending) {
-        console.log(`  - ${migration.filename}`);
-      }
-      return;
-    }
-
-    const result = await runMigrations(pool);
-    if (result.applied.length === 0) {
-      console.log(
-        `Database is up to date (${result.alreadyApplied.length} migration(s) applied).`,
-      );
-      return;
-    }
-
-    for (const migration of result.applied) {
-      console.log(`Applied migration ${migration.filename}`);
-    }
-  } finally {
-    await pool.end();
-  }
-}
+const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
+  migrate,
+  "create-owner": createOwner,
+  "reset-password": resetPassword,
+  "sign-in-link": signInLink,
+  "create-api-key": createApiKey,
+  import: importFolder,
+  repackage,
+};
 
 async function main(): Promise<void> {
-  switch (command) {
-    case "migrate":
-      await handleMigrate(rest);
-      break;
-    case "create-owner":
-    case "import":
-      console.log(`Command "${command}" is scaffolded and ready for implementation.`);
-      break;
-    case "--help":
-    case "-h":
-    case undefined:
-      console.log(HELP_TEXT);
-      break;
-    default:
-      console.error(`Unknown command: ${command}\n\n${HELP_TEXT}`);
-      process.exit(1);
+  const [name, ...args] = process.argv.slice(2);
+  if (name === undefined || ["help", "--help", "-h"].includes(name) || args.includes("--help")) {
+    process.stdout.write(HELP_TEXT);
+    return;
   }
+  const command = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
+  if (!command) throw new UsageError(`Unknown command: ${name}`);
+  // Variables that are already set win over the file.
+  if (existsSync(".env")) process.loadEnvFile(".env");
+  await command(args);
 }
 
 main().catch((error: unknown) => {
   console.error(error instanceof Error ? error.message : String(error));
-  process.exit(1);
+  if (error instanceof UsageError) console.error("\nSee: open-vod --help");
+  process.exitCode = error instanceof UsageError ? 2 : 1;
 });

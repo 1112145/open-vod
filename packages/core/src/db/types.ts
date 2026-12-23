@@ -10,6 +10,7 @@ import type {
   Role,
   UploadStatus,
   VideoStatus,
+  VideoVersionStatus,
   WebhookDeliveryStatus,
 } from "../schemas.js";
 
@@ -152,7 +153,7 @@ export interface VideoVersionRow {
   library_id: string;
   video_id: string;
   version: number;
-  status: VideoStatus;
+  status: VideoVersionStatus;
   source_key: string | null;
   source_size_bytes: string | null;
   source_content_type: string | null;

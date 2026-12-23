@@ -11,16 +11,27 @@ import type {
   VideoRow,
   VideoVersionRow,
 } from "@open-vod/core";
+import type {
+  ApiKey,
+  Collection,
+  Invitation,
+  Library,
+  PosterUrls,
+  Upload,
+  User,
+  Video,
+} from "@open-vod/sdk";
+
+// The return types come from the SDK, so the client and the server cannot drift apart.
 
 const iso = (date: Date | null): string | null => date?.toISOString() ?? null;
 
-export function userResource(user: UserRow) {
+export function userResource(user: UserRow): User {
   return {
     id: user.id,
     email: user.email,
     name: user.name,
     role: user.role,
-    /** Name of the provider that decides the role, or null when owners set it here. */
     roleManagedBy: user.role_managed_by,
     hasPassword: user.password_hash !== null,
     lastSignInAt: iso(user.last_sign_in_at),
@@ -28,7 +39,7 @@ export function userResource(user: UserRow) {
   };
 }
 
-export function invitationResource(invitation: InvitationRow) {
+export function invitationResource(invitation: InvitationRow): Invitation {
   return {
     id: invitation.id,
     email: invitation.email,
@@ -38,7 +49,7 @@ export function invitationResource(invitation: InvitationRow) {
   };
 }
 
-export function apiKeyResource(key: ApiKeyRow) {
+export function apiKeyResource(key: ApiKeyRow): ApiKey {
   return {
     id: key.id,
     name: key.name,
@@ -51,7 +62,7 @@ export function apiKeyResource(key: ApiKeyRow) {
   };
 }
 
-export function libraryResource(library: LibraryRow) {
+export function libraryResource(library: LibraryRow): Library {
   return {
     id: library.id,
     name: library.name,
@@ -63,7 +74,9 @@ export function libraryResource(library: LibraryRow) {
   };
 }
 
-export function collectionResource(collection: CollectionRow & { video_count?: number }) {
+export function collectionResource(
+  collection: CollectionRow & { video_count?: number },
+): Collection {
   return {
     id: collection.id,
     name: collection.name,
@@ -74,7 +87,7 @@ export function collectionResource(collection: CollectionRow & { video_count?: n
   };
 }
 
-export function uploadResource(upload: UploadRow, parts?: readonly UploadedPart[]) {
+export function uploadResource(upload: UploadRow, parts?: readonly UploadedPart[]): Upload {
   const stored = parts?.map((part) => ({
     partNumber: part.partNumber,
     etag: part.etag,
@@ -123,7 +136,7 @@ export function embedHtml(url: string): string {
 export function posterUrls(
   cdn: CdnClient,
   version: Pick<VideoVersionRow, "poster_webp_key" | "poster_jpeg_key"> | null,
-): { webp: string; jpeg: string } | null {
+): PosterUrls | null {
   if (!version?.poster_webp_key || !version.poster_jpeg_key) return null;
   return {
     webp: cdn.resolveUrl(version.poster_webp_key),
@@ -131,14 +144,17 @@ export function posterUrls(
   };
 }
 
-export function videoResource(video: VideoRowWithRelations, env: AppEnv, cdn: CdnClient) {
+export function videoResource(
+  video: VideoRowWithRelations,
+  env: AppEnv,
+  cdn: CdnClient,
+): Video {
   const { current_version: current, latest_version: latest } = video;
   const url = embedUrl(env, video.library_slug, video.id);
   return {
     id: video.id,
     title: video.title,
     status: video.status,
-    /** 0 to 100 over the whole processing of a video that is not playable yet. */
     progress: video.progress,
     error: video.error_code
       ? { code: video.error_code, message: video.error_message ?? video.error_code }
@@ -149,7 +165,6 @@ export function videoResource(video: VideoRowWithRelations, env: AppEnv, cdn: Cd
     durationSeconds: video.duration_seconds,
     width: video.width,
     height: video.height,
-    /** The version viewers get, or null while there is nothing to play. */
     version: current?.version ?? null,
     latestVersion: latest
       ? {

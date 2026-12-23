@@ -9,6 +9,7 @@ import {
   type VideoRow,
   type VideoVersionRow,
 } from "@open-vod/core";
+import type { PlaybackSession } from "@open-vod/sdk";
 import { ApiError } from "./http.js";
 import type { ApiServices } from "./services.js";
 
@@ -93,7 +94,10 @@ export function masterPlaylistUrl(env: AppEnv, videoId: string, token: string): 
   return `${env.PUBLIC_API_URL}/play/${videoId}/master.m3u8?token=${encodeURIComponent(token)}`;
 }
 
-export function playbackSessionResource(session: CreatedPlaybackSession, env: AppEnv) {
+export function playbackSessionResource(
+  session: CreatedPlaybackSession,
+  env: AppEnv,
+): PlaybackSession {
   return {
     id: session.row.id,
     videoId: session.video.id,

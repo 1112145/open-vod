@@ -11,6 +11,12 @@ export const VideoStatusSchema = z.enum([
 ]);
 export type VideoStatus = z.infer<typeof VideoStatusSchema>;
 
+/** A version begins when its source is complete, so it never waits for an upload. */
+export type VideoVersionStatus = Extract<
+  VideoStatus,
+  "uploaded" | "processing" | "ready" | "failed"
+>;
+
 export const RoleSchema = z.enum(["owner", "editor"]);
 export type Role = z.infer<typeof RoleSchema>;
 
