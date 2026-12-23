@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   FfmpegProgressParser,
+  h264CodecString,
   runFfmpegWithProgress,
+  selectFrameRate,
   selectTranscodeLadder,
 } from "./ffmpeg.js";
 
@@ -68,24 +70,70 @@ describe("FfmpegProgressParser & runFfmpegWithProgress", () => {
     setTimeout(() => controller.abort(), 30);
     await expect(promise).rejects.toThrow(/aborted/i);
   });
+});
 
-  it("selects transcode ladder without upscaling", () => {
-    expect(
-      selectTranscodeLadder({ width: 1280, height: 720, fps: 30, durationSeconds: 10, hasAudio: true }).map(
-        (r) => r.name,
-      ),
-    ).toEqual(["360p", "480p", "720p"]);
+describe("selectTranscodeLadder", () => {
+  const ladder = (width: number, height: number) =>
+    selectTranscodeLadder({ width, height }).map((r) => `${r.name}:${r.width}x${r.height}`);
 
-    expect(
-      selectTranscodeLadder({ width: 1080, height: 1920, fps: 30, durationSeconds: 10, hasAudio: true }).map(
-        (r) => `${r.name}:${r.width}x${r.height}`,
-      ),
-    ).toEqual(["360p:360x640", "480p:480x854", "720p:720x1280", "1080p:1080x1920"]);
+  it("never upscales", () => {
+    expect(ladder(1280, 720)).toEqual(["360p:640x360", "480p:854x480", "720p:1280x720"]);
+    expect(ladder(640, 360)).toEqual(["360p:640x360"]);
+    expect(ladder(426, 240)).toEqual(["240p:426x240"]);
+    expect(ladder(3840, 2160).at(-1)).toBe("1080p:1920x1080");
+  });
 
-    expect(
-      selectTranscodeLadder({ width: 426, height: 240, fps: 30, durationSeconds: 10, hasAudio: false }).map(
-        (r) => `${r.name}:${r.width}x${r.height}`,
-      ),
-    ).toEqual(["240p:426x240"]);
+  it("adds a rendition at the size of a source between two rungs", () => {
+    expect(ladder(960, 540)).toEqual(["360p:640x360", "480p:854x480", "540p:960x540"]);
+  });
+
+  it("does not add a rendition that is hardly bigger than the one below it", () => {
+    const names = selectTranscodeLadder({ width: 1300, height: 732 }).map((r) => r.name);
+    expect(names).toEqual(["360p", "480p", "720p"]);
+  });
+
+  it("keeps portrait videos upright", () => {
+    expect(ladder(1080, 1920)).toEqual([
+      "360p:360x640",
+      "480p:480x854",
+      "720p:720x1280",
+      "1080p:1080x1920",
+    ]);
+  });
+
+  it("fits other shapes inside the box of every rung", () => {
+    // 4:3 is limited by its height, 21:9 by its width.
+    expect(ladder(1440, 1080)[3]).toBe("1080p:1440x1080");
+    expect(ladder(2560, 1080)[3]).toBe("1080p:1920x810");
+  });
+
+  it("scales the bitrate cap with the number of pixels", () => {
+    const [small] = selectTranscodeLadder({ width: 426, height: 240 });
+    expect(small!.maxrateKbps).toBeLessThan(800);
+    expect(small!.bufsizeKbps).toBe(small!.maxrateKbps * 2);
+  });
+});
+
+describe("selectFrameRate", () => {
+  it.each([
+    [23.976, "24000/1001"],
+    [25, "25"],
+    [29.97, "30000/1001"],
+    [60, "60"],
+    [120, "60"],
+    [27.3, "30"],
+    [52, "60"],
+    [5, "5"],
+    [0.5, "1"],
+  ])("turns %s fps into %s", (source, expected) => {
+    expect(selectFrameRate(source).expression).toBe(expected);
+  });
+});
+
+describe("h264CodecString", () => {
+  it("writes profile and level the way browsers expect", () => {
+    expect(h264CodecString("High", 40)).toBe("avc1.640028");
+    expect(h264CodecString("Main", 31)).toBe("avc1.4D401F");
+    expect(h264CodecString("Constrained Baseline", 30)).toBe("avc1.42E01E");
   });
 });

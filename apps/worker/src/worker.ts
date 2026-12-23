@@ -2,11 +2,15 @@ import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import {
   type AppEnv,
+  MAINTENANCE_CRON,
+  MAINTENANCE_QUEUE,
+  type ObjectStorage,
+  prepareQueues,
   type QueueConfig,
-  WORKER_QUEUES,
-  ensureProcessingTables,
   stagingBasePrefix,
   uuidv7,
+  type VideoVersionRow,
+  WORKER_QUEUES,
 } from "@open-vod/core";
 import type { Pool } from "pg";
 import { type JobResult, type JobWithMetadata, PgBoss } from "pg-boss";
@@ -18,12 +22,18 @@ import { handlePackageJob } from "./handlers/package.js";
 import { handleProbeJob } from "./handlers/probe.js";
 import { handleTranscodeJob } from "./handlers/transcode.js";
 import { handleWebhookJob } from "./handlers/webhook.js";
+import { runMaintenance } from "./maintenance.js";
 import { JobRepository } from "./repository.js";
 import type { ObjectStore } from "./storage.js";
+import { removeStaleWorkDirs } from "./workdir.js";
+
+/** How long running jobs may finish after a stop signal. The rest is retried by another worker. */
+const STOP_TIMEOUT_MS = 20_000;
 
 export interface WorkerRuntimeOptions {
   env: AppEnv;
   pool: Pool;
+  storage: ObjectStorage;
   store: ObjectStore;
   boss?: PgBoss;
   workerId?: string;
@@ -61,6 +71,11 @@ function parsePayloadIds(data: Record<string, unknown>, fallbackId: string): {
   };
 }
 
+/** A finished job can be delivered again when a worker stops before it could say so. */
+function isAlreadyDone(queue: QueueConfig, version: VideoVersionRow): boolean {
+  return queue.name === "image" ? version.poster_jpeg_key !== null : version.status === "ready";
+}
+
 export async function executeJobAttempt(
   queue: QueueConfig,
   job: JobWithMetadata<Record<string, unknown>>,
@@ -79,6 +94,15 @@ export async function executeJobAttempt(
       : undefined;
 
   if (trackProcessing && videoId) {
+    const target = await ctx.repo.findVersion({ videoId, version });
+    if (!target || isAlreadyDone(queue, target)) {
+      await ctx.repo.recordSkipped(jobId);
+      return {
+        id: job.id,
+        status: "completed",
+        output: { skipped: target ? "already_done" : "video_deleted" },
+      };
+    }
     await ctx.repo.recordAttemptStart({
       attemptId,
       jobId,
@@ -130,7 +154,7 @@ export async function executeJobAttempt(
 
 /** Creates the pg-boss worker runtime, registers queues/DLQs, and wires graceful stop. */
 export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntime {
-  const { env, pool, store } = options;
+  const { env, pool, storage, store } = options;
   const workerId =
     options.workerId ?? `${hostname()}-${process.pid}-${randomUUID().slice(0, 8)}`;
   const repo = new JobRepository(pool);
@@ -176,6 +200,7 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
     env,
     boss,
     repo,
+    storage,
     store,
     workerId,
   };
@@ -185,31 +210,21 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
     repo,
     workerId,
     async start(): Promise<void> {
-      await ensureProcessingTables(pool);
+      await removeStaleWorkDirs();
       await boss.start();
+      await prepareQueues(boss);
 
-      for (const queue of WORKER_QUEUES) {
-        await boss.createQueue(queue.deadLetter, { notify: true });
-        await boss.createQueue(queue.name, {
-          policy: queue.policy,
-          deadLetter: queue.deadLetter,
-          retryLimit: queue.retryLimit,
-          retryDelay: queue.retryDelay,
-          retryBackoff: queue.retryBackoff,
-          retryDelayMax: queue.retryDelayMax,
-          warningQueueSize: queue.warningQueueSize,
-          notify: queue.notify,
-        });
-      }
-
+      const polling = {
+        pollingIntervalSeconds: env.WORKER_POLL_INTERVAL_SECONDS,
+        notifyPollingIntervalSeconds: env.WORKER_POLL_INTERVAL_SECONDS,
+      };
       for (const queue of WORKER_QUEUES) {
         const handler = handlers[queue.name];
         const workOpts = {
           includeMetadata: true,
           perJobResults: true,
           localConcurrency: queue.name === "webhook" ? 2 : env.WORKER_CONCURRENCY,
-          pollingIntervalSeconds: env.WORKER_POLL_INTERVAL_SECONDS,
-          notifyPollingIntervalSeconds: env.WORKER_POLL_INTERVAL_SECONDS,
+          ...polling,
         } as const;
         await boss.work(
           queue.name,
@@ -226,8 +241,7 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
         const dlqOpts = {
           includeMetadata: true,
           localConcurrency: 1,
-          pollingIntervalSeconds: env.WORKER_POLL_INTERVAL_SECONDS,
-          notifyPollingIntervalSeconds: env.WORKER_POLL_INTERVAL_SECONDS,
+          ...polling,
         } as const;
         await boss.work(
           queue.deadLetter,
@@ -239,9 +253,12 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
           },
         );
       }
+
+      await boss.work(MAINTENANCE_QUEUE, polling, () => runMaintenance({ env, pool, storage }));
+      await boss.schedule(MAINTENANCE_QUEUE, MAINTENANCE_CRON);
     },
     async stop(): Promise<void> {
-      await boss.stop({ graceful: true, timeout: 10_000 });
+      await boss.stop({ graceful: true, timeout: STOP_TIMEOUT_MS });
     },
   };
 }

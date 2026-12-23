@@ -6,7 +6,7 @@ import {
   verifyOrInitMasterKeyCheck,
   type AppEnv,
 } from "@open-vod/core";
-import { S3ObjectStore, createS3Client } from "./storage.js";
+import { S3ObjectStore } from "./storage.js";
 import { createWorkerRuntime } from "./worker.js";
 import { WORKER_QUEUES } from "./queues.js";
 
@@ -19,15 +19,16 @@ try {
 }
 
 const storage = createStorageDriver(env);
+if (!(storage instanceof S3StorageDriver)) {
+  throw new Error(`The worker does not support STORAGE_DRIVER=${env.STORAGE_DRIVER}`);
+}
 const pool = createDbPool(env.DATABASE_URL, { connectionTimeoutMillis: 2000 });
 pool.on("error", (error: Error) => {
   console.error("Postgres pool error:", error.message);
 });
 
-const store = new S3ObjectStore(
-  storage instanceof S3StorageDriver ? storage.client : createS3Client(env),
-);
-const runtime = createWorkerRuntime({ env, pool, store });
+const store = new S3ObjectStore(storage.client);
+const runtime = createWorkerRuntime({ env, pool, storage, store });
 
 async function start(): Promise<void> {
   await verifyOrInitMasterKeyCheck(pool, env.KEY_ENCRYPTION_KEY);

@@ -1,115 +1,89 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   JOB_PRIORITIES,
-  TranscodeJobDataSchema,
-  deriveExpireInSeconds,
+  type RenditionInput,
   renditionsTargetPrefix,
   stagingBasePrefix,
-  uuidv7,
+  TranscodeJobDataSchema,
 } from "@open-vod/core";
-import { probeMediaFile, transcodeMediaToRenditions } from "../ffmpeg.js";
-import { StagedOutputSession, runWithStagingPrefix } from "../storage.js";
+import { type ProbeResult, probeMediaFile, transcodeMediaToRenditions } from "../ffmpeg.js";
+import { runWithStagingPrefix, StagedOutputSession } from "../storage.js";
+import { withWorkDir } from "../workdir.js";
 import type { JobHandler } from "./context.js";
 
+/** Encodes the source into clean renditions, which stay in the private bucket. */
 export const handleTranscodeJob: JobHandler = async (job, attempt, ctx) => {
   const data = TranscodeJobDataSchema.parse(job.data);
-  const workDir = await mkdtemp(join(tmpdir(), "ovod-transcode-"));
+  const version = await ctx.repo.requireVersion(data);
 
-  try {
-    const sourcePath = join(workDir, "source");
-    await ctx.store.downloadFile({
-      bucket: ctx.env.S3_BUCKET_PRIVATE,
-      key: data.sourceKey,
-      filePath: sourcePath,
-    });
+  // Encoding is the expensive stage: a retry after it finished only has to queue the next one.
+  let renditions: RenditionInput[] = version.clean_renditions;
+  let durationSeconds = data.durationSeconds ?? version.duration_seconds ?? undefined;
 
-    const probe =
-      data.width !== undefined &&
-      data.height !== undefined &&
-      data.durationSeconds !== undefined &&
-      data.fps !== undefined &&
-      data.hasAudio !== undefined
-        ? {
-            width: data.width,
-            height: data.height,
-            durationSeconds: data.durationSeconds,
-            fps: data.fps,
-            hasAudio: data.hasAudio,
-          }
-        : await probeMediaFile(sourcePath);
-
-    await ctx.repo.markVideoProbed({
-      videoId: data.videoId,
-      version: data.version,
-      durationSeconds: probe.durationSeconds,
-      width: probe.width,
-      height: probe.height,
-      fps: probe.fps,
-      hasAudio: probe.hasAudio,
-    });
-
-    const outDir = join(workDir, "renditions");
-    const session = new StagedOutputSession(
-      ctx.store,
-      ctx.env.S3_BUCKET_PRIVATE,
-      stagingBasePrefix("transcode", data.videoId, data.version),
-      attempt.attemptId,
-      renditionsTargetPrefix(data.videoId, data.version),
-    );
-
-    const { result: renditions } = await runWithStagingPrefix(session, async (staging) => {
-      const encoded = await transcodeMediaToRenditions({
-        sourcePath,
-        outputDir: outDir,
-        probe,
-        signal: job.signal,
-        onProgress: async (percent) => {
-          await ctx.repo.updateJobProgress(data.jobId, data.videoId, data.version, percent);
-        },
+  if (renditions.length === 0) {
+    const targetPrefix = renditionsTargetPrefix(data.videoId, data.version);
+    renditions = await withWorkDir("transcode", async (workDir) => {
+      const sourcePath = join(workDir, "source");
+      await ctx.store.downloadFile({
+        bucket: ctx.env.S3_BUCKET_PRIVATE,
+        key: data.sourceKey,
+        filePath: sourcePath,
       });
 
-      const results = [];
-      for (const item of encoded) {
-        const key = await staging.uploadFile(`${item.name}.mp4`, item.filePath, {
-          contentType: "video/mp4",
-        });
-        results.push({
-          name: item.name,
-          key,
-          width: item.width,
-          height: item.height,
-          frameRate: item.frameRate,
-          hasAudio: item.hasAudio,
-        });
+      let probe: ProbeResult;
+      const { width, height, fps, hasAudio } = data;
+      if (
+        width !== undefined &&
+        height !== undefined &&
+        fps !== undefined &&
+        hasAudio !== undefined &&
+        durationSeconds !== undefined
+      ) {
+        probe = { width, height, fps, hasAudio, durationSeconds };
+      } else {
+        probe = await probeMediaFile(sourcePath, job.signal);
+        durationSeconds = probe.durationSeconds;
       }
-      return results;
-    });
+      await ctx.repo.recordProbe(data, probe);
 
-    if (data.chainPackage) {
-      const nextJobId = uuidv7();
-      await ctx.repo.enqueueProcessingJob(
-        ctx.boss,
-        "package",
-        {
-          jobId: nextJobId,
-          videoId: data.videoId,
-          version: data.version,
-          renditions,
-          durationSeconds: probe.durationSeconds,
-          markVideoReady: true,
-        },
-        {
-          priority: data.priority ?? job.priority ?? JOB_PRIORITIES.normal,
-          durationSeconds: probe.durationSeconds,
-          expireInSeconds: deriveExpireInSeconds(probe.durationSeconds),
-        },
+      const session = new StagedOutputSession(
+        ctx.store,
+        ctx.env.S3_BUCKET_PRIVATE,
+        stagingBasePrefix("transcode", data.videoId, data.version),
+        attempt.attemptId,
+        targetPrefix,
       );
-    }
-
-    return { renditions };
-  } finally {
-    await rm(workDir, { recursive: true, force: true });
+      const { result } = await runWithStagingPrefix(session, async (staging) => {
+        const encoded = await transcodeMediaToRenditions({
+          sourcePath,
+          outputDir: join(workDir, "renditions"),
+          probe,
+          preset: ctx.env.TRANSCODE_PRESET,
+          signal: job.signal,
+          onProgress: (percent) => ctx.repo.updateJobProgress(data, "transcode", percent),
+        });
+        const uploaded: RenditionInput[] = [];
+        for (const { filePath, ...rendition } of encoded) {
+          const key = await staging.uploadFile(`${rendition.name}.mp4`, filePath, {
+            contentType: "video/mp4",
+          });
+          uploaded.push({ ...rendition, key });
+        }
+        return uploaded;
+      });
+      return result;
+    });
+    await ctx.repo.recordCleanRenditions(data, targetPrefix, renditions);
   }
+
+  if (data.chainPackage) {
+    await ctx.repo.enqueuePackaging(ctx.boss, {
+      videoId: data.videoId,
+      version: data.version,
+      renditions,
+      durationSeconds,
+      priority: data.priority ?? job.priority ?? JOB_PRIORITIES.normal,
+    });
+  }
+  return { renditions };
 };

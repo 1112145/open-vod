@@ -23,6 +23,9 @@ export type JobSender = Pick<PgBoss, "send">;
 export const MAINTENANCE_QUEUE = "maintenance";
 export const MAINTENANCE_CRON = "*/10 * * * *";
 
+/** A job whose worker has been silent for this long is given to another worker. */
+const JOB_HEARTBEAT_SECONDS = 60;
+
 export interface EnqueueOptions {
   priority?: number | undefined;
   durationSeconds?: number | undefined;
@@ -68,6 +71,7 @@ export async function prepareQueues(boss: Pick<PgBoss, "createQueue">): Promise<
       retryBackoff: queue.retryBackoff,
       retryDelayMax: queue.retryDelayMax,
       warningQueueSize: queue.warningQueueSize,
+      heartbeatSeconds: JOB_HEARTBEAT_SECONDS,
       notify: queue.notify,
     });
   }
@@ -128,6 +132,7 @@ export async function enqueueJob(
     retryBackoff: config.retryBackoff,
     retryDelayMax: options.retryDelayMax ?? config.retryDelayMax,
     deadLetter: config.deadLetter,
+    heartbeatSeconds: JOB_HEARTBEAT_SECONDS,
     db: { executeSql: (text, values) => db.query(text, values) },
     ...(videoId ? { singletonKey: videoId } : {}),
   };

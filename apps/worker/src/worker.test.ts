@@ -1,4 +1,11 @@
-import { JOB_PRIORITIES, type AppEnv, parseEnv, uuidv7 } from "@open-vod/core";
+import {
+  type AppEnv,
+  JOB_PRIORITIES,
+  type ObjectStorage,
+  parseEnv,
+  uuidv7,
+  type VideoVersionRow,
+} from "@open-vod/core";
 import type { Pool } from "pg";
 import type { JobWithMetadata, PgBoss } from "pg-boss";
 import { describe, expect, it, vi } from "vitest";
@@ -22,14 +29,14 @@ const testEnv: AppEnv = parseEnv({
   CDN_BASE_URL: "http://127.0.0.1:3902",
 });
 
-function createFakeRepo() {
+function createFakeRepo(version: Partial<VideoVersionRow> | null = { status: "processing" }) {
   return {
+    findVersion: vi.fn(async () => version),
+    recordSkipped: vi.fn(async () => {}),
     recordAttemptStart: vi.fn(async () => {}),
     recordAttemptSuccess: vi.fn(async () => {}),
     recordAttemptFailure: vi.fn(async () => {}),
     markVideoFailed: vi.fn(async () => {}),
-    createJobRecord: vi.fn(async () => {}),
-    attachPgBossJobId: vi.fn(async () => {}),
   } as unknown as JobRepository;
 }
 
@@ -37,6 +44,12 @@ function createFakeStore() {
   return {
     deletePrefix: vi.fn(async () => 0),
   } as unknown as ObjectStore;
+}
+
+function createContext(repo: JobRepository, store = createFakeStore()) {
+  const boss = { send: vi.fn(async () => uuidv7()) } as unknown as Pick<PgBoss, "send">;
+  const storage = {} as ObjectStorage;
+  return { env: testEnv, boss, repo, storage, store, workerId: "worker-1" };
 }
 
 function makeBossJob(overrides: Partial<JobWithMetadata<Record<string, unknown>>> = {}): JobWithMetadata<Record<string, unknown>> {
@@ -82,9 +95,7 @@ describe("worker retry, dead-letter, and enqueue behavior", () => {
   it("marks retryable failures with willRetry=true until the 3rd attempt and false on the 3rd attempt", async () => {
     const queue = getQueueConfig("transcode");
     const repo = createFakeRepo();
-    const store = createFakeStore();
-    const boss = { send: vi.fn(async () => uuidv7()) } as unknown as Pick<PgBoss, "send">;
-    const ctx = { env: testEnv, boss, repo, store, workerId: "worker-1" };
+    const ctx = createContext(repo);
 
     const failingHandler = async () => {
       throw new Error("transient transcode failure");
@@ -106,9 +117,7 @@ describe("worker retry, dead-letter, and enqueue behavior", () => {
   it("routes non-retryable ProcessingError straight to deadletter", async () => {
     const queue = getQueueConfig("probe");
     const repo = createFakeRepo();
-    const store = createFakeStore();
-    const boss = { send: vi.fn(async () => uuidv7()) } as unknown as Pick<PgBoss, "send">;
-    const ctx = { env: testEnv, boss, repo, store, workerId: "worker-1" };
+    const ctx = createContext(repo);
 
     const res = await executeJobAttempt(
       queue,
@@ -125,9 +134,7 @@ describe("worker retry, dead-letter, and enqueue behavior", () => {
 
   it("dead-letter handler marks video failed, cleans temp prefixes, and queues video.failed webhook", async () => {
     const repo = createFakeRepo();
-    const store = createFakeStore();
-    const boss = { send: vi.fn(async () => uuidv7()) } as unknown as Pick<PgBoss, "send">;
-    const ctx = { env: testEnv, boss, repo, store, workerId: "worker-1" };
+    const ctx = createContext(repo);
     const jobId = uuidv7();
     const videoId = uuidv7();
 
@@ -141,11 +148,11 @@ describe("worker retry, dead-letter, and enqueue behavior", () => {
       ctx,
     );
 
-    expect(store.deletePrefix).toHaveBeenCalledWith({
+    expect(ctx.store.deletePrefix).toHaveBeenCalledWith({
       bucket: testEnv.S3_BUCKET_PRIVATE,
       prefix: `_tmp/transcode/${videoId}/v1/`,
     });
-    expect(store.deletePrefix).toHaveBeenCalledWith({
+    expect(ctx.store.deletePrefix).toHaveBeenCalledWith({
       bucket: testEnv.S3_BUCKET_MEDIA,
       prefix: `_tmp/transcode/${videoId}/v1/`,
     });
@@ -153,17 +160,35 @@ describe("worker retry, dead-letter, and enqueue behavior", () => {
       jobId,
       videoId,
       version: 1,
+      queue: "transcode",
       errorCode: "ffmpeg_failed",
       errorMessage: "boom",
     });
-    expect(boss.send).toHaveBeenCalledWith(
+    expect(ctx.boss.send).toHaveBeenCalledWith(
       "webhook",
       expect.objectContaining({ videoId, event: "video.failed" }),
     );
   });
 
+  it("does not run jobs of deleted videos or finished versions", async () => {
+    const queue = getQueueConfig("package");
+    for (const [version, reason] of [
+      [null, "video_deleted"],
+      [{ status: "ready" }, "already_done"],
+    ] as const) {
+      const repo = createFakeRepo(version);
+      const handler = vi.fn(async () => {});
+      const res = await executeJobAttempt(queue, makeBossJob(), handler, createContext(repo));
+      expect(res).toMatchObject({ status: "completed", output: { skipped: reason } });
+      expect(handler).not.toHaveBeenCalled();
+      expect(repo.recordAttemptStart).not.toHaveBeenCalled();
+      expect(repo.recordSkipped).toHaveBeenCalledOnce();
+    }
+  });
+
   it("enqueues processing jobs with singletonKey=videoId and duration-derived expiration", async () => {
-    const pool = { query: vi.fn(async () => ({ rows: [], rowCount: 0 })) } as unknown as Pool;
+    const client = { query: vi.fn(async () => ({ rows: [], rowCount: 0 })), release: vi.fn() };
+    const pool = { connect: async () => client } as unknown as Pool;
     const repo = new JobRepository(pool);
     const boss = { send: vi.fn(async () => uuidv7()) } as unknown as Pick<PgBoss, "send">;
     const videoId = uuidv7();
@@ -201,9 +226,7 @@ describe("worker retry, dead-letter, and enqueue behavior", () => {
   it("does not mutate video processing state when executing webhook jobs", async () => {
     const queue = getQueueConfig("webhook");
     const repo = createFakeRepo();
-    const store = createFakeStore();
-    const boss = { send: vi.fn(async () => uuidv7()) } as unknown as Pick<PgBoss, "send">;
-    const ctx = { env: testEnv, boss, repo, store, workerId: "worker-1" };
+    const ctx = createContext(repo);
 
     const res = await executeJobAttempt(
       queue,
