@@ -91,7 +91,7 @@ describe("job queue configuration and helpers", () => {
         },
       ],
     });
-    expect(parsedPackage.keyRotationSegments).toBe(0);
+    expect(parsedPackage.keyRotationSegments).toBeUndefined();
     expect(parsedPackage.markVideoReady).toBe(true);
     expect(PROCESSING_SCHEMA_SQL).toContain("CREATE TABLE IF NOT EXISTS jobs");
   });

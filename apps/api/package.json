@@ -15,7 +15,9 @@
     "@hono/node-server": "^2.1.11",
     "@open-vod/core": "workspace:*",
     "hono": "^4.13.23",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "pg-boss": "^12.40.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/pg": "^8.23.1"

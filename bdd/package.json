@@ -17,6 +17,7 @@
     "@cucumber/gherkin": "^42.0.1",
     "@cucumber/messages": "^34.2.1",
     "@open-vod/core": "workspace:*",
+    "jose": "^6.3.1",
     "pg": "^8.23.1",
     "pg-boss": "^12.40.0",
     "playwright": "^1.65.1"

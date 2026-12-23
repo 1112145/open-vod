@@ -215,7 +215,9 @@ export function createCdnClientFromEnv(env: AppEnv): CdnClient {
   return createCdnClient({
     driver: env.CDN_DRIVER,
     baseUrl: env.CDN_BASE_URL,
-    s3Endpoint: env.S3_ENDPOINT,
+    // Without a CDN, viewers fetch segments from storage, so they need the address they can reach.
+    s3Endpoint:
+      env.CDN_DRIVER === "none" ? (env.S3_PUBLIC_ENDPOINT ?? env.S3_ENDPOINT) : env.S3_ENDPOINT,
     s3BucketMedia: env.S3_BUCKET_MEDIA,
     s3ForcePathStyle: env.S3_FORCE_PATH_STYLE,
   });

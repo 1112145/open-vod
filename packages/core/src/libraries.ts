@@ -1,0 +1,125 @@
+import { randomBytes } from "node:crypto";
+import type { Pool } from "pg";
+import { unwrapKey, wrapKey } from "./crypto.js";
+import type { QueryExecutor } from "./db/client.js";
+import { withTransaction } from "./db/transaction.js";
+import type { LibraryRow } from "./db/types.js";
+import { uuidv7 } from "./id.js";
+import type { EmbedSecretEntry } from "./schemas.js";
+
+// Arbitrary fixed key: replicas that boot together must not both create the first library.
+const DEFAULT_LIBRARY_LOCK_KEY = 1_869_506_111;
+
+export interface EmbedSecret {
+  kid: string;
+  secret: string;
+  createdAt: string;
+}
+
+function embedSecretAad(libraryId: string, kid: string): string {
+  return `library:${libraryId}:embed_secret:${kid}`;
+}
+
+function createEmbedSecretEntry(libraryId: string, masterKey: Buffer): EmbedSecretEntry {
+  const kid = `k_${randomBytes(6).toString("hex")}`;
+  const secret = randomBytes(32).toString("base64url");
+  return {
+    kid,
+    secretWrapped: wrapKey(Buffer.from(secret, "utf8"), embedSecretAad(libraryId, kid), masterKey),
+    createdAt: new Date().toISOString(),
+  };
+}
+
+/** Unwraps every embed secret of a library, newest last. */
+export function unwrapEmbedSecrets(
+  library: Pick<LibraryRow, "id" | "embed_secrets">,
+  masterKey: Buffer,
+): EmbedSecret[] {
+  return library.embed_secrets.map((entry) => ({
+    kid: entry.kid,
+    secret: unwrapKey(
+      entry.secretWrapped,
+      embedSecretAad(library.id, entry.kid),
+      masterKey,
+    ).toString("utf8"),
+    createdAt: entry.createdAt,
+  }));
+}
+
+/** Creates a library together with its first embed secret. */
+export async function createLibrary(
+  db: QueryExecutor,
+  params: { name: string; slug: string; masterKey: Buffer },
+): Promise<LibraryRow> {
+  const id = uuidv7();
+  const res = await db.query<LibraryRow>(
+    `INSERT INTO libraries (id, name, slug, embed_secrets)
+     VALUES ($1, $2, $3, $4::jsonb)
+     RETURNING *`,
+    [
+      id,
+      params.name,
+      params.slug,
+      JSON.stringify([createEmbedSecretEntry(id, params.masterKey)]),
+    ],
+  );
+  return res.rows[0]!;
+}
+
+/**
+ * Makes sure an instance has a library and that every library has an embed secret, so a fresh
+ * install works without a setup step. Safe to run at every start and on several replicas at once.
+ */
+export async function ensureDefaultLibrary(
+  pool: Pick<Pool, "connect">,
+  masterKey: Buffer,
+): Promise<void> {
+  await withTransaction(pool, async (tx) => {
+    await tx.query("SELECT pg_advisory_xact_lock($1)", [DEFAULT_LIBRARY_LOCK_KEY]);
+
+    const existing = await tx.query<LibraryRow>("SELECT * FROM libraries ORDER BY created_at, id");
+    if (existing.rows.length === 0) {
+      await createLibrary(tx, { name: "Default", slug: "default", masterKey });
+      return;
+    }
+
+    for (const library of existing.rows) {
+      if (library.embed_secrets.length > 0) continue;
+      await tx.query("UPDATE libraries SET embed_secrets = $2::jsonb WHERE id = $1", [
+        library.id,
+        JSON.stringify([createEmbedSecretEntry(library.id, masterKey)]),
+      ]);
+    }
+  });
+}
+
+/** The library people work in when they do not name one. v0.1 has a single library per instance. */
+export async function findDefaultLibrary(db: QueryExecutor): Promise<LibraryRow | null> {
+  const res = await db.query<LibraryRow>(
+    "SELECT * FROM libraries ORDER BY created_at, id LIMIT 1",
+  );
+  return res.rows[0] ?? null;
+}
+
+/**
+ * Normalizes an origin such as "https://Learn.example.com/" to "https://learn.example.com".
+ * Returns null for anything that is not a plain http(s) origin.
+ */
+export function normalizeOrigin(raw: string): string | null {
+  const trimmed = raw.trim();
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  const isPlainOrigin =
+    (url.protocol === "https:" || url.protocol === "http:") &&
+    url.pathname === "/" &&
+    !url.search &&
+    !url.hash &&
+    !url.username &&
+    !url.password &&
+    !url.hostname.includes("*");
+  return isPlainOrigin ? url.origin : null;
+}
