@@ -11,6 +11,7 @@ export * from "./db/types.js";
 export * from "./embed-token.js";
 export * from "./env.js";
 export * from "./id.js";
+export * from "./instance-settings.js";
 export * from "./jobs.js";
 export * from "./libraries.js";
 export * from "./net.js";

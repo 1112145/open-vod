@@ -42,6 +42,7 @@ export interface UserRow {
   totp_secret_wrapped: string | null;
   totp_enabled: boolean;
   totp_recovery_code_hashes: string[];
+  totp_last_step: number | null;
   disabled_at: Date | null;
   last_sign_in_at: Date | null;
   created_at: Date;

@@ -74,6 +74,20 @@ Each library has its own.
 - **Players one viewer may have open at a time:** makes it harder to share an account. A viewer is whoever has the same `sub` in the embed token. A closed player makes room at once, or after 90 seconds when the browser crashed. Sessions made for [native apps](embedding.md#native-apps) count until they expire or your server ends them.
 - **Embed secret:** for the server that signs [embed tokens](embedding.md). To replace it, for example after someone left who knew it: add a new one, move your server to it, then retire the old one. Both work in between. If the secret has leaked, retire it at once: sessions that run already go on until they expire.
 
+## Two-factor authentication
+
+For people who sign in with a password. Under **Your account → Two-factor authentication**, scan the QR code with an authenticator app, enter the code it shows, and keep the ten recovery codes. From then on, signing in also needs a code. This signs you out in all other browsers.
+
+**Require it for everyone:** turn it on for your own account, then tick the box on the **Users** page. Whoever signs in with a password and has not set it up is signed out, and sets it up at the next sign-in.
+
+**Someone lost their device:** they can sign in with a recovery code. If they have none, use **Users → Reset** next to their name, after making sure that it is really them who asks. An owner with no other owner to ask runs this on the server:
+
+```sh
+docker compose exec api open-vod reset-two-factor dana@example.com
+```
+
+A one-time link from `open-vod sign-in-link` does not ask for a code.
+
 ## Audit log
 
 **Audit log** lists who did what, when and from which IP address: sign-ins and failed ones, people and roles, API keys, library settings, embed secrets and deleted videos, including what was done with the command line on the server. Filter it by person, action and day.

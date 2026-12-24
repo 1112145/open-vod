@@ -49,8 +49,11 @@ const ACTIONS: Record<string, (world: AuditWorld) => Promise<AuditWorld["expecte
     const { link } = await world.owner.users.invite({ email: "new@example.com", role: "editor" });
     const visitor = clientFor(world, new HttpSession(world.dashboardUrl));
     const token = link.split("#")[1]!;
-    const { id } = await visitor.auth.acceptInvitation({ token, password: "a good long password" });
-    await world.owner.users.remove(id);
+    const { user } = await visitor.auth.acceptInvitation({
+      token,
+      password: "a good long password",
+    });
+    await world.owner.users.remove(user!.id);
     return [
       { action: "user_invited", actor: OWNER, target: "new@example.com" },
       { action: "user_added", actor: "new@example.com", target: "new@example.com" },

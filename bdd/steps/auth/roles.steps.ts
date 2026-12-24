@@ -90,11 +90,11 @@ Then("the link works once and expires after 48 hours", async function (this: Rol
   assert.ok(Math.abs(Date.parse(expiresAt) - Date.now() - 48 * 3_600_000) < 60_000);
 
   const accept = { token: tokenOf(this.inviteLink), password: "a good long password" };
-  const user = await visitor(this).auth.acceptInvitation(accept);
-  assert.deepEqual([user.email, user.role], [this.invited.email, this.invited.role]);
+  const { user } = await visitor(this).auth.acceptInvitation(accept);
+  assert.deepEqual([user?.email, user?.role], [this.invited.email, this.invited.role]);
   await assert.rejects(visitor(this).auth.acceptInvitation(accept), { code: "invalid_link" });
 
-  await this.me.users.remove(user.id);
+  await this.me.users.remove(user!.id);
   this.inviteLink = (await this.me.users.invite(this.invited)).link;
   await this.getPool().query("UPDATE invitations SET expires_at = expires_at - interval '48 hours'");
   await assert.rejects(visitor(this).auth.inspectLink(tokenOf(this.inviteLink)), { code: "invalid_link" });

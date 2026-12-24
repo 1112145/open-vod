@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { existsSync } from "node:fs";
-import { createOwner, resetPassword, signInLink } from "./commands/accounts.js";
+import { createOwner, resetPassword, resetTwoFactor, signInLink } from "./commands/accounts.js";
 import { createApiKey } from "./commands/api-key.js";
 import { importFolder } from "./commands/import.js";
 import { migrate } from "./commands/migrate.js";
@@ -15,6 +15,7 @@ On the server (needs DATABASE_URL, so run it in the API container):
       --name <name>
       --password-stdin                   Read the password from standard input instead
   open-vod reset-password <email>        Sign someone out everywhere and print a new password link
+  open-vod reset-two-factor <email>      Turn two-factor off for someone who lost their device
   open-vod sign-in-link <email>          Print a link that signs someone in once
   open-vod create-api-key <name>         Create an API key and print it
       --scope full|playback              playback keys only create playback sessions
@@ -34,6 +35,7 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
   migrate,
   "create-owner": createOwner,
   "reset-password": resetPassword,
+  "reset-two-factor": resetTwoFactor,
   "sign-in-link": signInLink,
   "create-api-key": createApiKey,
   import: importFolder,

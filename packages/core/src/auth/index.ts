@@ -7,4 +7,6 @@ export * from "./passwords.js";
 export * from "./providers.js";
 export * from "./sessions.js";
 export * from "./throttle.js";
+export * from "./totp.js";
+export * from "./two-factor.js";
 export * from "./users.js";

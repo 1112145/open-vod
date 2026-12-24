@@ -12,6 +12,7 @@ import {
   parseAuthSettings,
   type QueryExecutor,
   recordAudit,
+  resetTwoFactor as resetTwoFactorOf,
   type UserRow,
   withTransaction,
 } from "@open-vod/core";
@@ -122,6 +123,25 @@ export async function resetPassword(args: string[]): Promise<void> {
       });
       say(`Signed ${user.email} out everywhere.`);
       printLink(`Open this link to choose a new password for ${user.email}.`, link);
+    }),
+  );
+}
+
+/** For an owner who lost their device and has no other owner to ask. */
+export async function resetTwoFactor(args: string[]): Promise<void> {
+  const { positionals } = readArgs(args, {}, ["email"]);
+  const email = readEmail(positionals[0]!);
+  await withDatabase((pool) =>
+    withTransaction(pool, async (tx) => {
+      const user = await requireUser(tx, email);
+      if (!user.totp_enabled) throw new Error(`${user.email} does not use two-factor authentication`);
+      await resetTwoFactorOf(tx, user);
+      await recordAudit(tx, {
+        actor: OPERATOR,
+        action: "two_factor_reset",
+        target: { id: user.id, name: user.email },
+      });
+      say(`Turned two-factor authentication off for ${user.email} and signed them out everywhere.`);
     }),
   );
 }

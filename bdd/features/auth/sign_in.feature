@@ -86,14 +86,28 @@ Feature: Dashboard sign-in
     Then the CLI prints a one-time link for "editor@example.com" to set a new password
     And all sessions of "editor@example.com" are revoked
 
-  @v0.2 @planned
+  @v0.2
   Scenario: Two-factor authentication with TOTP
     Given "owner@example.com" signs in with a password and has turned on two-factor authentication
     When they sign in with the right password
     Then they are asked for a code from their authenticator app
     And they are signed in only after entering a valid code
+    And no code works twice
 
-  @v0.2 @planned
+  @v0.2
+  Scenario: Someone who lost their device can still get in
+    Given "editor@example.com" has turned on two-factor authentication
+    Then each recovery code signs them in once
+    And an owner can reset their two-factor authentication
+    And the operator can reset it with the CLI
+
+  @v0.2
+  Scenario: A new password does not get around two-factor authentication
+    Given "editor@example.com" has turned on two-factor authentication
+    When they choose a new password through a reset link
+    Then they are not signed in without a code
+
+  @v0.2
   Scenario: Owners can require two-factor authentication for password sign-in
     Given an owner requires two-factor authentication for everyone who signs in with a password
     When "editor@example.com" signs in with a password without having set it up

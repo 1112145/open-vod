@@ -134,6 +134,9 @@ API keys may read their library. Everything else here needs a signed-in owner.
 | `PATCH /v1/users/:id` | Owner | `{role}` |
 | `DELETE /v1/users/:id` | Owner | → 204 |
 | `DELETE /v1/users/invitations/:id` | Owner | Withdraw an invitation → 204 |
+| `DELETE /v1/users/:id/two-factor` | Owner | Turn two-factor authentication off for someone who lost their device → 204 |
+| `GET /v1/instance` | Owner | `{instance: {requireTwoFactor}}` |
+| `PATCH /v1/instance` | Owner | `{requireTwoFactor?}`. Signs out everyone who came in with a password alone |
 | `GET /v1/audit-log` | Owner | `?person&action&from&to&limit&cursor` → `{entries, nextCursor}`, newest first. `person` is part of the name of who did it or what it was done to; `from` and `to` are ISO 8601 times. Entries cannot be changed: other methods get 405 |
 
 ## Dashboard sign-in
@@ -143,12 +146,16 @@ These serve the dashboard. Programs should use API keys.
 | Request | |
 | --- | --- |
 | `GET /v1/auth/providers` | Ways to sign in |
-| `POST /v1/auth/sign-in` | `{email, password}` → `{user}` and the session cookie |
+| `POST /v1/auth/sign-in` | `{email, password}` → `{user}` and the session cookie, or `{twoFactor, ticket}` when a second step is needed: `code` or `setup` |
+| `POST /v1/auth/two-factor/verify` | `{ticket, code}` → `{user}` and the session cookie. Also takes a recovery code |
+| `POST /v1/auth/two-factor/setup` | `{ticket}` or `{currentPassword}` → `{secret, uri}` |
+| `POST /v1/auth/two-factor/enable` | `{ticket?, code}` → `{user, recoveryCodes}` |
+| `POST /v1/auth/two-factor/disable`, `/recovery-codes` | `{currentPassword}` |
 | `POST /v1/auth/sign-out` | → 204 |
 | `GET /v1/auth/session` | `{user}` |
 | `POST /v1/auth/password` | `{currentPassword, newPassword}` |
 | `POST /v1/auth/links/inspect` | `{token}`: what a link is for |
-| `POST /v1/auth/invitations/accept`, `/reset-password` | `{token, password}` |
+| `POST /v1/auth/invitations/accept`, `/reset-password` | `{token, password}` → like `/sign-in` |
 | `POST /v1/auth/one-time-sign-in` | `{token}` |
 | `GET /v1/auth/providers/:name/login`, `/callback` | Sign-in at an [identity provider](identity-providers.md) |
 
@@ -172,12 +179,12 @@ The player uses these. They need no API key, only the token of a viewer. None of
 
 | Status | Codes |
 | --- | --- |
-| 400 | `invalid_request`, `invalid_origin`, `invalid_slug`, `wrong_password`, `password_too_short`, `password_too_long` |
+| 400 | `invalid_request`, `invalid_origin`, `invalid_slug`, `wrong_password`, `invalid_code`, `password_too_short`, `password_too_long` |
 | 401 | `unauthenticated`, `invalid_api_key`, `invalid_credentials`, `sign_in_failed`, `invalid_token`, `token_expired`, `invalid_session`, `session_expired` |
 | 403 | `forbidden`, `origin_not_allowed`, `provider_disabled`, `no_role`, `not_invited`, `email_not_verified`, `video_mismatch`, `viewer_mismatch`, `session_revoked` |
 | 404 | `not_found`, and `<thing>_not_found`, such as `video_not_found` or `upload_not_found` |
 | 405 | `audit_log_read_only` |
-| 409 | `external_id_taken`, `video_processing`, `video_not_ready`, `video_failed`, `upload_in_progress`, `upload_not_open`, `upload_incomplete`, `nothing_to_retry`, `nothing_to_repackage`, `name_taken`, `invalid_parent`, `collection_not_empty`, `slug_taken`, `library_not_empty`, `last_library`, `too_many_embed_secrets`, `embed_secret_id_taken`, `last_embed_secret`, `email_taken`, `last_owner`, `role_managed_by_provider`, `no_password` |
+| 409 | `two_factor_enabled`, `two_factor_not_set_up`, `two_factor_required`, `external_id_taken`, `video_processing`, `video_not_ready`, `video_failed`, `upload_in_progress`, `upload_not_open`, `upload_incomplete`, `nothing_to_retry`, `nothing_to_repackage`, `name_taken`, `invalid_parent`, `collection_not_empty`, `slug_taken`, `library_not_empty`, `last_library`, `too_many_embed_secrets`, `embed_secret_id_taken`, `last_embed_secret`, `email_taken`, `last_owner`, `role_managed_by_provider`, `no_password` |
 | 410 | `invalid_link` |
 | 413 | `request_too_large`, `file_too_large` |
 | 429 | `too_many_attempts`, `too_many_key_requests`, `too_many_sessions` |

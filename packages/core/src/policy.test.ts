@@ -18,7 +18,7 @@ const key = (scope: "full" | "playback"): Principal => ({
 
 const actions: PolicyAction[] = ["read", "create", "update", "delete"];
 const content: PolicyResource[] = ["video", "upload", "collection", "playback_session"];
-const ownerOnly: PolicyResource[] = ["embed_secret", "api_key", "user", "audit_log"];
+const ownerOnly: PolicyResource[] = ["embed_secret", "api_key", "user", "audit_log", "instance"];
 
 describe("can", () => {
   it("lets owners do everything", () => {

@@ -5,6 +5,7 @@ import {
   type InvitationRow,
   inviteUser,
   removeUser,
+  resetTwoFactor,
   RoleSchema,
   type UserRow,
   withTransaction,
@@ -97,6 +98,22 @@ export function createUserRoutes(services: ApiServices): Hono<ApiHonoEnv> {
       return changed;
     });
     return c.json({ user: userResource(updated) });
+  });
+
+  routes.delete("/:id/two-factor", async (c) => {
+    requireCan(c, "update", "user");
+    const id = readIdParam(c, "user");
+    await withTransaction(pool, async (tx) => {
+      const user = await findUserById(tx, id);
+      if (!user) throw notFound("user");
+      if (!user.totp_enabled) return;
+      await resetTwoFactor(tx, user);
+      await auditRequest(services, c, tx, {
+        action: "two_factor_reset",
+        target: { id, name: user.email },
+      });
+    });
+    return c.body(null, 204);
   });
 
   routes.delete("/:id", async (c) => {

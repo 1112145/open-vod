@@ -8,6 +8,7 @@ Notable changes for people who run or embed open-vod.
 - **Qualities:** each library chooses which of 360p, 480p, 720p and 1080p it makes.
 - **Session limit:** a library can limit how many players one viewer has open at the same time.
 - **Embed secrets can be replaced** without a pause: a library may have two at a time.
+- **Two-factor authentication** with an authenticator app for people who sign in with a password. Owners can require it.
 - **Audit log:** owners can see who did what, when and from which address.
 - **Watermark:** it comes back within a second when a viewer removes or changes it with the browser's tools.
 

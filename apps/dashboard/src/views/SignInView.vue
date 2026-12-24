@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import type { SignInOptions } from "@open-vod/sdk";
+import type { SignInOptions, SignInResult, User } from "@open-vod/sdk";
 import { onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import SecondStep from "@/components/SecondStep.vue";
 import { Button } from "@/components/ui/button";
 import { api, errorText } from "@/lib/api";
 import { user } from "@/lib/session";
@@ -12,6 +13,7 @@ const options = ref<SignInOptions | null>(null);
 const email = ref("");
 const password = ref("");
 const busy = ref(false);
+const challenge = ref<Extract<SignInResult, { ticket: string }> | null>(null);
 
 const PROVIDER_ERRORS: Record<string, string> = {
   no_role: "Your account has no access to this dashboard. Ask an administrator for a role.",
@@ -36,12 +38,18 @@ onMounted(async () => {
   }
 });
 
+async function enter(signedIn: User): Promise<void> {
+  user.value = signedIn;
+  await router.push(returnTo);
+}
+
 async function submit(): Promise<void> {
   busy.value = true;
   error.value = "";
   try {
-    user.value = await api.auth.signIn({ email: email.value, password: password.value });
-    await router.push(returnTo);
+    const result = await api.auth.signIn({ email: email.value, password: password.value });
+    if (result.twoFactor) challenge.value = result;
+    else await enter(result.user);
   } catch (cause) {
     error.value = errorText(cause);
   } finally {
@@ -51,52 +59,55 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <h1 class="text-xl font-semibold">Sign in to open-vod</h1>
-  <p v-if="error" class="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-800" role="alert">{{ error }}</p>
+  <SecondStep v-if="challenge" :challenge="challenge" @done="enter" />
+  <template v-else>
+    <h1 class="text-xl font-semibold">Sign in to open-vod</h1>
+    <p v-if="error" class="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-800" role="alert">{{ error }}</p>
 
-  <section v-if="options?.needsFirstOwner" class="mt-4 rounded-md border p-3 text-sm" data-testid="first-owner">
-    <h2 class="font-medium">This instance has no owner yet</h2>
-    <template v-if="options.local">
-      <p class="mt-2">Create the first owner on the server, then open the link it prints:</p>
-      <pre class="mt-2 overflow-x-auto rounded bg-muted p-2 text-xs">docker compose exec api \
+    <section v-if="options?.needsFirstOwner" class="mt-4 rounded-md border p-3 text-sm" data-testid="first-owner">
+      <h2 class="font-medium">This instance has no owner yet</h2>
+      <template v-if="options.local">
+        <p class="mt-2">Create the first owner on the server, then open the link it prints:</p>
+        <pre class="mt-2 overflow-x-auto rounded bg-muted p-2 text-xs">docker compose exec api \
   open-vod create-owner you@example.com</pre>
-    </template>
-    <p class="mt-2">
-      <template v-if="options.firstOwnerFromProvider">
-        {{ options.local ? "Or sign in below" : "Sign in below" }} with a provider account whose group is
-        mapped to the role "owner".
       </template>
-      <template v-else>
-        {{ options.local ? "Or set up" : "Set up" }} an identity provider whose role mapping makes someone an owner
-        (AUTH_&lt;NAME&gt;_ROLE_MAPPING), and sign in with it.
-      </template>
-    </p>
-  </section>
+      <p class="mt-2">
+        <template v-if="options.firstOwnerFromProvider">
+          {{ options.local ? "Or sign in below" : "Sign in below" }} with a provider account whose group is
+          mapped to the role "owner".
+        </template>
+        <template v-else>
+          {{ options.local ? "Or set up" : "Set up" }} an identity provider whose role mapping makes someone an owner
+          (AUTH_&lt;NAME&gt;_ROLE_MAPPING), and sign in with it.
+        </template>
+      </p>
+    </section>
 
-  <form v-if="options?.local && !options.needsFirstOwner" class="mt-5 space-y-4" @submit.prevent="submit">
-    <div>
-      <label class="label" for="email">Email</label>
-      <input id="email" v-model="email" class="field" type="email" autocomplete="username" required />
-    </div>
-    <div>
-      <label class="label" for="password">Password</label>
-      <input id="password" v-model="password" class="field" type="password" autocomplete="current-password" required />
-    </div>
-    <Button type="submit" class="w-full" :disabled="busy">Sign in</Button>
-  </form>
+    <form v-if="options?.local && !options.needsFirstOwner" class="mt-5 space-y-4" @submit.prevent="submit">
+      <div>
+        <label class="label" for="email">Email</label>
+        <input id="email" v-model="email" class="field" type="email" autocomplete="username" required />
+      </div>
+      <div>
+        <label class="label" for="password">Password</label>
+        <input id="password" v-model="password" class="field" type="password" autocomplete="current-password" required />
+      </div>
+      <Button type="submit" class="w-full" :disabled="busy">Sign in</Button>
+    </form>
 
-  <div v-if="options?.providers.length" class="mt-4 space-y-2">
-    <p v-if="options.local && !options.needsFirstOwner" class="text-center text-xs text-muted-foreground">or</p>
-    <Button
-      v-for="provider in options.providers"
-      :key="provider.name"
-      as="a"
-      variant="outline"
-      class="w-full"
-      :href="`${provider.signInUrl}?returnTo=${encodeURIComponent(returnTo)}`"
-    >
-      <img v-if="provider.icon?.startsWith('https://')" :src="provider.icon" alt="" class="size-4" />
-      {{ provider.label }}
-    </Button>
-  </div>
+    <div v-if="options?.providers.length" class="mt-4 space-y-2">
+      <p v-if="options.local && !options.needsFirstOwner" class="text-center text-xs text-muted-foreground">or</p>
+      <Button
+        v-for="provider in options.providers"
+        :key="provider.name"
+        as="a"
+        variant="outline"
+        class="w-full"
+        :href="`${provider.signInUrl}?returnTo=${encodeURIComponent(returnTo)}`"
+      >
+        <img v-if="provider.icon?.startsWith('https://')" :src="provider.icon" alt="" class="size-4" />
+        {{ provider.label }}
+      </Button>
+    </div>
+  </template>
 </template>

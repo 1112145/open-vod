@@ -17,10 +17,12 @@ const inviting = ref(false);
 const email = ref("");
 const role = ref<Role>("editor");
 const link = ref("");
+const requireTwoFactor = ref(false);
 
 async function load(): Promise<void> {
   await attempt(async () => {
     ({ users: users.value, invitations: invitations.value } = await api.users.list());
+    ({ requireTwoFactor: requireTwoFactor.value } = await api.instance.get());
   });
 }
 onMounted(load);
@@ -63,6 +65,33 @@ async function remove(user: User): Promise<void> {
   } else await load();
 }
 
+async function resetTwoFactor(user: User): Promise<void> {
+  const confirmed = await confirmAction({
+    title: `Reset two-factor authentication of ${user.email}?`,
+    text: "For someone who lost their device. They are signed out everywhere and can sign in with their password alone. Make sure that it is really them who asks.",
+    action: "Reset",
+  });
+  if (confirmed) await attempt(() => api.users.resetTwoFactor(user.id), "Two-factor authentication reset");
+  await load();
+}
+
+async function changeRequirement(event: Event): Promise<void> {
+  const required = (event.target as HTMLInputElement).checked;
+  const confirmed =
+    !required ||
+    (await confirmAction({
+      title: "Require two-factor authentication?",
+      text: "Everyone who signs in with a password and has not set it up is signed out, and sets it up at their next sign-in.",
+      action: "Require it",
+    }));
+  if (confirmed) {
+    await attempt(() => api.instance.update({ requireTwoFactor: required }), "Setting saved");
+  }
+  // Shows what the server has, whatever happened.
+  requireTwoFactor.value = required;
+  await load();
+}
+
 async function revoke(invitation: Invitation): Promise<void> {
   await attempt(() => api.users.revokeInvitation(invitation.id), "Invitation withdrawn");
   await load();
@@ -79,7 +108,7 @@ async function revoke(invitation: Invitation): Promise<void> {
   </p>
   <div class="panel mt-5 overflow-x-auto">
     <table class="table-list">
-      <thead><tr><th>User</th><th>Role</th><th>Last sign-in</th><th><span class="sr-only">Actions</span></th></tr></thead>
+      <thead><tr><th>User</th><th>Role</th><th>Two-factor</th><th>Last sign-in</th><th><span class="sr-only">Actions</span></th></tr></thead>
       <tbody>
         <tr v-for="user in users" :key="user.id" data-testid="user-row">
           <td><p class="font-medium">{{ user.email }}</p><p v-if="user.name" class="text-xs text-muted-foreground">{{ user.name }}</p></td>
@@ -89,12 +118,22 @@ async function revoke(invitation: Invitation): Promise<void> {
               <option value="owner">owner</option><option value="editor">editor</option>
             </select>
           </td>
+          <td class="whitespace-nowrap text-muted-foreground">
+            <template v-if="user.twoFactorEnabled">On <Button v-if="user.id !== me?.id" size="sm" variant="ghost" :aria-label="`Reset two-factor of ${user.email}`" @click="resetTwoFactor(user)">Reset</Button></template>
+            <template v-else>{{ user.hasPassword ? "Off" : "–" }}</template>
+          </td>
           <td class="whitespace-nowrap text-muted-foreground">{{ formatDate(user.lastSignInAt) }}</td>
           <td class="text-right"><Button size="sm" variant="ghost" :aria-label="`Remove ${user.email}`" @click="remove(user)">Remove</Button></td>
         </tr>
       </tbody>
     </table>
   </div>
+
+  <label class="mt-4 flex items-start gap-2 text-sm">
+    <input type="checkbox" class="mt-0.5" :checked="requireTwoFactor" @change="changeRequirement" />
+    <span>Require two-factor authentication for everyone who signs in with a password
+      <span class="block text-xs text-muted-foreground">People who sign in through an identity provider use the provider's own.</span></span>
+  </label>
 
   <template v-if="invitations.length">
     <h2 class="mt-8 font-medium">Open invitations</h2>

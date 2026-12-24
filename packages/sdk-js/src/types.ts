@@ -34,8 +34,30 @@ export interface User {
   /** Name of the identity provider that decides the role, or null when owners set it. */
   roleManagedBy: string | null;
   hasPassword: boolean;
+  /** Whether signing in with the password also needs a code from an authenticator app. */
+  twoFactorEnabled: boolean;
   lastSignInAt: string | null;
   createdAt: string;
+}
+
+/**
+ * What comes after the right password. With `twoFactor` nobody is signed in yet: `code` asks for
+ * a code from the authenticator app, `setup` means that the person must set one up first.
+ */
+export type SignInResult =
+  | { user: User; twoFactor?: undefined }
+  | { twoFactor: "code" | "setup"; ticket: string; user?: undefined };
+
+export interface TwoFactorSetup {
+  /** To type into the app by hand. */
+  secret: string;
+  /** To show as a QR code. */
+  uri: string;
+}
+
+export interface InstanceSettings {
+  /** Everyone who signs in with a password must also use two-factor authentication. */
+  requireTwoFactor: boolean;
 }
 
 export interface Invitation {
@@ -63,6 +85,11 @@ export type AuditAction =
   | "sign_in_failed"
   | "password_changed"
   | "password_link_created"
+  | "two_factor_enabled"
+  | "two_factor_disabled"
+  | "two_factor_reset"
+  | "recovery_codes_renewed"
+  | "instance_settings_changed"
   | "sign_in_link_created"
   | "user_invited"
   | "invitation_withdrawn"

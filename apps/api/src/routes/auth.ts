@@ -2,23 +2,34 @@ import {
   acceptInvitation,
   type AuditActor,
   AuthError,
+  beginTwoFactorSetup,
+  createTwoFactorTicket,
   createUserSession,
+  enableTwoFactor,
   findUsableLink,
   findUserById,
+  getInstanceSettings,
   hasUsers,
   LOCAL_PROVIDER,
+  removeTwoFactor,
+  renewRecoveryCodes,
   resetPassword,
   resolveExternalUser,
+  resolveTwoFactorTicket,
   revokeSession,
+  revokeUserSessions,
+  secondStepFor,
   setUserPassword,
   signInWithPassword,
   unwrapKey,
   useOneTimeSignInLink,
   type UserRow,
   verifyPassword,
+  verifySecondFactor,
   withTransaction,
   wrapKey,
 } from "@open-vod/core";
+import type { SignInResult } from "@open-vod/sdk";
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
@@ -56,7 +67,7 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
     c: Context<ApiHonoEnv>,
     user: UserRow,
     provider: string,
-    identityId?: string,
+    { identityId, twoFactor }: { identityId?: string; twoFactor?: string } = {},
   ): Promise<void> => {
     const { token, session } = await createUserSession(pool, {
       userId: user.id,
@@ -69,9 +80,31 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
     await auditRequest(services, c, pool, {
       actor: asActor(user),
       action: "signed_in",
-      details: { provider },
+      details: { provider, ...(twoFactor && { twoFactor }) },
     });
     setSessionCookie(c, token, session);
+  };
+
+  /** Every way that proves a password ends here: signed in, or a ticket for the second step. */
+  const afterPassword = async (c: Context<ApiHonoEnv>, user: UserRow): Promise<SignInResult> => {
+    const step = secondStepFor(user, (await getInstanceSettings(pool)).requireTwoFactor);
+    if (step !== "none") return { twoFactor: step, ticket: createTwoFactorTicket(user, masterKey) };
+    await startSession(c, user, LOCAL_PROVIDER);
+    return { user: userResource(user) };
+  };
+
+  const requireOwnPassword = async (
+    userId: string,
+    currentPassword: string,
+  ): Promise<UserRow> => {
+    const user = await findUserById(pool, userId);
+    if (!user?.password_hash) {
+      throw new ApiError(409, "no_password", "You do not sign in with a password");
+    }
+    if (!(await verifyPassword(user.password_hash, currentPassword))) {
+      throw new ApiError(400, "wrong_password", "The current password is not right");
+    }
+    return user;
   };
 
   const requireLocalSignIn = (): void => {
@@ -120,8 +153,102 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
       }
       throw error;
     });
-    await startSession(c, user, LOCAL_PROVIDER);
+    return c.json(await afterPassword(c, user));
+  });
+
+  const TicketSchema = z.string().min(1).max(1000);
+  const CodeSchema = z.string().min(1).max(100);
+
+  routes.post("/two-factor/verify", async (c) => {
+    requireLocalSignIn();
+    const body = await readBody(c, z.object({ ticket: TicketSchema, code: CodeSchema }));
+    const user = await resolveTwoFactorTicket(pool, body.ticket, masterKey);
+    const twoFactor = await verifySecondFactor(pool, user, body.code, masterKey).catch(
+      async (error: unknown) => {
+        if (error instanceof AuthError && error.code === "invalid_code") {
+          await auditRequest(services, c, pool, {
+            actor: { type: "unknown", id: null, name: user.email },
+            action: "sign_in_failed",
+            details: { provider: LOCAL_PROVIDER, reason: error.code },
+          });
+        }
+        throw error;
+      },
+    );
+    await startSession(c, user, LOCAL_PROVIDER, { twoFactor });
     return c.json({ user: userResource(user) });
+  });
+
+  routes.post("/two-factor/setup", async (c) => {
+    requireLocalSignIn();
+    const body = await readBody(
+      c,
+      z.union([
+        z.object({ ticket: TicketSchema }),
+        z.object({ currentPassword: z.string().max(1000) }),
+      ]),
+    );
+    const user =
+      "ticket" in body
+        ? await resolveTwoFactorTicket(pool, body.ticket, masterKey)
+        : await requireOwnPassword(requireUser(c).userId, body.currentPassword);
+    return c.json(await beginTwoFactorSetup(pool, user, masterKey), 200, {
+      "Cache-Control": "no-store",
+    });
+  });
+
+  routes.post("/two-factor/enable", async (c) => {
+    requireLocalSignIn();
+    const { ticket, code } = await readBody(
+      c,
+      z.object({ ticket: TicketSchema.optional(), code: CodeSchema }),
+    );
+    const principal = ticket === undefined ? requireUser(c) : null;
+    const { user, recoveryCodes } = await withTransaction(pool, async (tx) => {
+      const found = principal
+        ? await findUserById(tx, principal.userId)
+        : await resolveTwoFactorTicket(tx, ticket!, masterKey);
+      if (!found) throw new ApiError(401, "unauthenticated", "Sign in or send an API key");
+      const codes = await enableTwoFactor(tx, found, code, masterKey);
+      // Whoever knew the password alone is out.
+      await revokeUserSessions(tx, found.id, principal?.sessionId);
+      await auditRequest(services, c, tx, { actor: asActor(found), action: "two_factor_enabled" });
+      return { user: (await findUserById(tx, found.id))!, recoveryCodes: codes };
+    });
+    if (!principal) await startSession(c, user, LOCAL_PROVIDER, { twoFactor: "app" });
+    return c.json({ user: userResource(user), recoveryCodes }, 200, {
+      "Cache-Control": "no-store",
+    });
+  });
+
+  routes.post("/two-factor/disable", async (c) => {
+    requireLocalSignIn();
+    const { currentPassword } = await readBody(
+      c,
+      z.object({ currentPassword: z.string().max(1000) }),
+    );
+    const user = await requireOwnPassword(requireUser(c).userId, currentPassword);
+    if ((await getInstanceSettings(pool)).requireTwoFactor) {
+      throw new AuthError(
+        "two_factor_required",
+        "Two-factor authentication is required on this instance",
+      );
+    }
+    await removeTwoFactor(pool, user.id);
+    await auditRequest(services, c, pool, { action: "two_factor_disabled" });
+    return c.body(null, 204);
+  });
+
+  routes.post("/two-factor/recovery-codes", async (c) => {
+    requireLocalSignIn();
+    const { currentPassword } = await readBody(
+      c,
+      z.object({ currentPassword: z.string().max(1000) }),
+    );
+    const user = await requireOwnPassword(requireUser(c).userId, currentPassword);
+    const recoveryCodes = await renewRecoveryCodes(pool, user);
+    await auditRequest(services, c, pool, { action: "recovery_codes_renewed" });
+    return c.json({ recoveryCodes }, 200, { "Cache-Control": "no-store" });
   });
 
   routes.post("/sign-out", async (c) => {
@@ -149,13 +276,7 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
       c,
       z.object({ currentPassword: z.string().max(1000), newPassword: z.string().max(1000) }),
     );
-    const user = await findUserById(pool, principal.userId);
-    if (!user?.password_hash) {
-      throw new ApiError(409, "no_password", "You do not sign in with a password");
-    }
-    if (!(await verifyPassword(user.password_hash, body.currentPassword))) {
-      throw new ApiError(400, "wrong_password", "The current password is not right");
-    }
+    const user = await requireOwnPassword(principal.userId, body.currentPassword);
     await setUserPassword(pool, user.id, body.newPassword, principal.sessionId);
     await auditRequest(services, c, pool, { action: "password_changed" });
     return c.body(null, 204);
@@ -196,8 +317,7 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
       });
       return added;
     });
-    await startSession(c, user, LOCAL_PROVIDER);
-    return c.json({ user: userResource(user) }, 201);
+    return c.json(await afterPassword(c, user), 201);
   });
 
   routes.post("/reset-password", async (c) => {
@@ -214,8 +334,7 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
       });
       return changed;
     });
-    await startSession(c, user, LOCAL_PROVIDER);
-    return c.json({ user: userResource(user) });
+    return c.json(await afterPassword(c, user));
   });
 
   // Works even with local sign-in turned off: it is the way in when the provider is down.
@@ -331,7 +450,7 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
         }
         return resolved;
       });
-      await startSession(c, user, name, identityId);
+      await startSession(c, user, name, { identityId });
       return c.redirect(`${env.PUBLIC_DASHBOARD_URL}${saved.returnTo}`);
     } catch (error) {
       logSignInFailure(name, error);

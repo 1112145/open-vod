@@ -28,6 +28,10 @@ export function notFound(what: string): ApiError {
 const AUTH_ERROR_STATUS: Record<AuthErrorCode, ContentfulStatusCode> = {
   invalid_credentials: 401,
   too_many_attempts: 429,
+  invalid_code: 400,
+  two_factor_enabled: 409,
+  two_factor_not_set_up: 409,
+  two_factor_required: 409,
   provider_disabled: 403,
   sign_in_failed: 401,
   no_role: 403,

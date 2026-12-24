@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
+import TwoFactorPanel from "@/components/TwoFactorPanel.vue";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { attempt } from "@/lib/feedback";
@@ -34,4 +35,5 @@ async function change(): Promise<void> {
     </div>
     <Button type="submit">Change password</Button>
   </form>
+  <TwoFactorPanel v-if="user?.hasPassword" />
 </template>

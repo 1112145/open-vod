@@ -16,7 +16,8 @@ export type PolicyResource =
   | "embed_secret"
   | "api_key"
   | "user"
-  | "audit_log";
+  | "audit_log"
+  | "instance";
 
 const CONTENT: ReadonlySet<PolicyResource> = new Set([
   "video",

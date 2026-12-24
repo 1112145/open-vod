@@ -37,6 +37,7 @@ export function userResource(user: UserRow): User {
     role: user.role,
     roleManagedBy: user.role_managed_by,
     hasPassword: user.password_hash !== null,
+    twoFactorEnabled: user.totp_enabled,
     lastSignInAt: iso(user.last_sign_in_at),
     createdAt: user.created_at.toISOString(),
   };

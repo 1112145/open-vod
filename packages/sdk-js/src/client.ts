@@ -6,6 +6,7 @@ import type {
   AuditPage,
   Collection,
   EmbedSecret,
+  InstanceSettings,
   Invitation,
   Library,
   LibraryChanges,
@@ -20,6 +21,8 @@ import type {
   ProcessingPriority,
   Role,
   SignInOptions,
+  SignInResult,
+  TwoFactorSetup,
   Upload,
   User,
   Video,
@@ -61,21 +64,41 @@ export class OpenVodClient {
   readonly auth = {
     options: () => this.request<SignInOptions>("GET", "/v1/auth/providers"),
     session: async () => (await this.request<{ user: User }>("GET", "/v1/auth/session")).user,
-    signIn: async (body: { email: string; password: string }) =>
-      (await this.request<{ user: User }>("POST", "/v1/auth/sign-in", { body })).user,
+    signIn: (body: { email: string; password: string }) =>
+      this.request<SignInResult>("POST", "/v1/auth/sign-in", { body }),
+    /** The second step: a code from the authenticator app, or a recovery code. */
+    verifyTwoFactor: async (body: { ticket: string; code: string }) =>
+      (await this.request<{ user: User }>("POST", "/v1/auth/two-factor/verify", { body })).user,
+    /** Needs the ticket of a sign-in that asks for it, or else the current password. */
+    beginTwoFactorSetup: (body: { ticket: string } | { currentPassword: string }) =>
+      this.request<TwoFactorSetup>("POST", "/v1/auth/two-factor/setup", { body }),
+    /** The recovery codes are shown only once. */
+    enableTwoFactor: (body: { ticket?: string | undefined; code: string }) =>
+      this.request<{ user: User; recoveryCodes: string[] }>("POST", "/v1/auth/two-factor/enable", {
+        body,
+      }),
+    disableTwoFactor: (body: { currentPassword: string }) =>
+      this.request<void>("POST", "/v1/auth/two-factor/disable", { body }),
+    renewRecoveryCodes: async (body: { currentPassword: string }) =>
+      (
+        await this.request<{ recoveryCodes: string[] }>(
+          "POST",
+          "/v1/auth/two-factor/recovery-codes",
+          { body },
+        )
+      ).recoveryCodes,
     signOut: () => this.request<void>("POST", "/v1/auth/sign-out"),
     changePassword: (body: { currentPassword: string; newPassword: string }) =>
       this.request<void>("POST", "/v1/auth/password", { body }),
     inspectLink: (token: string) =>
       this.request<LinkInfo>("POST", "/v1/auth/links/inspect", { body: { token } }),
-    acceptInvitation: async (body: {
+    acceptInvitation: (body: {
       token: string;
       password: string;
       name?: string | undefined;
-    }) =>
-      (await this.request<{ user: User }>("POST", "/v1/auth/invitations/accept", { body })).user,
-    resetPassword: async (body: { token: string; password: string }) =>
-      (await this.request<{ user: User }>("POST", "/v1/auth/reset-password", { body })).user,
+    }) => this.request<SignInResult>("POST", "/v1/auth/invitations/accept", { body }),
+    resetPassword: (body: { token: string; password: string }) =>
+      this.request<SignInResult>("POST", "/v1/auth/reset-password", { body }),
     oneTimeSignIn: async (token: string) =>
       (await this.request<{ user: User }>("POST", "/v1/auth/one-time-sign-in", { body: { token } }))
         .user,
@@ -89,6 +112,8 @@ export class OpenVodClient {
     setRole: async (id: string, role: Role) =>
       (await this.request<{ user: User }>("PATCH", `/v1/users/${id}`, { body: { role } })).user,
     remove: (id: string) => this.request<void>("DELETE", `/v1/users/${id}`),
+    /** For someone who lost their device. Signs them out everywhere. */
+    resetTwoFactor: (id: string) => this.request<void>("DELETE", `/v1/users/${id}/two-factor`),
     revokeInvitation: (id: string) =>
       this.request<void>("DELETE", `/v1/users/invitations/${id}`),
   };
@@ -99,6 +124,15 @@ export class OpenVodClient {
     create: (body: { name: string; scope: ApiKeyScope; expiresAt?: string | null | undefined }) =>
       this.request<{ apiKey: ApiKey; key: string }>("POST", "/v1/api-keys", { body }),
     revoke: (id: string) => this.request<void>("DELETE", `/v1/api-keys/${id}`),
+  };
+
+  /** What owners decide for the whole instance. */
+  readonly instance = {
+    get: async () =>
+      (await this.request<{ instance: InstanceSettings }>("GET", "/v1/instance")).instance,
+    update: async (body: Partial<InstanceSettings>) =>
+      (await this.request<{ instance: InstanceSettings }>("PATCH", "/v1/instance", { body }))
+        .instance,
   };
 
   readonly auditLog = {
