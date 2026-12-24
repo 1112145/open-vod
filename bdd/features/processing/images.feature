@@ -7,7 +7,7 @@ Feature: Poster and seek preview images
     Then its poster is the frame at 1 minute
     And the poster is available as WebP and JPEG through the CDN
 
-  @v0.2
+  @v0.2 @planned
   Scenario: Seek preview sprites
     Given a ready video of 25 minutes
     When the sprite job runs

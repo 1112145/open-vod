@@ -45,8 +45,8 @@ jobs:
       - name: Unit tests
         run: pnpm test
 
-      - name: Verify BDD milestone filtering
-        run: pnpm test:bdd -- --tags "@v0.1" --dry-run
+      - name: Check that every BDD step is defined
+        run: pnpm test:bdd -- --dry-run
 
       - name: Validate Docker Compose configs
         run: |
@@ -90,8 +90,8 @@ jobs:
       - name: Install browsers
         run: pnpm --filter @open-vod/bdd exec playwright install --with-deps chromium firefox
 
-      - name: Run every v0.1 scenario
-        run: pnpm test:bdd:stack -- --tags "@v0.1" ${{ matrix.group.features }}
+      - name: Run the scenarios
+        run: pnpm test:bdd:stack -- ${{ matrix.group.features }}
         env:
           BDD_KEEP_STACK: "1"
 

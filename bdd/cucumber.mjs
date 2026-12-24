@@ -5,4 +5,6 @@ export default {
   paths: hasPaths ? [] : ["features/**/*.feature"],
   import: ["steps/**/*.ts"],
   format: ["progress"],
+  // Combined with the tags from the command line.
+  tags: "not @planned",
 };

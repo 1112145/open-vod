@@ -21,7 +21,7 @@ Feature: Dynamic watermark
     When the viewer plays video "v1" for 30 seconds
     Then the watermark has been shown in at least 3 different positions
 
-  @v0.2
+  @v0.2 @planned
   Scenario: Removing the watermark from the page brings it back
     Given the viewer is playing video "v1"
     When the watermark element is removed with the browser's developer tools

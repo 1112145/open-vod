@@ -1,4 +1,4 @@
-@v0.2 @api
+@v0.2 @planned @api
 Feature: Webhooks
   Background:
     Given library "Training" has a webhook URL and a webhook secret

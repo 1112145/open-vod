@@ -1,4 +1,4 @@
-@v0.2 @security
+@v0.2 @planned @security
 Feature: Strict mode
   With strict mode on, the key server returns a key wrapped for the session.
   Only the project's player can unwrap it, so generic downloaders that replay

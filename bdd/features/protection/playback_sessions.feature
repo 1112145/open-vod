@@ -46,14 +46,14 @@ Feature: Playback sessions
     When an admin revokes the session
     Then the next key request of that session fails with status 403
 
-  @v0.2
+  @v0.2 @planned
   Scenario: Concurrent sessions per viewer are limited
     Given the library allows 2 concurrent sessions per viewer
     And viewer "u-42" has 2 active sessions
     When viewer "u-42" starts a third session
     Then the request fails with error "too_many_sessions"
 
-  @v0.2
+  @v0.2 @planned
   Scenario: Rotating the embed secret does not break live embeds
     Given the library has an embed secret with key ID "k1"
     When an owner adds a new embed secret with key ID "k2"

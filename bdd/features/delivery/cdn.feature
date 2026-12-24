@@ -28,7 +28,7 @@ Feature: CDN chosen by environment
     When the API starts
     Then it exits with a message saying Cloudflare's CDN terms only allow video stored on Cloudflare
 
-  @v0.2
+  @v0.2 @planned
   Scenario Outline: Signed segment URLs
     Given CDN_DRIVER is "<driver>"
     And CDN_SIGNING is "<signing>"
@@ -41,7 +41,7 @@ Feature: CDN chosen by environment
       | cloudfront | cloudfront |
       | bunny      | bunny      |
 
-  @v0.2
+  @v0.2 @planned
   Scenario: Deleted videos are purged from the CDN
     Given a video deleted 7 days ago
     When the purge job runs

@@ -43,13 +43,13 @@ Feature: Users and roles
     When an owner removes "editor@example.com"
     Then all sessions of "editor@example.com" are revoked at once
 
-  @v0.2
+  @v0.2 @planned
   Scenario: Roles apply per library
     Given "editor@example.com" is an editor of library "Training" only
     When they open the dashboard
     Then they only see library "Training"
 
-  @v0.2
+  @v0.2 @planned
   Scenario: Library roles can come from provider groups
     Given the provider "company" maps the group "training-editors" to "editor" in library "Training"
     When a member of "training-editors" signs in through "company"

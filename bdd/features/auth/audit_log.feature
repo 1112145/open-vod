@@ -1,4 +1,4 @@
-@v0.2 @auth @security
+@v0.2 @planned @auth @security
 Feature: Audit log
   Owners can see who did what, from where and when.
 
