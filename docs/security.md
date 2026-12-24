@@ -30,7 +30,7 @@ Content keys are stored in the database only, encrypted with the master key. The
 | --- | --- |
 | Recording the screen | The watermark shows whose session it was |
 | A downloader that runs inside a real session, or takes the playlist address from the browser's tools | The key limit per session, short sessions and the logs make it visible, not impossible. Strict mode, planned for v0.2, makes it harder |
-| Hiding the watermark with the browser's tools | A viewer can do that. It deters casual leaks |
+| Hiding the watermark with the browser's tools | The player puts it back within a second. A viewer who also stops the player's code can still hide it, so it only deters casual leaks |
 | Reading the key out of the browser's memory | Only DRM such as Widevine or FairPlay answers this |
 | Pretending to be an allowed site outside a browser | Origins are a rule for browsers. The token is what protects the video |
 

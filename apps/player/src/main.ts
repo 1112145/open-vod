@@ -58,7 +58,7 @@ function startPlayer(request: EmbedRequest, session: PlaySession, messages: Mess
   const poster = session.video.posterUrl?.jpeg;
   if (poster) video.poster = poster;
   root.append(video);
-  if (session.watermark) showWatermark(root, session.watermark);
+  if (session.watermark) showWatermark(video, session.watermark);
 
   const resume = createResumeStore(session.video.id, session.viewerId);
   let startAt = Math.min(request.start ?? resume.load() ?? 0, duration || Infinity);

@@ -52,19 +52,6 @@ svg {
   display: block;
 }
 
-.watermark {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  max-width: 45%;
-  overflow-wrap: anywhere;
-  text-align: center;
-  font-size: clamp(12px, 2.2vw, 22px);
-  color: rgb(255 255 255 / 45%);
-  text-shadow: 0 0 3px rgb(0 0 0 / 70%);
-  pointer-events: none;
-  user-select: none;
-}
-
 .big-play {
   position: absolute;
   inset: 0;
