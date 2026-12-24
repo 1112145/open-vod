@@ -31,6 +31,13 @@ Feature: Transcode into a clean H.264/AAC ladder
     Then the 1080p rendition is 1080x1920
     And the 360p rendition is 360x640
 
+  Scenario: Every quality of a long phone screen can be watched
+    Given a portrait source of 720x1600
+    When the video is transcoded
+    Then the 720p rendition is 576x1280
+    And the 900p rendition is 720x1600
+    And every rendition can be decoded from start to end
+
   Scenario: Keyframes are aligned across renditions
     When a video is transcoded
     Then every rendition has a keyframe every 2 seconds
