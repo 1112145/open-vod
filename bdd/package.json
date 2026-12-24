@@ -7,6 +7,7 @@
   "scripts": {
     "test:bdd": "tsx scripts/run-cucumber.ts",
     "test:bdd:stack": "tsx scripts/run-stack.ts",
+    "test:bdd:native": "tsx scripts/run-native-stack.ts",
     "install:browsers": "playwright install chromium firefox",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit && tsx scripts/check-features.ts"

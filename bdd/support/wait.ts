@@ -16,3 +16,13 @@ export async function waitFor<T>(
     await sleep(everyMs);
   }
 }
+
+export function waitForHttp(
+  url: string,
+  isUp = (status: number): boolean => status === 200,
+): Promise<true> {
+  return waitFor(url, () => fetch(url).then((res) => isUp(res.status), () => false), {
+    timeoutMs: 120_000,
+    everyMs: 1000,
+  });
+}

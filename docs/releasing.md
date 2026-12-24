@@ -5,7 +5,7 @@ A tag such as `v0.1.0` starts [`release.yml`](../.github/workflows/release.yml).
 ## Before the tag
 
 1. CI is green on `main`.
-2. Someone ran the [device checks](compatibility.md#checking-a-device-by-hand) on macOS, iOS and Android.
+2. The workflow [Devices](../.github/workflows/devices.yml) is green, and someone [checked](compatibility.md#checking-a-device-by-hand) an iPhone and an Android phone by hand.
 3. The storage tests ran against [R2 and S3](development.md#storage-tests-against-the-cloud).
 4. The quickstart takes less than five minutes on a machine that never had open-vod.
 5. [`CHANGELOG.md`](../CHANGELOG.md) has the version, the date and what operators must do.
