@@ -314,7 +314,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
       claims: {
         vid: video.id,
         sub: `dashboard:${principal.userId}`,
-        wm: principal.email,
+        wm: principal.email.slice(0, 200),
         exp,
         preview: true,
       },
