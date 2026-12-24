@@ -21,11 +21,11 @@ It prints a link that works once, within 24 hours, to choose a password. Without
 | People and their roles | | ✓ |
 | Audit log | | ✓ |
 
-**Invite someone:** open **Users → Add user**, enter the email address and the role, and send them the link yourself; open-vod sends no email. The link works once, within 48 hours. Instead of using it, they can also sign in through an identity provider with the same, verified address.
+**Invite someone:** open **Users → Add user**, enter the email address and the role, and send them the link yourself; open-vod does not send it. The link works once, within 48 hours. Instead of using it, they can also sign in through an identity provider with the same, verified address.
 
 **Change or remove someone** on the same page. Removing ends their sessions at once. The last owner cannot be removed or become an editor. When a role is managed by an identity provider, change the person's groups there.
 
-**Forgotten password:**
+**Forgotten password:** with a [mail server configured](configuration.md#sign-in), people choose **Forgot your password?** on the sign-in page and get a link that works once, within 30 minutes. Otherwise, on the server:
 
 ```sh
 docker compose exec api open-vod reset-password dana@example.com

@@ -13,6 +13,9 @@ const LINK_TTL_SECONDS: Record<InvitationKind, number> = {
   one_time_sign_in: 15 * 60,
 };
 
+/** Shorter than a link that an operator hands over: it arrives at once. */
+const EMAILED_RESET_TTL_SECONDS = 30 * 60;
+
 const LINK_PATHS: Record<InvitationKind, string> = {
   invite: "/accept-invitation",
   password_reset: "/reset-password",
@@ -35,6 +38,7 @@ async function createLink(
     role: Role;
     userId?: string | undefined;
     invitedBy?: string | undefined;
+    ttlSeconds?: number | undefined;
   },
 ): Promise<{ token: string; invitation: InvitationRow }> {
   const email = normalizeEmail(params.email);
@@ -56,7 +60,7 @@ async function createLink(
       params.userId ?? null,
       params.invitedBy ?? null,
       hash,
-      LINK_TTL_SECONDS[params.kind],
+      params.ttlSeconds ?? LINK_TTL_SECONDS[params.kind],
     ],
   );
   return { token, invitation: res.rows[0]! };
@@ -84,6 +88,27 @@ export async function createPasswordResetLink(
     role: user.role,
     userId: user.id,
   });
+}
+
+/**
+ * Creates a reset link for whoever reads the mail of this address. Everybody can ask for one, so
+ * it signs nobody out until it is used. Returns null when no password belongs to the address:
+ * people who sign in through a provider must not get around it.
+ */
+export async function createEmailedResetLink(
+  db: QueryExecutor,
+  email: string,
+): Promise<{ token: string; user: UserRow } | null> {
+  const user = await findUserByEmail(db, email);
+  if (!user?.password_hash || user.disabled_at) return null;
+  const { token } = await createLink(db, {
+    kind: "password_reset",
+    email: user.email,
+    role: user.role,
+    userId: user.id,
+    ttlSeconds: EMAILED_RESET_TTL_SECONDS,
+  });
+  return { token, user };
 }
 
 /** Creates a link that signs a user in once, for when their identity provider is down. */

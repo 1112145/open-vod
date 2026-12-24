@@ -13,6 +13,7 @@ const options = ref<SignInOptions | null>(null);
 const email = ref("");
 const password = ref("");
 const busy = ref(false);
+const forgot = ref<"no" | "asking" | "sent">("no");
 const challenge = ref<Extract<SignInResult, { ticket: string }> | null>(null);
 
 const PROVIDER_ERRORS: Record<string, string> = {
@@ -41,6 +42,19 @@ onMounted(async () => {
 async function enter(signedIn: User): Promise<void> {
   user.value = signedIn;
   await router.push(returnTo);
+}
+
+async function askForLink(): Promise<void> {
+  busy.value = true;
+  error.value = "";
+  try {
+    await api.auth.forgotPassword(email.value);
+    forgot.value = "sent";
+  } catch (cause) {
+    error.value = errorText(cause);
+  } finally {
+    busy.value = false;
+  }
 }
 
 async function submit(): Promise<void> {
@@ -83,7 +97,21 @@ async function submit(): Promise<void> {
       </p>
     </section>
 
-    <form v-if="options?.local && !options.needsFirstOwner" class="mt-5 space-y-4" @submit.prevent="submit">
+    <template v-if="forgot !== 'no'">
+      <p v-if="forgot === 'sent'" class="mt-5 text-sm" role="status">
+        If someone with this email has a password here, a link to choose a new one is on its way. It works for 30 minutes.
+      </p>
+      <form v-else class="mt-5 space-y-4" @submit.prevent="askForLink">
+        <div>
+          <label class="label" for="forgot-email">Email</label>
+          <input id="forgot-email" v-model="email" class="field" type="email" autocomplete="username" required />
+        </div>
+        <Button type="submit" class="w-full" :disabled="busy">Send a link</Button>
+      </form>
+      <Button variant="ghost" class="mt-2 w-full" @click="forgot = 'no'">Back to sign-in</Button>
+    </template>
+
+    <form v-else-if="options?.local && !options.needsFirstOwner" class="mt-5 space-y-4" @submit.prevent="submit">
       <div>
         <label class="label" for="email">Email</label>
         <input id="email" v-model="email" class="field" type="email" autocomplete="username" required />
@@ -93,6 +121,7 @@ async function submit(): Promise<void> {
         <input id="password" v-model="password" class="field" type="password" autocomplete="current-password" required />
       </div>
       <Button type="submit" class="w-full" :disabled="busy">Sign in</Button>
+      <Button v-if="options.passwordResetByEmail" variant="ghost" class="w-full" @click="forgot = 'asking'">Forgot your password?</Button>
     </form>
 
     <div v-if="options?.providers.length" class="mt-4 space-y-2">

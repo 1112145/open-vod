@@ -291,6 +291,8 @@ export interface SignInProvider {
 export interface SignInOptions {
   /** Whether people can sign in with an email and a password. */
   local: boolean;
+  /** Whether a forgotten password can be replaced through a mail. */
+  passwordResetByEmail: boolean;
   providers: SignInProvider[];
   needsFirstOwner: boolean;
   /** Whether a provider's role mapping can make someone the first owner. */

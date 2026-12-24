@@ -9,6 +9,7 @@ Notable changes for people who run or embed open-vod.
 - **Session limit:** a library can limit how many players one viewer has open at the same time.
 - **Embed secrets can be replaced** without a pause: a library may have two at a time.
 - **Two-factor authentication** with an authenticator app for people who sign in with a password. Owners can require it.
+- **Forgotten passwords** can be replaced through a link by email, with a mail server configured in `SMTP_URL`.
 - **Audit log:** owners can see who did what, when and from which address.
 - **Watermark:** it comes back within a second when a viewer removes or changes it with the browser's tools.
 

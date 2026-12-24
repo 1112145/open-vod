@@ -13,6 +13,7 @@ import {
 import { PgBoss } from "pg-boss";
 import { createApp } from "./app.js";
 import { parseTrustedProxies } from "./client-ip.js";
+import { createMailer } from "./mailer.js";
 import { collectMetrics } from "./metrics.js";
 import type { ApiServices } from "./services.js";
 import { configureBucketCors, prepareInstance, verifyApiStartup } from "./startup.js";
@@ -78,6 +79,7 @@ async function start(): Promise<void> {
         auth.external.map((settings) => [settings.name, new OpenIdDriver(settings)]),
       ),
       trustedProxies,
+      mailer: createMailer(env),
       counters,
     },
   });

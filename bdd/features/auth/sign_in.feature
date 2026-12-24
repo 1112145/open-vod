@@ -113,7 +113,7 @@ Feature: Dashboard sign-in
     When "editor@example.com" signs in with a password without having set it up
     Then they must set up two-factor authentication before using the dashboard
 
-  @v0.2 @planned
+  @v0.2
   Scenario: Password reset by email
     Given SMTP is configured
     When someone asks for a password reset for "editor@example.com"

@@ -97,6 +97,9 @@ export class OpenVodClient {
       password: string;
       name?: string | undefined;
     }) => this.request<SignInResult>("POST", "/v1/auth/invitations/accept", { body }),
+    /** Sends a link if someone with this email has a password. The answer does not tell. */
+    forgotPassword: (email: string) =>
+      this.request<void>("POST", "/v1/auth/forgot-password", { body: { email } }),
     resetPassword: (body: { token: string; password: string }) =>
       this.request<SignInResult>("POST", "/v1/auth/reset-password", { body }),
     oneTimeSignIn: async (token: string) =>

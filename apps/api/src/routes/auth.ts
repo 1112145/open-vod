@@ -3,6 +3,8 @@ import {
   type AuditActor,
   AuthError,
   beginTwoFactorSetup,
+  buildLinkUrl,
+  createEmailedResetLink,
   createTwoFactorTicket,
   createUserSession,
   enableTwoFactor,
@@ -10,9 +12,14 @@ import {
   findUserById,
   getInstanceSettings,
   hasUsers,
+  hashToken,
   LOCAL_PROVIDER,
+  normalizeEmail,
   removeTwoFactor,
   renewRecoveryCodes,
+  reserveAttempt,
+  RESET_MAIL_IP_THROTTLE,
+  RESET_MAIL_THROTTLE,
   resetPassword,
   resolveExternalUser,
   resolveTwoFactorTicket,
@@ -58,7 +65,7 @@ function safeReturnPath(raw: string | undefined): string {
 }
 
 export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
-  const { env, pool, auth, authDrivers, masterKey, trustedProxies } = services;
+  const { env, pool, auth, authDrivers, mailer, masterKey, trustedProxies } = services;
   const routes = new Hono<ApiHonoEnv>();
 
   const asActor = (user: UserRow): AuditActor => ({ type: "user", id: user.id, name: user.email });
@@ -119,6 +126,7 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   routes.get("/providers", async (c) => {
     return c.json({
       local: auth.localEnabled,
+      passwordResetByEmail: auth.localEnabled && mailer !== null,
       providers: auth.external.map((provider) => ({
         name: provider.name,
         driver: provider.driver,
@@ -318,6 +326,63 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
       return added;
     });
     return c.json(await afterPassword(c, user), 201);
+  });
+
+  /** Runs after the answer, so neither its text nor its timing tells whether an account exists. */
+  const mailResetLink = async (c: Context<ApiHonoEnv>, email: string): Promise<void> => {
+    try {
+      const link = await withTransaction(pool, async (tx) => {
+        const created = await createEmailedResetLink(tx, email);
+        if (created) {
+          await auditRequest(services, c, tx, {
+            actor: { type: "unknown", id: null, name: "Unknown" },
+            action: "password_link_created",
+            target: { id: created.user.id, name: created.user.email },
+          });
+        }
+        return created;
+      });
+      if (!link) return;
+      const url = buildLinkUrl(env.PUBLIC_DASHBOARD_URL, "password_reset", link.token);
+      await mailer!.send({
+        to: link.user.email,
+        subject: "Choose a new password for open-vod",
+        text: [
+          `Someone, probably you, asked for a new password for ${link.user.email}.`,
+          `Open this link to choose one. It works once, within 30 minutes:\n\n${url}`,
+          "If it was not you, ignore this mail. Your password stays as it is.",
+        ].join("\n\n"),
+      });
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          level: "error",
+          event: "password_reset_mail_failed",
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
+  };
+
+  routes.post("/forgot-password", async (c) => {
+    requireLocalSignIn();
+    if (!mailer) {
+      throw new ApiError(409, "mail_not_configured", "This instance cannot send mail. Ask an owner");
+    }
+    const { email } = await readBody(c, z.object({ email: z.string().trim().min(1).max(320) }));
+    const ip = clientIp(c, trustedProxies);
+    const allowed =
+      (ip === null || (await reserveAttempt(pool, `reset-ip:${ip}`, RESET_MAIL_IP_THROTTLE))) &&
+      (await reserveAttempt(
+        pool,
+        `reset:${hashToken(normalizeEmail(email))}`,
+        RESET_MAIL_THROTTLE,
+      ));
+    if (!allowed) {
+      throw new AuthError("too_many_attempts", "Too many requests. Wait 15 minutes and try again");
+    }
+    void mailResetLink(c, email);
+    return c.json({}, 202);
   });
 
   routes.post("/reset-password", async (c) => {

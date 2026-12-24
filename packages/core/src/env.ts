@@ -135,6 +135,8 @@ export const EnvSchema = z
     KEY_REQUESTS_PER_MINUTE: positiveInteger("60"),
     KEY_ROTATION_SEGMENTS: nonNegativeInteger("0"),
     TRANSCODE_PRESET: withDefault("veryfast").pipe(z.enum(X264_PRESETS)),
+    SMTP_URL: OptionalTrimmedStringSchema,
+    SMTP_FROM: OptionalTrimmedStringSchema,
     AUTH_PROVIDERS: z.string().default("local"),
     AUTH_DISABLE_DEFAULT: BooleanStringSchema,
     WORKER_CONCURRENCY: z.coerce.number().int().positive().default(1),
@@ -156,6 +158,21 @@ export const EnvSchema = z
             "is still the example from .env.example, which is only safe on localhost. Create your own with: openssl rand -hex 32",
         });
       }
+    }
+
+    if ((data.SMTP_URL === undefined) !== (data.SMTP_FROM === undefined)) {
+      ctx.addIssue({
+        code: "custom",
+        path: [data.SMTP_URL === undefined ? "SMTP_URL" : "SMTP_FROM"],
+        message: "SMTP_URL and SMTP_FROM belong together: set both or neither",
+      });
+    }
+    if (data.SMTP_URL !== undefined && !/^smtps?:\/\/[^/]/.test(data.SMTP_URL)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["SMTP_URL"],
+        message: "must look like smtps://user:password@mail.example.com",
+      });
     }
 
     if (data.CDN_DRIVER !== "none" && !data.CDN_BASE_URL) {

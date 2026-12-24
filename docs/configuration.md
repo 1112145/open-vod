@@ -50,6 +50,8 @@ See [Storage](storage.md) for the values of common providers.
 | `AUTH_DISABLE_DEFAULT` | `false` | `true` turns off sign-in with email and password |
 | `SESSION_IDLE_TIMEOUT` | `24h` | Sign people out after this long without use |
 | `SESSION_MAX_AGE` | `14d` | Sign people out this long after they signed in, whatever they did |
+| `SMTP_URL` | | Mail server for password reset links, such as `smtps://user:password@mail.example.com` (port 465) or `smtp://user:password@mail.example.com:587`. Encode special characters in the password, such as `%40` for `@`. Without it, resets need the [command line](admin-guide.md#people-and-roles) |
+| `SMTP_FROM` | | Sender of these mails, such as `open-vod <vod@example.com>` |
 | `AUDIT_LOG_RETENTION` | `365d` | Keep entries of the [audit log](admin-guide.md#audit-log) for this long |
 
 ## Uploads and videos

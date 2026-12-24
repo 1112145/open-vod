@@ -22,6 +22,19 @@ export const IP_THROTTLE: ThrottleRule = {
   lockSeconds: 15 * 60,
 };
 
+/** Password reset mails, so nobody can fill a mailbox with them. */
+export const RESET_MAIL_THROTTLE: ThrottleRule = {
+  maxFailures: 3,
+  windowSeconds: 15 * 60,
+  lockSeconds: 15 * 60,
+};
+
+export const RESET_MAIL_IP_THROTTLE: ThrottleRule = {
+  maxFailures: 20,
+  windowSeconds: 15 * 60,
+  lockSeconds: 15 * 60,
+};
+
 export function accountThrottleKey(email: string): string {
   return `email:${hashToken(normalizeEmail(email))}`;
 }
