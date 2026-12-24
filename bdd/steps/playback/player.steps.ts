@@ -9,21 +9,26 @@ import {
 import { waitFor } from "../../support/wait.js";
 import type { OpenVodWorld } from "../world.js";
 
-interface PlayerWorld extends OpenVodWorld {
-  segments: string[];
+/**
+ * The segments the player asked for since the viewer's choice. A fast computer loads the whole
+ * video within a second, so this reads the browser's own record instead of waiting and counting.
+ */
+function segmentsSinceChoice(world: OpenVodWorld): Promise<string[]> {
+  return world.player.locator("video").evaluate(() => {
+    const choice = performance.getEntriesByName("viewer-choice").at(-1)!;
+    return performance
+      .getEntriesByType("resource")
+      .filter((entry) => entry.startTime > choice.startTime && entry.name.endsWith(".ts"))
+      .map((entry) => entry.name);
+  });
 }
 
 Given(
   "a viewer is watching a ready video with renditions 360p, 720p and 1080p",
-  async function (this: PlayerWorld) {
+  async function (this: OpenVodWorld) {
     const id = await useSharedVideo(this, "v1", {
       seconds: 300,
       renditions: ["360p", "720p", "1080p"],
-    });
-    const page = await this.openPage();
-    this.segments = [];
-    page.on("request", (request) => {
-      if (request.url().endsWith(".ts")) this.segments.push(request.url());
     });
     await openHostPage(this, id);
     await pressPlay(this);
@@ -31,45 +36,51 @@ Given(
   },
 );
 
-When("the viewer opens the quality menu", async function (this: PlayerWorld) {
+When("the viewer opens the quality menu", async function (this: OpenVodWorld) {
   await this.player.getByRole("button", { name: "Quality" }).click();
 });
 
 Then(
   "the menu shows {string}, {string}, {string} and {string}",
-  async function (this: PlayerWorld, a: string, b: string, c: string, d: string) {
+  async function (this: OpenVodWorld, a: string, b: string, c: string, d: string) {
     const items = await this.player.getByRole("menuitemradio").filter({ visible: true }).allInnerTexts();
     assert.deepEqual(items.map((item) => item.trim()), [a, b, c, d]);
   },
 );
 
-Then("{string} is selected", async function (this: PlayerWorld, name: string) {
+Then("{string} is selected", async function (this: OpenVodWorld, name: string) {
   const item = this.player.getByRole("menuitemradio", { name });
   assert.equal(await item.getAttribute("aria-checked"), "true");
 });
 
-When("the viewer chooses {string}", async function (this: PlayerWorld, name: string) {
-  await this.player.getByRole("menuitemradio", { name }).click();
-  // Requests that were already on their way do not count.
-  await this.page!.waitForTimeout(1000);
-  this.segments.length = 0;
-  await sendToPlayer(this, "setCurrentTime", 150);
+When("the viewer chooses {string}", async function (this: OpenVodWorld, name: string) {
+  const item = this.player.getByRole("menuitemradio", { name });
+  // Runs before the player's own listener, which starts to load at once.
+  await item.evaluate((element) =>
+    element.addEventListener("click", () => performance.mark("viewer-choice"), { capture: true }),
+  );
+  await item.click();
 });
 
-Then("the player only loads 720p segments", async function (this: PlayerWorld) {
-  await waitFor("more segments", async () => this.segments.length >= 4);
-  assert.deepEqual(this.segments.filter((url) => !url.includes("/720p/")), []);
+Then("the player only loads 720p segments", async function (this: OpenVodWorld) {
+  const segments = await waitFor("more segments", async () => {
+    const loaded = await segmentsSinceChoice(this);
+    return loaded.length >= 4 && loaded;
+  });
+  assert.deepEqual(segments.filter((url) => !url.includes("/720p/")), []);
+  // Far beyond the part that keeps its quality so that the picture does not stop.
+  await sendToPlayer(this, "setCurrentTime", 150);
   await this.waitForPlayback("the 720p picture", (state) => state.width === 1280);
 });
 
-When("the viewer sets the speed to {float}", async function (this: PlayerWorld, rate: number) {
+When("the viewer sets the speed to {float}", async function (this: OpenVodWorld, rate: number) {
   await this.player.getByRole("button", { name: "Speed" }).click();
   await this.player.getByRole("menuitemradio", { name: `${rate}x`, exact: true }).click();
 });
 
 Given(
   "the viewer stopped the video at {int} minutes {int} seconds",
-  async function (this: PlayerWorld, minutes: number, seconds: number) {
+  async function (this: OpenVodWorld, minutes: number, seconds: number) {
     const position = minutes * 60 + seconds;
     await sendToPlayer(this, "setCurrentTime", position - 1);
     await this.waitForPlayback("that moment", (state) => state.time >= position && state.width > 0);
@@ -78,14 +89,14 @@ Given(
   },
 );
 
-When("the same viewer opens the same video again", async function (this: PlayerWorld) {
+When("the same viewer opens the same video again", async function (this: OpenVodWorld) {
   await openHostPage(this, this.videoId("v1"));
   await pressPlay(this);
 });
 
 When(
   "the host page embeds the video with a start time of {int} seconds",
-  async function (this: PlayerWorld, seconds: number) {
+  async function (this: OpenVodWorld, seconds: number) {
     await openHostPage(this, this.videoId("v1"), { params: { start: String(seconds) } });
     await pressPlay(this);
   },
@@ -93,7 +104,7 @@ When(
 
 Then(
   /^playback starts at (\d+) minutes?(?: (\d+) seconds)?$/,
-  async function (this: PlayerWorld, minutes: string, seconds: string | undefined) {
+  async function (this: OpenVodWorld, minutes: string, seconds: string | undefined) {
     const expected = Number(minutes) * 60 + Number(seconds ?? 0);
     const { time } = await this.waitForPlayback(
       "the video to play",
@@ -103,18 +114,18 @@ Then(
   },
 );
 
-When(/^the viewer presses Space(?: again)?$/, async function (this: PlayerWorld) {
+When(/^the viewer presses Space(?: again)?$/, async function (this: OpenVodWorld) {
   await this.page!.keyboard.press("Space");
 });
 
 When(
   "the host page embeds the video with language {string}",
-  async function (this: PlayerWorld, lang: string) {
+  async function (this: OpenVodWorld, lang: string) {
     await openHostPage(this, this.videoId("v1"), { params: { lang } });
   },
 );
 
-Then("the player interface is in {word}", async function (this: PlayerWorld, language: string) {
+Then("the player interface is in {word}", async function (this: OpenVodWorld, language: string) {
   const words = { Vietnamese: ["Phát", "Tốc độ"], English: ["Play", "Speed"] }[language]!;
   for (const name of words) {
     await this.player.getByRole("button", { name, exact: true }).first().waitFor();
