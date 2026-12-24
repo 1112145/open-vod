@@ -96,7 +96,7 @@ Then(
   "the dashboard opens for them as an {string}",
   async function (this: ProductWorld, role: Role) {
     const page = this.page!;
-    await page.waitForURL(`${this.dashboardUrl}/videos`);
+    await page.waitForURL(`${this.dashboardUrl}/libraries/default/videos`);
     await page.getByRole("heading", { name: "Videos" }).waitFor();
     const res = await page.context().request.get(`${this.dashboardUrl}/v1/auth/session`);
     const { user } = (await res.json()) as { user: { email: string; role: Role } };
