@@ -390,6 +390,8 @@ export class OpenVodWorld extends World {
         schedule: false,
         registerInstance: false,
       });
+      // Now and then it asks again which queues there are. A scenario can do without the answer.
+      this.boss.on("error", console.error);
       await this.boss.start();
     }
     return this.boss;
