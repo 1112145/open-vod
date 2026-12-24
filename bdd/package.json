@@ -7,7 +7,7 @@
   "scripts": {
     "test:bdd": "tsx scripts/run-cucumber.ts",
     "test:bdd:stack": "tsx scripts/run-stack.ts",
-    "install:browsers": "playwright install chromium",
+    "install:browsers": "playwright install chromium firefox",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit && tsx scripts/check-features.ts"
   },
@@ -17,6 +17,7 @@
     "@cucumber/gherkin": "^42.0.1",
     "@cucumber/messages": "^34.2.1",
     "@open-vod/core": "workspace:*",
+    "@open-vod/sdk": "workspace:*",
     "jose": "^6.3.1",
     "pg": "^8.23.1",
     "pg-boss": "^12.40.0",

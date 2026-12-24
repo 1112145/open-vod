@@ -1,42 +1,72 @@
-import { After, Before, setDefaultTimeout } from "@cucumber/cucumber";
-import { chromium } from "playwright";
+import { After, AfterAll, Before, setDefaultTimeout } from "@cucumber/cucumber";
+import { type Browser, type BrowserContextOptions, chromium } from "playwright";
+import { dropTemplate, forgetTemplate } from "../support/databases.js";
 import type { OpenVodWorld } from "./world.js";
 
-setDefaultTimeout(30_000);
+setDefaultTimeout(120_000);
 
-Before({ tags: "@e2e" }, async function (this: OpenVodWorld) {
-  this.browser = await chromium.launch({
+let browser: Browser | undefined;
+
+/** One browser for the whole run; every scenario gets a context of its own. */
+async function launchBrowser(): Promise<Browser> {
+  browser ??= await chromium.launch({
     headless: process.env.HEADLESS !== "false",
+    // The full browser, not the headless shell: it is the one that plays H.264.
+    channel: "chromium",
+    args: [
+      "--autoplay-policy=no-user-gesture-required",
+      // Host pages pretend to be https://learn.example.com and embed the player from localhost,
+      // which browsers otherwise treat as a public site that reaches into a private network.
+      "--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWarn,BlockInsecurePrivateNetworkRequests",
+    ],
   });
-  this.context = await this.browser.newContext();
-  this.page = await this.context.newPage();
-  this.pageErrors = [];
-  this.page.on("pageerror", (error) => {
-    this.pageErrors.push(error.message);
+  return browser;
+}
+
+export async function newContext(options: BrowserContextOptions = {}) {
+  const context = await (await launchBrowser()).newContext({
+    viewport: { width: 1100, height: 760 },
+    ...options,
   });
+  context.setDefaultTimeout(15_000);
+  return context;
+}
+
+Before(function (this: OpenVodWorld) {
+  this.newBrowserContext = () => newContext();
 });
 
-After({ tags: "@e2e" }, async function (this: OpenVodWorld) {
-  await this.page?.close();
+After(async function (this: OpenVodWorld, { result, pickle }) {
+  if (result?.status === "FAILED" && this.page) {
+    this.attach(await this.page.screenshot().catch(() => Buffer.alloc(0)), "image/png");
+    this.log(`Browser errors in "${pickle.name}": ${this.pageErrors.join("; ") || "none"}`);
+  }
   await this.context?.close();
-  await this.browser?.close();
-});
-
-After(async function (this: OpenVodWorld) {
+  for (const cleanup of this.cleanups.reverse()) await cleanup();
+  await this.closeDashboardProxy();
   await this.stopApiProcess();
   await this.stopLocalMediaServer();
+  await this.provider?.stop();
   if (this.scaledWorkers) {
-    this.runCompose(["up", "-d", "--scale", "worker=1", "--no-recreate", "worker"]);
+    await this.runCompose(["up", "-d", "--scale", "worker=1", "--no-recreate", "worker"]);
     this.scaledWorkers = false;
   }
   await this.cleanupResources();
   if (this.postgresStopped) {
-    this.runCompose(["start", "postgres"]);
+    // The test database lives in memory, so it comes back empty: the API and the worker have to
+    // start again to create the default library and the queues.
+    await this.runCompose(["up", "-d", "--no-deps", "--wait", "postgres"]);
     this.postgresStopped = false;
+    forgetTemplate();
+    await this.runCompose(["run", "--rm", "--no-deps", "migrate"]);
+    await this.runCompose(["restart", "api", "worker"]);
     await this.waitForReady();
-    this.runCompose(["run", "--rm", "--no-deps", "migrate"]);
-    this.runCompose(["restart", "worker"]);
     await this.waitForProcessingReady();
     await this.cleanupResources();
   }
+});
+
+AfterAll(async function () {
+  await browser?.close();
+  await dropTemplate();
 });
