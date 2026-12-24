@@ -90,6 +90,12 @@ jobs:
 
       - name: Run every v0.1 scenario
         run: pnpm test:bdd:stack -- --tags "@v0.1" ${{ matrix.group.features }}
+        env:
+          BDD_KEEP_STACK: "1"
+
+      - name: Show the logs of the stack
+        if: failure()
+        run: docker compose -p open-vod-bdd logs --no-color --tail 300
 
   ci:
     name: CI
