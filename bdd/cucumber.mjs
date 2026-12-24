@@ -1,5 +1,5 @@
 // Cucumber adds paths from the command line to these, instead of replacing them.
-const hasPaths = process.argv.some((arg) => arg.startsWith("features/"));
+const hasPaths = process.argv.some((arg) => /^features(\/|$)/.test(arg));
 
 export default {
   paths: hasPaths ? [] : ["features/**/*.feature"],

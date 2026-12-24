@@ -27,6 +27,9 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: pnpm
 
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -43,17 +46,29 @@ jobs:
         run: pnpm test
 
       - name: Verify BDD milestone filtering
-        run: pnpm test:bdd -- --tags "@v0.1 and not @e2e" --dry-run
+        run: pnpm test:bdd -- --tags "@v0.1" --dry-run
 
       - name: Validate Docker Compose configs
         run: |
+          OPEN_VOD_VERSION=0.1.0 docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.release.yml config -q
           docker compose -f deploy/compose/docker-compose.yml --profile local-s3 config -q
           docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.dev.yml --profile local-s3 config -q
           docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.test.yml --profile local-s3 --profile seaweedfs config -q
 
   bdd:
-    name: BDD (Compose + Playwright)
+    name: BDD (${{ matrix.group.name }})
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        group:
+          - name: processing
+            features: features/processing features/upload
+          - name: playback
+            features: features/playback features/protection features/dashboard
+          - name: operation
+            features: features/api features/auth features/delivery features/library features/operations
     steps:
       - uses: actions/checkout@v4
 
@@ -64,18 +79,17 @@ jobs:
           node-version: "22"
           cache: pnpm
 
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Install Playwright Chromium
-        run: pnpm --filter @open-vod/bdd exec playwright install --with-deps chromium
+      - name: Install browsers
+        run: pnpm --filter @open-vod/bdd exec playwright install --with-deps chromium firefox
 
-      - name: Run v0.1 BDD & Playwright smoke against Compose test stack
-        run: |
-          pnpm test:bdd:stack -- \
-            --tags "@v0.1 and not @e2e" \
-            --name "^(Health and readiness|Metrics for monitoring|Segment URLs use the configured CDN|Switching CDN only takes a restart|The Cloudflare driver only accepts R2 as origin|A failing job is retried before the video fails|A crashed job leaves no partial output|Several workers share the queue|The storage contract passes on every supported provider|Path-style addressing for self-hosted storage|The private bucket is never public|A missing setting stops the service at start-up)$" \
-            --e2e-smoke
+      - name: Run every v0.1 scenario
+        run: pnpm test:bdd:stack -- --tags "@v0.1" ${{ matrix.group.features }}
 
   ci:
     name: CI
