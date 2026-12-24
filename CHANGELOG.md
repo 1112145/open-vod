@@ -18,4 +18,4 @@ The first usable version, for one library.
 - **Dashboard** for videos, collections, people, API keys and settings.
 - **Sign-in** with email and password, or any OpenID Connect provider, with owner and editor roles.
 - **Storage and CDN:** any S3-compatible storage, Cloudflare with R2, or any other CDN.
-- **Operation:** Docker Compose, Prometheus metrics, a Grafana dashboard, documented backups and upgrades.
+- **Operation:** Docker Compose with images for amd64 and arm64, Prometheus metrics, a Grafana dashboard, documented backups and upgrades.

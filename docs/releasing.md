@@ -2,10 +2,12 @@
 
 A tag such as `v0.1.0` starts [`release.yml`](../.github/workflows/release.yml). It publishes the images `open-vod-api`, `-worker`, `-dashboard` and `-player` for amd64 and arm64 on GHCR, with an SBOM, and signs them with cosign.
 
+Pull requests that change a Dockerfile, the dependencies or the workflow build the same images without publishing them. To rehearse the rest, tag `v0.1.0-rc.1` first: a version with a suffix never moves the tags `0.1` and `latest`.
+
 ## Before the tag
 
 1. CI is green on `main`.
-2. Someone ran the [device checks](compatibility.md#checking-a-device-by-hand) on macOS, iOS and Android.
+2. The workflow [Devices](../.github/workflows/devices.yml) is green, and someone [checked](compatibility.md#checking-a-device-by-hand) an iPhone and an Android phone by hand.
 3. The storage tests ran against [R2 and S3](development.md#storage-tests-against-the-cloud).
 4. The quickstart takes less than five minutes on a machine that never had open-vod.
 5. [`CHANGELOG.md`](../CHANGELOG.md) has the version, the date and what operators must do.

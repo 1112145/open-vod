@@ -8,7 +8,7 @@ export const IFRAME = `<iframe id="player-frame" src="{src}" width="960" height=
  * Drives the player with bare player.js messages, as an LMS that knows nothing about open-vod
  * does, and hands out new tokens when the player asks for one.
  */
-const HOST_SCRIPT = `
+export const HOST_SCRIPT = `
   window.events = [];
   const frame = document.getElementById("player-frame");
   window.send = (method, value, listener) => frame.contentWindow.postMessage(

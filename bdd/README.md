@@ -70,13 +70,30 @@ docker compose -p open-vod-bdd down -v             # when you are done
 
 If a page now and then stops loading with `ERR_NETWORK_CHANGED`, look for another container on your computer that keeps restarting. Chromium drops its requests whenever a network interface comes or goes.
 
+## Phones and Safari
+
+[`compatibility.feature`](features/playback/compatibility.feature) also drives real devices:
+
+- **Chrome on Android:** connect a phone with USB debugging, or start an emulator that has Chrome, and set `ANDROID_SERIAL` to its name in `adb devices`. Without it, Chromium pretends to be a phone.
+- **Safari** needs a Mac, and Xcode for the iPhone and iPad simulators. The services run without Docker there:
+
+  ```sh
+  brew install postgresql@17 seaweedfs ffmpeg
+  export PATH="$(brew --prefix postgresql@17)/bin:$PATH"
+  sudo safaridriver --enable                       # once
+  pnpm build
+  pnpm test:bdd:native -- --name "on Safari on macOS$" features/playback/compatibility.feature
+  ```
+
+  A Mac without any sound output needs a virtual one, or videos stand still in Safari: `brew install blackhole-2ch`.
+
 ## How the harness works
 
 - `steps/` has the step definitions, in the same folders as the features. `support/` has what they share.
 - The stack is the production Compose file with other ports (`support/stack.ts`), Postgres in memory, and the real images. **After a change in the worker, player or dashboard, build its image again.**
 - Scenarios that need their own settings start the API from source, with a database copied from a template.
 - Keycloak and authentik only start when a scenario signs in through them, and then keep running. authentik needs a few minutes for its first start.
-- Browsers are driven with Playwright. Pages of other sites, such as `learn.example.com`, are answered by the test itself.
+- Browsers are driven with Playwright, and Safari with WebDriver. Pages of other sites, such as `learn.example.com`, are answered by the test itself.
 - FFmpeg makes the test videos, and keeps them in `/tmp/open-vod-bdd-media`.
 
-Skipped on purpose: Safari, which needs Apple hardware (see [compatibility](../docs/compatibility.md)), and R2 and S3 without [credentials](../docs/development.md#storage-tests-against-the-cloud).
+Skipped on purpose: Safari on other computers than Macs, and R2 and S3 without [credentials](../docs/development.md#storage-tests-against-the-cloud).

@@ -1,23 +1,15 @@
-import { spawn, spawnSync } from "node:child_process";
-import { bddDir, composeArgs, repoRoot, stackEnv } from "../support/stack.js";
-import { waitFor } from "../support/wait.js";
+import { spawnSync } from "node:child_process";
+import { composeArgs, repoRoot, stackEnv } from "../support/stack.js";
+import { waitFor, waitForHttp } from "../support/wait.js";
+import { cucumberArgs, runCucumber } from "./cucumber.js";
 
 const env = stackEnv();
-const rawArgs = process.argv.slice(2);
-const cucumberArgs = rawArgs[0] === "--" ? rawArgs.slice(1) : rawArgs;
 
 function runDocker(args: string[]): void {
   const result = spawnSync("docker", args, { cwd: repoRoot, env, stdio: "inherit" });
   if (result.status !== 0) {
     throw new Error(`docker ${args.join(" ")} failed with status ${result.status}`);
   }
-}
-
-async function waitForHttp(url: string, isUp = (status: number): boolean => status === 200): Promise<void> {
-  await waitFor(url, () => fetch(url).then((res) => isUp(res.status), () => false), {
-    timeoutMs: 120_000,
-    everyMs: 1000,
-  });
 }
 
 async function waitForBuckets(): Promise<void> {
@@ -32,23 +24,6 @@ async function waitForBuckets(): Promise<void> {
   });
 }
 
-function runCucumber(args: string[]): Promise<number> {
-  return new Promise((done, reject) => {
-    const child = spawn("pnpm", ["exec", "cucumber-js", "--config", "cucumber.mjs", ...args], {
-      cwd: bddDir,
-      stdio: "inherit",
-      env: {
-        ...env,
-        NODE_OPTIONS: [env.NODE_OPTIONS, "--import tsx", "--conditions=development"]
-          .filter(Boolean)
-          .join(" "),
-      },
-    });
-    child.on("error", reject);
-    child.on("exit", (code) => done(code ?? 1));
-  });
-}
-
 let exitCode = 1;
 try {
   runDocker([...composeArgs(env.OPEN_VOD_COMPOSE_PROJECT), "up", "-d", "--build"]);
@@ -59,7 +34,7 @@ try {
     waitForHttp(env.OPEN_VOD_SEAWEEDFS_S3_ENDPOINT, (status) => status < 500),
     waitForBuckets(),
   ]);
-  exitCode = cucumberArgs.length > 0 ? await runCucumber(cucumberArgs) : 0;
+  exitCode = cucumberArgs.length > 0 ? await runCucumber(env) : 0;
 } finally {
   if (process.env.BDD_KEEP_STACK !== "1") {
     try {

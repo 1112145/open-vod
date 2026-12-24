@@ -1,9 +1,8 @@
-# The same in every Dockerfile of this repository, so Docker builds it only once.
-FROM node:22-bookworm-slim AS base
+# The same in every Dockerfile of this repository, so Docker builds it only once. It runs on the
+# platform of the builder, also for images of another one: Node.js is slow and fragile in emulation.
+FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS base
 WORKDIR /app
 RUN npm install -g pnpm@11.28.2
-
-FROM base AS deps
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml tsconfig.base.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/worker/package.json apps/worker/package.json
@@ -14,6 +13,8 @@ COPY packages/sdk-js/package.json packages/sdk-js/package.json
 COPY packages/embed-sdk/package.json packages/embed-sdk/package.json
 COPY cli/package.json cli/package.json
 COPY bdd/package.json bdd/package.json
+
+FROM base AS deps
 RUN pnpm install --frozen-lockfile
 
 FROM deps AS dev

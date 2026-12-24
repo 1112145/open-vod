@@ -57,7 +57,7 @@ jobs:
 
   bdd:
     name: BDD (${{ matrix.group.name }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.group.runner || 'ubuntu-latest' }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -71,6 +71,10 @@ jobs:
             features: features/auth
           - name: operation
             features: features/api features/delivery features/library features/operations
+          # What depends on the processor: FFmpeg, encryption and password hashes.
+          - name: arm64
+            runner: ubuntu-24.04-arm
+            features: features/processing features/protection features/auth/sign_in.feature
     steps:
       - uses: actions/checkout@v4
 

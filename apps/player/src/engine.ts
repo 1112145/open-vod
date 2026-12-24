@@ -65,6 +65,10 @@ function classify(data: ErrorData): EngineError {
   return "unavailable";
 }
 
+function isStandingStill(data: ErrorData): boolean {
+  return data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR && !data.fatal;
+}
+
 function createHlsJsEngine(
   video: HTMLVideoElement,
   manifestUrl: string,
@@ -77,6 +81,8 @@ function createHlsJsEngine(
     playlistLoadPolicy: loadPolicy(20_000),
     keyLoadPolicy: loadPolicy(20_000),
     fragLoadPolicy: loadPolicy(120_000),
+    // How long the clock may stand still before hls.js reports it.
+    detectStallWithCurrentTimeMs: 400,
   });
   let started = false;
   let startPosition = 0;
@@ -113,6 +119,13 @@ function createHlsJsEngine(
     mediaRecoveries = 0;
   });
   hls.on(Hls.Events.ERROR, (_event, data) => {
+    // Safari 27 can stand still for ever when it has to seek before it has begun to play, which
+    // hls.js does to skip the gap before the first frame. Another seek gets it going. hls.js will do
+    // that itself from version 1.8, but late: https://github.com/video-dev/hls.js/pull/8240
+    if (isStandingStill(data) && video.readyState >= video.HAVE_FUTURE_DATA) {
+      video.currentTime += 0.1;
+      return;
+    }
     if (!data.fatal) return;
     if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 3) {
       mediaRecoveries += 1;

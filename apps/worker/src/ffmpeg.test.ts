@@ -102,6 +102,13 @@ describe("selectTranscodeLadder", () => {
     ]);
   });
 
+  it("never gives two renditions the same name", () => {
+    // Both renditions would be written to the same file.
+    expect(ladder(720, 1600).slice(2)).toEqual(["720p:576x1280", "900p:720x1600"]);
+    expect(ladder(1440, 720).slice(2)).toEqual(["720p:1280x640", "810p:1440x720"]);
+    expect(ladder(1000, 480).slice(1)).toEqual(["480p:854x410", "562p:1000x480"]);
+  });
+
   it("fits other shapes inside the box of every rung", () => {
     // 4:3 is limited by its height, 21:9 by its width.
     expect(ladder(1440, 1080)[3]).toBe("1080p:1440x1080");
