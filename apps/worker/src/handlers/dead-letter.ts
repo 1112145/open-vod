@@ -59,11 +59,13 @@ export async function handleDeadLetterJob(
     jobId,
     videoId,
     version,
+    queue: sourceQueue,
     errorCode,
     errorMessage,
   });
 
-  if (sourceQueue !== "webhook") {
+  // A video without a poster still plays, so a failed image job is not a failed video.
+  if (sourceQueue !== "webhook" && sourceQueue !== "image") {
     await ctx.boss
       .send("webhook", {
         videoId,

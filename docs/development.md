@@ -39,7 +39,7 @@ Why this is preferred over host process managers (such as `pm2`):
 - Matches the production Linux container environment (Node.js 22, FFmpeg in `worker`, internal Docker networking between `api`, `postgres`, and `garage`).
 - Zero drift between local development and `docker compose up --build` production images.
 
-## Option 2: Hybrid host-native dev
+## Option 2: Services on your machine
 
 If you prefer running Node/Vite directly on your host machine while keeping dependencies in containers:
 
@@ -62,32 +62,14 @@ pnpm build
 pnpm test
 ```
 
-### BDD tests (Cucumber.js + Playwright)
+### BDD tests
 
-Install the Playwright browser binary once:
+They need FFmpeg on your machine. [`bdd/README.md`](../bdd/README.md) says how to run them and how they work.
 
-```sh
-pnpm --filter @open-vod/bdd run install:browsers
-```
+### Storage tests against the cloud
 
-Run BDD specs against an isolated Docker Compose test stack (Postgres, Garage + SeaweedFS with `open-vod-private` & `open-vod-media`, API, worker, dashboard, player):
+[`storage.feature`](../bdd/features/delivery/storage.feature) also runs against Cloudflare R2 and AWS S3 when these variables are set, once with the prefix `S3_CONTRACT_R2_` and once with `S3_CONTRACT_AWS_`: `ENDPOINT`, `REGION`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`, `BUCKET_PRIVATE`, `BUCKET_MEDIA`, and optionally `FORCE_PATH_STYLE`. `S3_CONTRACT_REQUIRE_ALL=true` fails instead of skipping when they are missing.
 
-```sh
-pnpm test:bdd:stack -- --tags "@v0.1 and not @e2e" --name "^(Health and readiness|Metrics for monitoring|Segment URLs use the configured CDN|Switching CDN only takes a restart|The Cloudflare driver only accepts R2 as origin|The storage contract passes on every supported provider|Path-style addressing for self-hosted storage|The private bucket is never public|A missing setting stops the service at start-up)$" --e2e-smoke
-```
+## Database changes
 
-To also execute the external cloud storage contract scenarios in `bdd/features/delivery/storage.feature` against Cloudflare R2 and AWS S3, provide `S3_CONTRACT_R2_*` and `S3_CONTRACT_AWS_*` (`ENDPOINT`, `REGION`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`, `BUCKET_PRIVATE`, `BUCKET_MEDIA`, and optional `FORCE_PATH_STYLE`), and set `S3_CONTRACT_REQUIRE_ALL=true` to fail instead of skipping when credentials are absent.
-
-Or run `cucumber-js` directly against an already running stack (filtering by milestone/tags):
-
-```sh
-pnpm test:bdd -- --tags "@v0.1 and not @e2e"
-```
-
-To verify the production Docker build locally:
-
-```sh
-docker compose -f deploy/compose/docker-compose.yml --profile local-s3 up --build
-```
-
-See [CDN delivery configuration](cdn.md) for configuring `none`, `cloudflare` (including the R2 origin rule and Cloudflare Cache Rule), and `generic` CDN drivers.
+Add a numbered file to `packages/core/src/db/migrations`. Never change one that was released. A migration must also work with the code of the release before it, because old containers keep running during an upgrade: add first, remove one release later.

@@ -1,0 +1,35 @@
+import { MIB } from "./units.js";
+
+export const MAX_UPLOAD_PARTS = 10_000;
+export const MIN_PART_SIZE_BYTES = 16 * MIB;
+/** How long a presigned part URL works. */
+export const PART_URL_TTL_SECONDS = 3600;
+
+export interface PartPlan {
+  partSizeBytes: number;
+  partCount: number;
+}
+
+/**
+ * Chooses the part size of a multipart upload. R2 requires every part except the last to have
+ * the same size, so the size is fixed when the upload is opened.
+ */
+export function planParts(fileSizeBytes: number): PartPlan {
+  if (!Number.isSafeInteger(fileSizeBytes) || fileSizeBytes <= 0) {
+    throw new RangeError("fileSizeBytes must be a positive integer");
+  }
+  const smallestAllowed = Math.ceil(fileSizeBytes / MAX_UPLOAD_PARTS);
+  const partSizeBytes = Math.max(MIN_PART_SIZE_BYTES, Math.ceil(smallestAllowed / MIB) * MIB);
+  return { partSizeBytes, partCount: Math.ceil(fileSizeBytes / partSizeBytes) };
+}
+
+/** The size each part must have, so a truncated part is found before the upload is completed. */
+export function expectedPartSize(
+  partNumber: number,
+  plan: PartPlan,
+  fileSizeBytes: number,
+): number {
+  return partNumber < plan.partCount
+    ? plan.partSizeBytes
+    : fileSizeBytes - plan.partSizeBytes * (plan.partCount - 1);
+}

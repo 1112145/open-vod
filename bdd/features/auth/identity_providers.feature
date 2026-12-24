@@ -71,6 +71,21 @@ Feature: Identity providers
     And no second account is created
 
   @v0.1
+  Scenario Outline: Two providers only share an account when both verified its address
+    Given a provider "partner" with the driver "openid"
+    And "dana@example.com" has an account <origin>
+    When "dana@example.com" signs in through "partner" with email_verified "<verified>"
+    Then <result>
+
+    Examples:
+      | origin                                                 | verified | result                                                 |
+      | with a password                                        | true     | they sign in to the same account                       |
+      | with a password                                        | false    | the sign-in is refused with error "email_not_verified" |
+      | through "company", which verified the address          | true     | they sign in to the same account                       |
+      | through "company", which did not verify the address    | true     | the sign-in is refused with error "email_taken"        |
+      | through "company", which verified the address later on | true     | they sign in to the same account                       |
+
+  @v0.1
   Scenario: The provider stays the source of truth for mapped roles
     Given the provider "company" has a role mapping
     And "dana@example.com" is an "owner" through the group "vod-admins"

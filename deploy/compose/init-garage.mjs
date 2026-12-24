@@ -8,6 +8,9 @@ const secretAccessKey =
   "0000000000000000000000000000000000000000000000000000000000000000";
 const privateBucket = process.env.S3_BUCKET_PRIVATE ?? "open-vod-private";
 const mediaBucket = process.env.S3_BUCKET_MEDIA ?? "open-vod-media";
+// Garage picks the bucket of a web request by its host name, so the media bucket also gets the
+// host of CDN_BASE_URL as a name.
+const mediaHost = new URL(process.env.CDN_BASE_URL || "http://localhost:3902").hostname;
 
 const headers = {
   Authorization: `Bearer ${adminToken}`,
@@ -122,11 +125,23 @@ async function ensureBucket(alias, isPublicWebsite) {
   }
 }
 
+async function ensureAlias(bucketAlias, alias) {
+  const existing = await request("GET", `/v1/bucket?globalAlias=${encodeURIComponent(alias)}`);
+  if (existing.status === 200) return;
+  const bucket = await request("GET", `/v1/bucket?globalAlias=${encodeURIComponent(bucketAlias)}`);
+  const query = new URLSearchParams({ id: bucket.data.id, alias });
+  const added = await request("PUT", `/v1/bucket/alias/global?${query}`);
+  if (added.status !== 200) {
+    throw new Error(`Failed to add the name ${alias} to ${bucketAlias}: ${added.status}`);
+  }
+}
+
 const nodeId = await waitForGarage();
 await ensureLayout(nodeId);
 await ensureKey();
 await ensureBucket(privateBucket, false);
 await ensureBucket(mediaBucket, true);
+await ensureAlias(mediaBucket, mediaHost);
 
 console.log(
   `Garage initialized: node=${nodeId.slice(0, 12)}, key=${accessKeyId}, buckets=[${privateBucket}, ${mediaBucket}]`,

@@ -3,9 +3,14 @@ import type {
   ContentKeyAlgorithm,
   EmbedSecretEntry,
   InvitationKind,
+  JobQueueName,
+  JobStatus,
+  PackagedRendition,
+  RenditionInput,
   Role,
   UploadStatus,
   VideoStatus,
+  VideoVersionStatus,
   WebhookDeliveryStatus,
 } from "../schemas.js";
 
@@ -31,9 +36,6 @@ export interface UserRow {
   role: Role;
   role_managed_by: string | null;
   email_verified: boolean;
-  failed_login_attempts: number;
-  first_failed_login_at: Date | null;
-  locked_until: Date | null;
   totp_secret_wrapped: string | null;
   totp_enabled: boolean;
   totp_recovery_code_hashes: string[];
@@ -128,6 +130,7 @@ export interface VideoRow {
   id: string;
   library_id: string;
   collection_id: string | null;
+  external_id: string | null;
   title: string;
   status: VideoStatus;
   current_version_id: string | null;
@@ -150,7 +153,7 @@ export interface VideoVersionRow {
   library_id: string;
   video_id: string;
   version: number;
-  status: VideoStatus;
+  status: VideoVersionStatus;
   source_key: string | null;
   source_size_bytes: string | null;
   source_content_type: string | null;
@@ -161,7 +164,10 @@ export interface VideoVersionRow {
   height: number | null;
   fps: number | null;
   has_audio: boolean | null;
-  renditions: unknown[];
+  /** Encrypted renditions in the media bucket. */
+  renditions: PackagedRendition[];
+  /** Unencrypted renditions in the private bucket this version is packaged from. */
+  clean_renditions: RenditionInput[];
   poster_webp_key: string | null;
   poster_jpeg_key: string | null;
   progress: number;
@@ -217,9 +223,32 @@ export interface PlaybackSessionRow {
   session_key_wrapped: string | null;
   ip_address: string | null;
   user_agent: string | null;
+  key_window_started_at: Date;
+  key_window_count: number;
   expires_at: Date;
   revoked_at: Date | null;
   created_at: Date;
+}
+
+export interface JobRow {
+  id: string;
+  video_id: string;
+  version: number;
+  queue: JobQueueName;
+  pg_boss_job_id: string | null;
+  status: JobStatus;
+  progress: number;
+  attempts: number;
+  max_attempts: number;
+  priority: number;
+  error_code: string | null;
+  error_message: string | null;
+  staging_prefix: string | null;
+  worker_id: string | null;
+  started_at: Date | null;
+  completed_at: Date | null;
+  created_at: Date;
+  updated_at: Date;
 }
 
 export interface WebhookDeliveryRow {

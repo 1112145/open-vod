@@ -1,15 +1,53 @@
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { createServer as createHttpServer, type Server as HttpServer } from "node:http";
-import { createServer as createNetServer } from "node:net";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { type ChildProcess, spawn } from "node:child_process";
+import {
+  createServer as createHttpServer,
+  request as httpRequest,
+  type Server as HttpServer,
+} from "node:http";
+import { type AddressInfo, createServer as createNetServer } from "node:net";
+import { resolve } from "node:path";
 import { S3Client } from "@aws-sdk/client-s3";
-import { setWorldConstructor } from "@cucumber/cucumber";
+import { setWorldConstructor, World } from "@cucumber/cucumber";
+import {
+  createApiKey,
+  createLibrary,
+  type LibraryRow,
+  parseMasterKey,
+  signEmbedToken,
+  unwrapEmbedSecrets,
+  uuidv7,
+} from "@open-vod/core";
+import { OpenVodClient, OpenVodError, type Video } from "@open-vod/sdk";
 import { Pool } from "pg";
 import { PgBoss } from "pg-boss";
-import type { Browser, BrowserContext, Page } from "playwright";
+import type { BrowserContext, FrameLocator, Page } from "playwright";
+import { createDatabase, dropDatabase } from "../support/databases.js";
+import type { HttpSession } from "../support/http-session.js";
+import type { MockOidcProvider } from "../support/oidc-provider.js";
+import {
+  composeArgs,
+  repoRoot,
+  runDocker,
+  stackEnv,
+  TEST_MASTER_KEY,
+  TEST_S3_ACCESS_KEY_ID,
+  TEST_S3_SECRET_ACCESS_KEY,
+} from "../support/stack.js";
+import { waitFor } from "../support/wait.js";
 
-export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const stack = stackEnv();
+const masterKey = parseMasterKey(TEST_MASTER_KEY);
+
+export interface TestLibrary {
+  row: LibraryRow;
+  key: string;
+}
+
+export interface CliResult {
+  code: number | null;
+  stdout: string;
+  stderr: string;
+}
 
 export interface LastHttpResponse {
   status: number;
@@ -36,7 +74,7 @@ async function reserveEphemeralPort(): Promise<number> {
     const server = createNetServer();
     server.unref();
     server.on("error", reject);
-    server.listen(0, "127.0.0.1", () => {
+    server.listen(0, () => {
       const address = server.address();
       if (!address || typeof address === "string") {
         server.close();
@@ -52,28 +90,46 @@ async function reserveEphemeralPort(): Promise<number> {
   });
 }
 
-export class OpenVodWorld {
-  apiUrl = process.env.OPEN_VOD_API_URL ?? "http://127.0.0.1:3000";
-  dashboardUrl = process.env.OPEN_VOD_DASHBOARD_URL ?? "http://127.0.0.1:5173";
-  playerUrl = process.env.OPEN_VOD_PLAYER_URL ?? "http://127.0.0.1:5174";
-  databaseUrl =
-    process.env.OPEN_VOD_DATABASE_URL ??
-    "postgres://openvod:openvod@127.0.0.1:5432/openvod";
-  s3Endpoint = process.env.OPEN_VOD_S3_ENDPOINT ?? "http://127.0.0.1:3900";
-  seaweedfsS3Endpoint =
-    process.env.OPEN_VOD_SEAWEEDFS_S3_ENDPOINT ?? "http://127.0.0.1:8333";
+export class OpenVodWorld extends World {
+  /** The instance under test: the Compose stack, or the one `startInstance` started. */
+  apiUrl = stack.OPEN_VOD_API_URL;
+  dashboardUrl = stack.OPEN_VOD_DASHBOARD_URL;
+  playerUrl = stack.OPEN_VOD_PLAYER_URL;
+  mediaUrl = stack.OPEN_VOD_MEDIA_URL;
+  databaseUrl = stack.OPEN_VOD_DATABASE_URL;
+  s3Endpoint = stack.OPEN_VOD_S3_ENDPOINT;
+  seaweedfsS3Endpoint = stack.OPEN_VOD_SEAWEEDFS_S3_ENDPOINT;
   s3Region = process.env.S3_REGION ?? "garage";
-  s3AccessKeyId = process.env.S3_ACCESS_KEY_ID ?? "GK000000000000000000000001";
-  s3SecretAccessKey =
-    process.env.S3_SECRET_ACCESS_KEY ??
-    "0000000000000000000000000000000000000000000000000000000000000000";
+  s3AccessKeyId = process.env.S3_ACCESS_KEY_ID ?? TEST_S3_ACCESS_KEY_ID;
+  s3SecretAccessKey = process.env.S3_SECRET_ACCESS_KEY ?? TEST_S3_SECRET_ACCESS_KEY;
   s3BucketPrivate = process.env.S3_BUCKET_PRIVATE ?? "open-vod-private";
   s3BucketMedia = process.env.S3_BUCKET_MEDIA ?? "open-vod-media";
-  garageAdminUrl =
-    process.env.OPEN_VOD_GARAGE_ADMIN_URL ?? "http://127.0.0.1:3903";
-  garageWebUrl =
-    process.env.OPEN_VOD_GARAGE_WEB_URL ?? "http://127.0.0.1:3902";
-  composeProject = process.env.OPEN_VOD_COMPOSE_PROJECT ?? "open-vod-bdd";
+  garageAdminUrl = stack.OPEN_VOD_GARAGE_ADMIN_URL;
+  garageWebUrl = stack.OPEN_VOD_GARAGE_WEB_URL;
+  composeProject = stack.OPEN_VOD_COMPOSE_PROJECT;
+
+  /** Undone after the scenario, the last one first. */
+  readonly cleanups: (() => Promise<void> | void)[] = [];
+
+  // --- What the scenario talks about ---
+  library!: TestLibrary;
+  /** Video IDs by the name the scenario uses. */
+  readonly videos = new Map<string, string>();
+  readonly collections = new Map<string, string>();
+  /** What the last request returned, whatever it was. */
+  result: unknown;
+  lastError?: OpenVodError | undefined;
+  /** A status a request returned. Checked first, because the database may have moved on. */
+  observedStatus?: string | undefined;
+  embedToken?: string | undefined;
+  session?: { id: string; token: string; manifestUrl: string } | undefined;
+  readonly sessions = new Map<string, HttpSession>();
+  provider?: MockOidcProvider | undefined;
+  cliResult?: CliResult | undefined;
+  /** The site that embeds the player. */
+  pageOrigin = "https://learn.example.com";
+  /** How often the player asked that site for a new token. */
+  tokenRequests = 0;
 
   lastResponse?: LastHttpResponse;
   postgresStopped = false;
@@ -89,6 +145,8 @@ export class OpenVodWorld {
   private boss?: PgBoss | undefined;
 
   apiEnvOverrides: Record<string, string | undefined> = {};
+  /** Everything the spawned API printed to standard output. */
+  apiOutput = "";
   apiProcess?: ChildProcess | undefined;
   spawnedApiUrl?: string | undefined;
   apiStartResult?: ApiProcessStartOutcome | undefined;
@@ -108,7 +166,6 @@ export class OpenVodWorld {
   generatedMediaPlaylist?: string | undefined;
   previousMediaPlaylist?: string | undefined;
 
-  browser?: Browser;
   context?: BrowserContext;
   page?: Page;
   pageErrors: string[] = [];
@@ -120,19 +177,22 @@ export class OpenVodWorld {
       NODE_ENV: "test",
       PORT: "3000",
       DATABASE_URL: this.databaseUrl,
-      KEY_ENCRYPTION_KEY:
-        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      KEY_ENCRYPTION_KEY: TEST_MASTER_KEY,
       STORAGE_DRIVER: "s3",
       S3_ENDPOINT: this.s3Endpoint,
       S3_REGION: "garage",
-      S3_ACCESS_KEY_ID: "GK000000000000000000000001",
-      S3_SECRET_ACCESS_KEY:
-        "0000000000000000000000000000000000000000000000000000000000000000",
+      S3_ACCESS_KEY_ID: TEST_S3_ACCESS_KEY_ID,
+      S3_SECRET_ACCESS_KEY: TEST_S3_SECRET_ACCESS_KEY,
       S3_BUCKET_PRIVATE: "open-vod-private",
       S3_BUCKET_MEDIA: "open-vod-media",
       S3_FORCE_PATH_STYLE: "true",
       CDN_DRIVER: "generic",
-      CDN_BASE_URL: "http://127.0.0.1:13902",
+      CDN_BASE_URL: stack.OPEN_VOD_MEDIA_URL,
+      // The containers set the rules; this process must not replace them with its own.
+      S3_MANAGE_CORS: "false",
+      PUBLIC_API_URL: stack.OPEN_VOD_API_URL,
+      PUBLIC_DASHBOARD_URL: stack.OPEN_VOD_DASHBOARD_URL,
+      PUBLIC_PLAYER_URL: stack.OPEN_VOD_PLAYER_URL,
       AUTH_PROVIDERS: "local",
       AUTH_DISABLE_DEFAULT: "false",
     };
@@ -150,11 +210,12 @@ export class OpenVodWorld {
 
   async startApiProcess(
     overrides: Record<string, string | undefined> = this.apiEnvOverrides,
-    timeoutMs = 15_000,
+    timeoutMs = 30_000,
+    port?: number,
   ): Promise<ApiProcessStartOutcome> {
     await this.stopApiProcess();
 
-    const port = await reserveEphemeralPort();
+    port ??= await reserveEphemeralPort();
     const apiEnv = this.buildApiEnv({ ...overrides, PORT: String(port) });
     const childEnv: NodeJS.ProcessEnv = {
       ...process.env,
@@ -167,6 +228,7 @@ export class OpenVodWorld {
       }
     }
 
+    this.apiOutput = "";
     const child = spawn(
       process.execPath,
       ["--import", "tsx", "--conditions=development", "src/index.ts"],
@@ -181,6 +243,7 @@ export class OpenVodWorld {
     let stderr = "";
     child.stdout?.on("data", (chunk: Buffer | string) => {
       stdout += chunk.toString();
+      this.apiOutput += chunk.toString();
     });
     child.stderr?.on("data", (chunk: Buffer | string) => {
       stderr += chunk.toString();
@@ -190,7 +253,7 @@ export class OpenVodWorld {
       child.once("exit", (code) => resolveExit(code));
     });
 
-    const healthUrl = `http://127.0.0.1:${port}/healthz`;
+    const healthUrl = `http://localhost:${port}/healthz`;
     const deadline = Date.now() + timeoutMs;
 
     while (Date.now() < deadline) {
@@ -214,7 +277,7 @@ export class OpenVodWorld {
         const res = await fetch(healthUrl);
         if (res.status === 200) {
           this.apiProcess = child;
-          this.spawnedApiUrl = `http://127.0.0.1:${port}`;
+          this.spawnedApiUrl = `http://localhost:${port}`;
           const outcome: ApiProcessStartOutcome = {
             exited: false,
             exitCode: null,
@@ -387,34 +450,16 @@ export class OpenVodWorld {
     throw new Error("Worker did not initialize Postgres queues and jobs tables in time");
   }
 
-  runCompose(args: string[]): void {
-    const result = spawnSync(
-      "docker",
-      [
-        "compose",
-        "-p",
-        this.composeProject,
-        "-f",
-        "deploy/compose/docker-compose.yml",
-        "-f",
-        "deploy/compose/docker-compose.test.yml",
-        "--profile",
-        "local-s3",
-        "--profile",
-        "seaweedfs",
-        ...args,
-      ],
-      {
-        cwd: repoRoot,
-        stdio: "pipe",
-        encoding: "utf8",
-      },
-    );
-    if (result.status !== 0) {
-      throw new Error(
-        `docker compose ${args.join(" ")} failed: ${result.stderr || result.stdout}`,
-      );
-    }
+  runCompose(args: string[], env: Record<string, string> = {}): Promise<string> {
+    return runDocker([...composeArgs(this.composeProject), ...args], { ...stack, ...env });
+  }
+
+  /** Replaces the worker container, and puts the normal one back after the scenario. */
+  async recreateWorker(env: Record<string, string>): Promise<void> {
+    await this.runCompose(["up", "-d", "--no-deps", "--wait", "worker"], env);
+    this.cleanups.push(async () => {
+      await this.runCompose(["up", "-d", "--no-deps", "--wait", "worker"]);
+    });
   }
 
   async waitForReady(timeoutMs = 30_000): Promise<void> {
@@ -430,6 +475,231 @@ export class OpenVodWorld {
     }
     throw new Error(`API did not become ready at ${this.apiUrl}/readyz`);
   }
+
+  // --- Instances of their own ---
+
+  /** Moves the scenario to a database of its own, dropped afterwards. */
+  async useOwnDatabase(options: { empty?: boolean } = {}): Promise<void> {
+    await this.cleanupResources();
+    const url = await createDatabase(options);
+    this.databaseUrl = url;
+    this.cleanups.push(async () => {
+      await this.stopApiProcess();
+      await this.cleanupResources();
+      await dropDatabase(url);
+    });
+  }
+
+  /**
+   * Starts an API of this source tree with other settings and points the scenario at it. The
+   * dashboard of the Compose stack is served in front of it on one origin, as nginx does.
+   */
+  async startInstance(env: Record<string, string | undefined> = {}): Promise<void> {
+    await this.closeDashboardProxy();
+    const proxy = createHttpServer((req, res) => {
+      const isApi = /^\/(v1(\/|$)|healthz$|readyz$)/.test(req.url ?? "");
+      const target = new URL(req.url ?? "/", isApi ? this.spawnedApiUrl : stack.OPEN_VOD_DASHBOARD_URL);
+      const forwarded = httpRequest(
+        target,
+        { method: req.method, headers: req.headers },
+        (answer) => {
+          res.writeHead(answer.statusCode ?? 502, answer.headers);
+          answer.pipe(res);
+        },
+      );
+      forwarded.on("error", () => res.writeHead(502).end());
+      req.pipe(forwarded);
+    });
+    await new Promise<void>((done) => proxy.listen(0, done));
+    this.dashboardProxy = proxy;
+    this.dashboardUrl = `http://localhost:${(proxy.address() as AddressInfo).port}`;
+
+    const port = await reserveEphemeralPort();
+    const outcome = await this.startApiProcess(
+      {
+        PUBLIC_API_URL: `http://localhost:${port}`,
+        PUBLIC_DASHBOARD_URL: this.dashboardUrl,
+        ...this.apiEnvOverrides,
+        ...env,
+      },
+      undefined,
+      port,
+    );
+    if (outcome.exited) {
+      throw new Error(`The API did not start: ${outcome.stderr || outcome.stdout}`);
+    }
+    this.apiUrl = this.spawnedApiUrl!;
+  }
+
+  private dashboardProxy?: HttpServer | undefined;
+
+  async closeDashboardProxy(): Promise<void> {
+    const proxy = this.dashboardProxy;
+    this.dashboardProxy = undefined;
+    proxy?.closeAllConnections();
+    await new Promise<void>((done) => (proxy ? proxy.close(() => done()) : done()));
+  }
+
+  // --- Libraries and videos ---
+
+  /** A library of its own for every scenario, so scenarios never see each other's videos. */
+  async createLibrary(name = "Training"): Promise<TestLibrary> {
+    const pool = this.getPool();
+    const row = await createLibrary(pool, { name, slug: `bdd-${uuidv7()}`, masterKey });
+    const { key } = await createApiKey(pool, { libraryId: row.id, name: "bdd", scope: "full" });
+    this.library = { row, key };
+    return this.library;
+  }
+
+  async requireLibrary(): Promise<TestLibrary> {
+    return this.library ?? (await this.createLibrary());
+  }
+
+  get client(): OpenVodClient {
+    return new OpenVodClient({ baseUrl: this.apiUrl, apiKey: this.library.key });
+  }
+
+  videoId(name: string): string {
+    const id = this.videos.get(name);
+    if (!id) throw new Error(`The scenario has no video "${name}"`);
+    return id;
+  }
+
+  getVideo(name: string): Promise<Video> {
+    return this.client.videos.get(this.videoId(name));
+  }
+
+  /** Runs a request that may fail, and keeps what came back for the Then steps. */
+  async attempt<T>(request: () => Promise<T>): Promise<T | undefined> {
+    this.result = undefined;
+    this.lastError = undefined;
+    try {
+      const result = await request();
+      this.result = result;
+      return result;
+    } catch (error) {
+      if (!(error instanceof OpenVodError)) throw error;
+      this.lastError = error;
+      return undefined;
+    }
+  }
+
+  signToken(
+    videoId: string,
+    options: { viewer?: string; watermark?: string | null; expiresIn?: number; secret?: string } = {},
+  ): string {
+    const secret = unwrapEmbedSecrets(this.library.row, masterKey).at(-1)!;
+    return signEmbedToken({
+      claims: {
+        vid: videoId,
+        sub: options.viewer ?? "u-42",
+        ...(options.watermark === null ? {} : { wm: options.watermark ?? "u42@example.com" }),
+        exp: Math.floor(Date.now() / 1000) + (options.expiresIn ?? 3600),
+      },
+      kid: secret.kid,
+      secret: options.secret ?? secret.secret,
+    });
+  }
+
+  /** Directly in the database: only owners may change this, and an API key is not an owner. */
+  async allowOrigins(...origins: string[]): Promise<void> {
+    await this.getPool().query("UPDATE libraries SET allowed_origins = $2 WHERE id = $1", [
+      this.library.row.id,
+      origins,
+    ]);
+  }
+
+  // --- Command line ---
+
+  /** Runs the CLI of this source tree. */
+  async runCli(
+    args: string[],
+    options: { env?: Record<string, string>; input?: string; stopWhen?: (output: string) => boolean } = {},
+  ): Promise<CliResult> {
+    const child = spawn(
+      process.execPath,
+      ["--import", "tsx", "--conditions=development", "src/index.ts", ...args],
+      {
+        cwd: resolve(repoRoot, "cli"),
+        env: { ...process.env, ...this.buildApiEnv(), NODE_OPTIONS: "", ...options.env },
+        stdio: ["pipe", "pipe", "pipe"],
+      },
+    );
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk: Buffer) => {
+      stdout += chunk.toString();
+      if (options.stopWhen?.(stdout)) child.kill("SIGINT");
+    });
+    child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
+    child.stdin.end(options.input ?? "");
+    const code = await new Promise<number | null>((done, reject) => {
+      child.once("error", reject);
+      child.once("close", done);
+    });
+    this.cliResult = { code, stdout, stderr };
+    return this.cliResult;
+  }
+
+  // --- Browser ---
+
+  /** Set by the hooks, which own the browser. */
+  newBrowserContext!: () => Promise<BrowserContext>;
+
+  async openPage(): Promise<Page> {
+    if (this.page) return this.page;
+    this.context ??= await this.newBrowserContext();
+    this.page = await this.context.newPage();
+    this.page.on("pageerror", (error) => this.pageErrors.push(error.message));
+    return this.page;
+  }
+
+  get player(): FrameLocator {
+    if (!this.page) throw new Error("No page is open");
+    return this.page.frameLocator("#player-frame");
+  }
+
+  /** Waits until the condition holds for the video element inside the embedded player. */
+  async waitForPlayback(
+    what: string,
+    check: (state: PlaybackState) => boolean,
+    timeoutMs = 20_000,
+  ): Promise<PlaybackState> {
+    let last: PlaybackState | undefined;
+    try {
+      return await waitFor(
+        what,
+        async () => {
+          last = await this.playbackState();
+          return check(last) && last;
+        },
+        { timeoutMs, everyMs: 100 },
+      );
+    } catch (error) {
+      throw new Error(`${(error as Error).message}; last state: ${JSON.stringify(last)}`);
+    }
+  }
+
+  playbackState(): Promise<PlaybackState> {
+    return this.player.locator("video").evaluate((element) => {
+      const video = element as HTMLVideoElement;
+      return {
+        time: video.currentTime,
+        paused: video.paused,
+        ended: video.ended,
+        rate: video.playbackRate,
+        width: video.videoWidth,
+      };
+    });
+  }
+}
+
+export interface PlaybackState {
+  time: number;
+  paused: boolean;
+  ended: boolean;
+  rate: number;
+  width: number;
 }
 
 setWorldConstructor(OpenVodWorld);

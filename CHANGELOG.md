@@ -1,0 +1,16 @@
+# Changelog
+
+Notable changes for people who run or embed open-vod.
+
+## 0.1.0 (unreleased)
+
+The first usable version, for one library.
+
+- **Upload** straight from the browser to the storage, in parts and resumable. Import whole folders with the command line.
+- **Processing:** H.264 and AAC in 360p to 1080p, posters, retries, any number of workers.
+- **Protection:** AES-128 HLS with a key server, signed embed tokens, playback sessions, allowed sites and a moving watermark. This is not DRM: see the [security model](docs/security.md).
+- **Player** with quality, speed, resume, English and Vietnamese, and player.js events.
+- **Dashboard** for videos, collections, people, API keys and settings.
+- **Sign-in** with email and password, or any OpenID Connect provider, with owner and editor roles.
+- **Storage and CDN:** any S3-compatible storage, Cloudflare with R2, or any other CDN.
+- **Operation:** Docker Compose, Prometheus metrics, a Grafana dashboard, documented backups and upgrades.

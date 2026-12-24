@@ -3,14 +3,27 @@ import { stat } from "node:fs/promises";
 import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import {
+  AbortMultipartUploadCommand,
+  CompleteMultipartUploadCommand,
+  type CompletedPart,
   CopyObjectCommand,
+  CreateMultipartUploadCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
-  S3Client,
+  type S3Client,
+  UploadPartCommand,
+  UploadPartCopyCommand,
 } from "@aws-sdk/client-s3";
-import { type AppEnv, createS3Client as createCoreS3Client } from "@open-vod/core";
+import { MIB } from "@open-vod/core";
+
+/** Files above this size are sent in parts: S3 takes at most 5 GiB in one request. */
+const MULTIPART_THRESHOLD_BYTES = 256 * MIB;
+const UPLOAD_PART_BYTES = 64 * MIB;
+const COPY_PART_BYTES = 512 * MIB;
+const MAX_PARTS = 10_000;
+const PART_CONCURRENCY = 3;
 
 export interface PutObjectParams {
   bucket: string;
@@ -33,6 +46,7 @@ export interface CopyObjectParams {
   sourceKey: string;
   destinationBucket: string;
   destinationKey: string;
+  sizeBytes: number;
   contentType?: string | undefined;
   cacheControl?: string | undefined;
 }
@@ -56,19 +70,6 @@ function encodeCopySource(bucket: string, key: string): string {
   return `${bucket}/${encodedKey}`;
 }
 
-export function createS3Client(env: Pick<
-  AppEnv,
-  "S3_ENDPOINT" | "S3_REGION" | "S3_ACCESS_KEY_ID" | "S3_SECRET_ACCESS_KEY" | "S3_FORCE_PATH_STYLE"
->): S3Client {
-  return createCoreS3Client({
-    endpoint: env.S3_ENDPOINT,
-    region: env.S3_REGION,
-    accessKeyId: env.S3_ACCESS_KEY_ID,
-    secretAccessKey: env.S3_SECRET_ACCESS_KEY,
-    forcePathStyle: env.S3_FORCE_PATH_STYLE,
-  });
-}
-
 /** S3-compatible object store adapter backed by AWS SDK v3. */
 export class S3ObjectStore implements ObjectStore {
   constructor(private readonly client: S3Client) {}
@@ -87,6 +88,22 @@ export class S3ObjectStore implements ObjectStore {
 
   async uploadFile(params: UploadFileParams): Promise<void> {
     const { size } = await stat(params.filePath);
+    if (size > MULTIPART_THRESHOLD_BYTES) {
+      await this.sendInParts(params, size, UPLOAD_PART_BYTES, async (part) => {
+        const res = await this.client.send(
+          new UploadPartCommand({
+            Bucket: params.bucket,
+            Key: params.key,
+            UploadId: part.uploadId,
+            PartNumber: part.partNumber,
+            Body: createReadStream(params.filePath, { start: part.start, end: part.end }),
+            ContentLength: part.end - part.start + 1,
+          }),
+        );
+        return res.ETag;
+      });
+      return;
+    }
     await this.client.send(
       new PutObjectCommand({
         Bucket: params.bucket,
@@ -143,16 +160,92 @@ export class S3ObjectStore implements ObjectStore {
   }
 
   async copyObject(params: CopyObjectParams): Promise<void> {
+    const copySource = encodeCopySource(params.sourceBucket, params.sourceKey);
+    if (params.sizeBytes > MULTIPART_THRESHOLD_BYTES) {
+      const target = {
+        bucket: params.destinationBucket,
+        key: params.destinationKey,
+        contentType: params.contentType,
+        cacheControl: params.cacheControl,
+      };
+      await this.sendInParts(target, params.sizeBytes, COPY_PART_BYTES, async (part) => {
+        const res = await this.client.send(
+          new UploadPartCopyCommand({
+            Bucket: target.bucket,
+            Key: target.key,
+            UploadId: part.uploadId,
+            PartNumber: part.partNumber,
+            CopySource: copySource,
+            CopySourceRange: `bytes=${part.start}-${part.end}`,
+          }),
+        );
+        return res.CopyPartResult?.ETag;
+      });
+      return;
+    }
     await this.client.send(
       new CopyObjectCommand({
         Bucket: params.destinationBucket,
-        CopySource: encodeCopySource(params.sourceBucket, params.sourceKey),
+        CopySource: copySource,
         Key: params.destinationKey,
         MetadataDirective: "REPLACE",
         ContentType: params.contentType ?? "application/octet-stream",
         ...(params.cacheControl !== undefined ? { CacheControl: params.cacheControl } : {}),
       }),
     );
+  }
+
+  private async sendInParts(
+    target: Omit<UploadFileParams, "filePath">,
+    sizeBytes: number,
+    minPartBytes: number,
+    sendPart: (part: {
+      uploadId: string;
+      partNumber: number;
+      start: number;
+      end: number;
+    }) => Promise<string | undefined>,
+  ): Promise<void> {
+    const object = { Bucket: target.bucket, Key: target.key };
+    const { UploadId: uploadId } = await this.client.send(
+      new CreateMultipartUploadCommand({
+        ...object,
+        ContentType: target.contentType ?? "application/octet-stream",
+        ...(target.cacheControl !== undefined ? { CacheControl: target.cacheControl } : {}),
+      }),
+    );
+    if (!uploadId) throw new Error(`Storage returned no upload ID for ${target.key}`);
+
+    try {
+      const partBytes = Math.max(minPartBytes, Math.ceil(sizeBytes / MAX_PARTS / MIB) * MIB);
+      const parts: CompletedPart[] = Array.from(
+        { length: Math.ceil(sizeBytes / partBytes) },
+        (_, index) => ({ PartNumber: index + 1 }),
+      );
+      await mapLimit(parts, PART_CONCURRENCY, async (part) => {
+        const start = (part.PartNumber! - 1) * partBytes;
+        const etag = await sendPart({
+          uploadId,
+          partNumber: part.PartNumber!,
+          start,
+          end: Math.min(start + partBytes, sizeBytes) - 1,
+        });
+        if (!etag) throw new Error(`Storage returned no ETag for a part of ${target.key}`);
+        part.ETag = etag;
+      });
+      await this.client.send(
+        new CompleteMultipartUploadCommand({
+          ...object,
+          UploadId: uploadId,
+          MultipartUpload: { Parts: parts },
+        }),
+      );
+    } catch (error) {
+      await this.client
+        .send(new AbortMultipartUploadCommand({ ...object, UploadId: uploadId }))
+        .catch(() => {});
+      throw error;
+    }
   }
 
   async deleteKeys(params: { bucket: string; keys: string[] }): Promise<void> {
@@ -190,6 +283,7 @@ export interface StagedEntry {
   relativeKey: string;
   stagedKey: string;
   targetKey: string;
+  sizeBytes: number;
   contentType?: string | undefined;
   cacheControl?: string | undefined;
 }
@@ -258,6 +352,7 @@ export class StagedOutputSession {
       relativeKey: normalized,
       stagedKey,
       targetKey,
+      sizeBytes: Buffer.byteLength(body),
       contentType: options.contentType,
       cacheControl: options.cacheControl,
     });
@@ -283,6 +378,7 @@ export class StagedOutputSession {
       relativeKey: normalized,
       stagedKey,
       targetKey,
+      sizeBytes: (await stat(filePath)).size,
       contentType: options.contentType,
       cacheControl: options.cacheControl,
     });
@@ -306,6 +402,7 @@ export class StagedOutputSession {
         sourceKey: entry.stagedKey,
         destinationBucket: this.bucket,
         destinationKey: entry.targetKey,
+        sizeBytes: entry.sizeBytes,
         contentType: entry.contentType,
         cacheControl: entry.cacheControl,
       });

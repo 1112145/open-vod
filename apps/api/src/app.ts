@@ -1,36 +1,45 @@
-import type { CdnClient, ObjectStorage } from "@open-vod/core";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { ApiError, toErrorResponse } from "./http.js";
 import {
-  type MetricsSnapshot,
   createEmptyMetricsSnapshot,
   formatPrometheusMetrics,
+  type MetricsSnapshot,
 } from "./metrics.js";
+import { identifyPrincipal } from "./principal.js";
+import { createApiKeyRoutes } from "./routes/api-keys.js";
+import { createAuthRoutes } from "./routes/auth.js";
+import { createCollectionRoutes } from "./routes/collections.js";
+import { createLibraryRoutes } from "./routes/library.js";
+import { createPlaybackSessionRoutes, createPlayRoutes } from "./routes/playback.js";
+import { createUploadRoutes } from "./routes/uploads.js";
+import { createUserRoutes } from "./routes/users.js";
+import { createVideoRoutes } from "./routes/videos.js";
+import type { ApiHonoEnv, ApiServices } from "./services.js";
+
+const MAX_BODY_BYTES = 1024 * 1024;
 
 export interface AppDependencies {
   checkDb: () => Promise<boolean>;
-  cdn?: CdnClient | undefined;
   getMetrics?: () => Promise<MetricsSnapshot>;
-  storage?: ObjectStorage | undefined;
+  /** Left out by tests that only need health, readiness and metrics. */
+  services?: ApiServices | undefined;
 }
 
-/** Builds the Hono HTTP application for the API and playback/key server. */
-export function createApp(deps: AppDependencies): Hono {
-  const app = new Hono();
+/** Builds the HTTP application: health, metrics, the admin API, playlists and the key server. */
+export function createApp(deps: AppDependencies): Hono<ApiHonoEnv> {
+  const app = new Hono<ApiHonoEnv>();
 
-  app.get("/healthz", (c) => {
-    return c.json({ status: "ok" }, 200);
-  });
+  app.onError(toErrorResponse);
+  app.notFound((c) =>
+    c.json({ error: { code: "not_found", message: "There is nothing at this address" } }, 404),
+  );
+
+  app.get("/healthz", (c) => c.json({ status: "ok" }));
 
   app.get("/readyz", async (c) => {
-    try {
-      const ready = await deps.checkDb();
-      if (!ready) {
-        return c.json({ status: "not_ready" }, 503);
-      }
-      return c.json({ status: "ready" }, 200);
-    } catch {
-      return c.json({ status: "not_ready" }, 503);
-    }
+    const ready = await deps.checkDb().catch(() => false);
+    return ready ? c.json({ status: "ready" }) : c.json({ status: "not_ready" }, 503);
   });
 
   app.get("/metrics", async (c) => {
@@ -45,9 +54,32 @@ export function createApp(deps: AppDependencies): Hono {
     });
   });
 
-  app.get("/v1", (c) => {
-    return c.json({ service: "open-vod", version: "0.1.0" }, 200);
-  });
+  app.get("/v1", (c) => c.json({ service: "open-vod", version: "0.1.0" }));
+
+  const { services } = deps;
+  if (services) {
+    const limitBody = bodyLimit({
+      maxSize: MAX_BODY_BYTES,
+      onError: () => {
+        throw new ApiError(413, "request_too_large", "The request body is too large");
+      },
+    });
+
+    app.use("/v1/*", limitBody, identifyPrincipal(services));
+    app.route("/v1/auth", createAuthRoutes(services));
+    app.route("/v1/users", createUserRoutes(services));
+    app.route("/v1/api-keys", createApiKeyRoutes(services));
+    app.route("/v1/library", createLibraryRoutes(services));
+    app.route("/v1/collections", createCollectionRoutes(services));
+    app.route("/v1/videos", createVideoRoutes(services));
+    app.route("/v1/uploads", createUploadRoutes(services));
+    app.route("/v1/playback-sessions", createPlaybackSessionRoutes(services));
+
+    const { play, keys } = createPlayRoutes(services);
+    app.use("/play/*", limitBody);
+    app.route("/play", play);
+    app.route("/keys", keys);
+  }
 
   return app;
 }

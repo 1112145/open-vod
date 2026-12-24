@@ -1,0 +1,193 @@
+import type {
+  ApiKeyRow,
+  AppEnv,
+  CdnClient,
+  CollectionRow,
+  InvitationRow,
+  LibraryRow,
+  UploadedPart,
+  UploadRow,
+  UserRow,
+  VideoRow,
+  VideoVersionRow,
+} from "@open-vod/core";
+import type {
+  ApiKey,
+  Collection,
+  Invitation,
+  Library,
+  PosterUrls,
+  Upload,
+  User,
+  Video,
+} from "@open-vod/sdk";
+
+// The return types come from the SDK, so the client and the server cannot drift apart.
+
+const iso = (date: Date | null): string | null => date?.toISOString() ?? null;
+
+export function userResource(user: UserRow): User {
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    roleManagedBy: user.role_managed_by,
+    hasPassword: user.password_hash !== null,
+    lastSignInAt: iso(user.last_sign_in_at),
+    createdAt: user.created_at.toISOString(),
+  };
+}
+
+export function invitationResource(invitation: InvitationRow): Invitation {
+  return {
+    id: invitation.id,
+    email: invitation.email,
+    role: invitation.role,
+    expiresAt: invitation.expires_at.toISOString(),
+    createdAt: invitation.created_at.toISOString(),
+  };
+}
+
+export function apiKeyResource(key: ApiKeyRow): ApiKey {
+  return {
+    id: key.id,
+    name: key.name,
+    scope: key.scope,
+    prefix: key.key_prefix,
+    lastUsedAt: iso(key.last_used_at),
+    expiresAt: iso(key.expires_at),
+    revokedAt: iso(key.revoked_at),
+    createdAt: key.created_at.toISOString(),
+  };
+}
+
+export function libraryResource(library: LibraryRow): Library {
+  return {
+    id: library.id,
+    name: library.name,
+    slug: library.slug,
+    allowedOrigins: library.allowed_origins,
+    watermarkEnabled: library.watermark_enabled,
+    createdAt: library.created_at.toISOString(),
+    updatedAt: library.updated_at.toISOString(),
+  };
+}
+
+export function collectionResource(
+  collection: CollectionRow & { video_count?: number },
+): Collection {
+  return {
+    id: collection.id,
+    name: collection.name,
+    parentId: collection.parent_id,
+    ...(collection.video_count !== undefined ? { videoCount: collection.video_count } : {}),
+    createdAt: collection.created_at.toISOString(),
+    updatedAt: collection.updated_at.toISOString(),
+  };
+}
+
+export function uploadResource(upload: UploadRow, parts?: readonly UploadedPart[]): Upload {
+  const stored = parts?.map((part) => ({
+    partNumber: part.partNumber,
+    etag: part.etag,
+    size: part.size,
+  }));
+  const storedNumbers = new Set(stored?.map((part) => part.partNumber));
+  return {
+    id: upload.id,
+    videoId: upload.video_id,
+    status: upload.status,
+    filename: upload.filename,
+    contentType: upload.content_type,
+    fileSize: Number(upload.file_size_bytes),
+    partSize: upload.part_size_bytes,
+    partCount: upload.part_count,
+    ...(stored
+      ? {
+          parts: stored,
+          remainingPartNumbers: Array.from(
+            { length: upload.part_count },
+            (_, index) => index + 1,
+          ).filter((partNumber) => !storedNumbers.has(partNumber)),
+        }
+      : {}),
+    createdAt: upload.created_at.toISOString(),
+    updatedAt: upload.updated_at.toISOString(),
+  };
+}
+
+export interface VideoRowWithRelations extends VideoRow {
+  library_slug: string;
+  current_version: VideoVersionRow | null;
+  latest_version: VideoVersionRow | null;
+  open_upload: UploadRow | null;
+}
+
+export function embedUrl(env: AppEnv, librarySlug: string, videoId: string): string {
+  return `${env.PUBLIC_PLAYER_URL}/embed/${encodeURIComponent(librarySlug)}/${videoId}`;
+}
+
+/** The iframe to paste into a page. `{token}` is replaced by the site's server for every viewer. */
+export function embedHtml(url: string): string {
+  return `<iframe src="${url}?token={token}" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe>`;
+}
+
+export function posterUrls(
+  cdn: CdnClient,
+  version: Pick<VideoVersionRow, "poster_webp_key" | "poster_jpeg_key"> | null,
+): PosterUrls | null {
+  if (!version?.poster_webp_key || !version.poster_jpeg_key) return null;
+  return {
+    webp: cdn.resolveUrl(version.poster_webp_key),
+    jpeg: cdn.resolveUrl(version.poster_jpeg_key),
+  };
+}
+
+export function videoResource(
+  video: VideoRowWithRelations,
+  env: AppEnv,
+  cdn: CdnClient,
+): Video {
+  const { current_version: current, latest_version: latest } = video;
+  const url = embedUrl(env, video.library_slug, video.id);
+  return {
+    id: video.id,
+    title: video.title,
+    status: video.status,
+    progress: video.progress,
+    error: video.error_code
+      ? { code: video.error_code, message: video.error_message ?? video.error_code }
+      : null,
+    collectionId: video.collection_id,
+    externalId: video.external_id,
+    metadata: video.metadata,
+    durationSeconds: video.duration_seconds,
+    width: video.width,
+    height: video.height,
+    version: current?.version ?? null,
+    latestVersion: latest
+      ? {
+          version: latest.version,
+          status: latest.status,
+          progress: latest.progress,
+          error: latest.error_code
+            ? { code: latest.error_code, message: latest.error_message ?? latest.error_code }
+            : null,
+          createdAt: latest.created_at.toISOString(),
+          readyAt: iso(latest.ready_at),
+        }
+      : null,
+    renditions: (current?.renditions ?? []).map((rendition) => ({
+      name: rendition.name,
+      width: rendition.width,
+      height: rendition.height,
+      averageBandwidth: rendition.averageBandwidth,
+    })),
+    posterUrl: posterUrls(cdn, current ?? latest),
+    embed: { url, html: embedHtml(url) },
+    upload: video.open_upload ? uploadResource(video.open_upload) : null,
+    createdAt: video.created_at.toISOString(),
+    updatedAt: video.updated_at.toISOString(),
+  };
+}

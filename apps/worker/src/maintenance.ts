@@ -1,0 +1,132 @@
+import {
+  type AppEnv,
+  lockVideo,
+  type ObjectStorage,
+  type StorageBucket,
+  type UploadRow,
+  withTransaction,
+} from "@open-vod/core";
+import type { Pool } from "pg";
+
+const BATCH_SIZE = 100;
+/** Playback sessions say who watched what, so a leaked recording can be traced for a while. */
+const PLAYBACK_SESSION_RETENTION = "90 days";
+const USER_SESSION_RETENTION = "30 days";
+
+export interface MaintenanceDeps {
+  env: Pick<AppEnv, "UPLOAD_EXPIRES_AFTER" | "DELETED_VIDEO_RETENTION">;
+  pool: Pool;
+  storage: ObjectStorage;
+}
+
+export interface MaintenanceReport extends Record<string, unknown> {
+  expiredUploads: number;
+  purgedVideos: number;
+}
+
+/** Works through items one by one. One that fails is reported and tried again at the next run. */
+async function forEachSafely<T extends { id: string }>(
+  what: string,
+  items: readonly T[],
+  fn: (item: T) => Promise<void>,
+): Promise<number> {
+  let done = 0;
+  for (const item of items) {
+    try {
+      await fn(item);
+      done += 1;
+    } catch (error) {
+      console.error(`Maintenance: could not ${what} ${item.id}:`, error);
+    }
+  }
+  return done;
+}
+
+function isMissing(error: unknown): boolean {
+  return (
+    (error as { $metadata?: { httpStatusCode?: number } } | null)?.$metadata?.httpStatusCode === 404
+  );
+}
+
+async function expireUploads({ env, pool, storage }: MaintenanceDeps): Promise<number> {
+  const res = await pool.query<UploadRow>(
+    `SELECT * FROM uploads
+     WHERE status = 'open' AND last_activity_at <= now() - make_interval(secs => $1)
+     ORDER BY last_activity_at LIMIT $2`,
+    [env.UPLOAD_EXPIRES_AFTER, BATCH_SIZE],
+  );
+  return forEachSafely("expire upload", res.rows, async (upload) => {
+    await storage
+      .abortMultipartUpload("private", upload.object_key, upload.s3_upload_id)
+      .catch((error: unknown) => {
+        if (!isMissing(error)) throw error;
+      });
+    await withTransaction(pool, async (tx) => {
+      await lockVideo(tx, upload.video_id);
+      const updated = await tx.query(
+        "UPDATE uploads SET status = 'expired', aborted_at = now() WHERE id = $1 AND status = 'open'",
+        [upload.id],
+      );
+      if (updated.rowCount === 0) return;
+      await tx.query(
+        `UPDATE videos SET status = 'failed', error_code = 'upload_expired',
+           error_message = 'The upload was not finished in time. Upload the file again'
+         WHERE id = $1 AND deleted_at IS NULL AND current_version_id IS NULL`,
+        [upload.video_id],
+      );
+    });
+  });
+}
+
+/** Every prefix that holds files of a video. */
+function storagePrefixes(videoId: string): [StorageBucket, string][] {
+  return [
+    ["private", `sources/${videoId}/`],
+    ["private", `renditions/${videoId}/`],
+    ["private", `_tmp/transcode/${videoId}/`],
+    ["media", `videos/${videoId}/`],
+    ["media", `images/${videoId}/`],
+    ["media", `_tmp/package/${videoId}/`],
+    ["media", `_tmp/image/${videoId}/`],
+  ];
+}
+
+async function purgeDeletedVideos({ env, pool, storage }: MaintenanceDeps): Promise<number> {
+  const res = await pool.query<{ id: string }>(
+    `SELECT id FROM videos
+     WHERE deleted_at <= now() - make_interval(secs => $1) AND purged_at IS NULL
+     ORDER BY deleted_at LIMIT $2`,
+    [env.DELETED_VIDEO_RETENTION, BATCH_SIZE],
+  );
+  return forEachSafely("purge video", res.rows, async ({ id }) => {
+    for (const [bucket, prefix] of storagePrefixes(id)) {
+      await storage.deletePrefix(bucket, prefix);
+    }
+    await pool.query("DELETE FROM content_keys WHERE video_id = $1", [id]);
+    await pool.query("UPDATE videos SET purged_at = now() WHERE id = $1", [id]);
+  });
+}
+
+async function deleteOldRows({ pool }: MaintenanceDeps): Promise<void> {
+  await pool.query(
+    "DELETE FROM playback_sessions WHERE expires_at < now() - $1::interval",
+    [PLAYBACK_SESSION_RETENTION],
+  );
+  await pool.query(
+    `DELETE FROM user_sessions
+     WHERE expires_at < now() - $1::interval OR revoked_at < now() - $1::interval`,
+    [USER_SESSION_RETENTION],
+  );
+  await pool.query(
+    `DELETE FROM sign_in_throttles
+     WHERE window_started_at < now() - interval '1 day' AND COALESCE(locked_until, now()) <= now()`,
+  );
+}
+
+/** Housekeeping: expires abandoned uploads, purges deleted videos and drops old records. */
+export async function runMaintenance(deps: MaintenanceDeps): Promise<MaintenanceReport> {
+  const expiredUploads = await expireUploads(deps);
+  const purgedVideos = await purgeDeletedVideos(deps);
+  await deleteOldRows(deps);
+  return { expiredUploads, purgedVideos };
+}

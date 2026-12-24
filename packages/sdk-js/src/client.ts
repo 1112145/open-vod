@@ -1,0 +1,225 @@
+import { OpenVodError, readError } from "./errors.js";
+import type {
+  ApiKey,
+  ApiKeyScope,
+  Collection,
+  EmbedSecret,
+  Invitation,
+  Library,
+  LinkInfo,
+  NewPlaybackSession,
+  NewUpload,
+  NewVideo,
+  PartUrl,
+  PlaybackSession,
+  Preview,
+  ProcessingPriority,
+  Role,
+  SignInOptions,
+  Upload,
+  User,
+  Video,
+  VideoChanges,
+  VideoFilter,
+  VideoPage,
+} from "./types.js";
+
+export interface OpenVodClientOptions {
+  /** Address of the API, for example "https://api.example.com". */
+  baseUrl: string;
+  /** Needed everywhere except in the dashboard, which signs in with a cookie. */
+  apiKey?: string | undefined;
+  /** Replaces the global `fetch`, for example in tests. */
+  fetch?: typeof fetch | undefined;
+}
+
+type Query = Record<string, string | number | undefined>;
+
+/** A typed client for the /v1 API, for servers and for the dashboard. */
+export class OpenVodClient {
+  private readonly baseUrl: string;
+  private readonly apiKey: string | undefined;
+  private readonly fetchFn: typeof fetch;
+
+  constructor(options: OpenVodClientOptions) {
+    this.baseUrl = options.baseUrl.replace(/\/+$/, "");
+    this.apiKey = options.apiKey;
+    this.fetchFn = options.fetch ?? ((input, init) => fetch(input, init));
+  }
+
+  readonly auth = {
+    options: () => this.request<SignInOptions>("GET", "/v1/auth/providers"),
+    session: async () => (await this.request<{ user: User }>("GET", "/v1/auth/session")).user,
+    signIn: async (body: { email: string; password: string }) =>
+      (await this.request<{ user: User }>("POST", "/v1/auth/sign-in", { body })).user,
+    signOut: () => this.request<void>("POST", "/v1/auth/sign-out"),
+    changePassword: (body: { currentPassword: string; newPassword: string }) =>
+      this.request<void>("POST", "/v1/auth/password", { body }),
+    inspectLink: (token: string) =>
+      this.request<LinkInfo>("POST", "/v1/auth/links/inspect", { body: { token } }),
+    acceptInvitation: async (body: {
+      token: string;
+      password: string;
+      name?: string | undefined;
+    }) =>
+      (await this.request<{ user: User }>("POST", "/v1/auth/invitations/accept", { body })).user,
+    resetPassword: async (body: { token: string; password: string }) =>
+      (await this.request<{ user: User }>("POST", "/v1/auth/reset-password", { body })).user,
+    oneTimeSignIn: async (token: string) =>
+      (await this.request<{ user: User }>("POST", "/v1/auth/one-time-sign-in", { body: { token } }))
+        .user,
+  };
+
+  readonly users = {
+    list: () => this.request<{ users: User[]; invitations: Invitation[] }>("GET", "/v1/users"),
+    /** The link is shown only once. Send it to the person yourself. */
+    invite: (body: { email: string; role: Role }) =>
+      this.request<{ invitation: Invitation; link: string }>("POST", "/v1/users", { body }),
+    setRole: async (id: string, role: Role) =>
+      (await this.request<{ user: User }>("PATCH", `/v1/users/${id}`, { body: { role } })).user,
+    remove: (id: string) => this.request<void>("DELETE", `/v1/users/${id}`),
+    revokeInvitation: (id: string) =>
+      this.request<void>("DELETE", `/v1/users/invitations/${id}`),
+  };
+
+  readonly apiKeys = {
+    list: async () => (await this.request<{ apiKeys: ApiKey[] }>("GET", "/v1/api-keys")).apiKeys,
+    /** The key is shown only once. */
+    create: (body: { name: string; scope: ApiKeyScope; expiresAt?: string | null | undefined }) =>
+      this.request<{ apiKey: ApiKey; key: string }>("POST", "/v1/api-keys", { body }),
+    revoke: (id: string) => this.request<void>("DELETE", `/v1/api-keys/${id}`),
+  };
+
+  readonly library = {
+    get: async () => (await this.request<{ library: Library }>("GET", "/v1/library")).library,
+    update: async (
+      body: Partial<Pick<Library, "name" | "allowedOrigins" | "watermarkEnabled">>,
+    ) => (await this.request<{ library: Library }>("PATCH", "/v1/library", { body })).library,
+    embedSecret: async () =>
+      (await this.request<{ embedSecret: EmbedSecret }>("GET", "/v1/library/embed-secret"))
+        .embedSecret,
+  };
+
+  readonly collections = {
+    list: async () =>
+      (await this.request<{ collections: Collection[] }>("GET", "/v1/collections")).collections,
+    create: async (body: { name: string; parentId?: string | null | undefined }) =>
+      (await this.request<{ collection: Collection }>("POST", "/v1/collections", { body }))
+        .collection,
+    update: async (
+      id: string,
+      body: { name?: string | undefined; parentId?: string | null | undefined },
+    ) =>
+      (await this.request<{ collection: Collection }>("PATCH", `/v1/collections/${id}`, { body }))
+        .collection,
+    remove: (id: string) => this.request<void>("DELETE", `/v1/collections/${id}`),
+  };
+
+  readonly videos = {
+    list: (filter: VideoFilter = {}) =>
+      this.request<VideoPage>("GET", "/v1/videos", { query: { ...filter } }),
+    /** Every video that matches, page after page. */
+    all: (filter: Omit<VideoFilter, "cursor"> = {}) => this.allVideos(filter),
+    get: async (id: string) =>
+      (await this.request<{ video: Video }>("GET", `/v1/videos/${id}`)).video,
+    create: async (body: NewVideo) =>
+      (await this.request<{ video: Video }>("POST", "/v1/videos", { body })).video,
+    update: async (id: string, body: VideoChanges) =>
+      (await this.request<{ video: Video }>("PATCH", `/v1/videos/${id}`, { body })).video,
+    remove: (id: string) =>
+      this.request<{ id: string; status: "deleted" }>("DELETE", `/v1/videos/${id}`),
+    /** Runs the processing stage that failed again. */
+    retry: async (id: string) =>
+      (await this.request<{ video: Video }>("POST", `/v1/videos/${id}/retry`)).video,
+    /** Builds the encrypted files again with new keys, without encoding anything. */
+    repackage: async (id: string) =>
+      (await this.request<{ video: Video }>("POST", `/v1/videos/${id}/repackage`)).video,
+    /** For native apps and other players that open an HLS manifest themselves. */
+    createPlaybackSession: async (id: string, body: NewPlaybackSession) =>
+      (
+        await this.request<{ session: PlaybackSession }>(
+          "POST",
+          `/v1/videos/${id}/playback-sessions`,
+          { body },
+        )
+      ).session,
+    preview: (id: string) => this.request<Preview>("POST", `/v1/videos/${id}/preview`),
+  };
+
+  readonly uploads = {
+    /** Starts an upload for a new video, or for a new source of an existing one. */
+    open: async (videoId: string, body: NewUpload) =>
+      (await this.request<{ upload: Upload }>("POST", `/v1/videos/${videoId}/uploads`, { body }))
+        .upload,
+    get: async (id: string) =>
+      (await this.request<{ upload: Upload }>("GET", `/v1/uploads/${id}`)).upload,
+    /** At most 100 parts per call. The URLs work for one hour. */
+    signParts: async (
+      id: string,
+      partNumbers: number[],
+      options: { network?: "public" | "internal" | undefined } = {},
+    ) =>
+      (
+        await this.request<{ parts: PartUrl[] }>("POST", `/v1/uploads/${id}/parts`, {
+          body: { partNumbers, ...options },
+        })
+      ).parts,
+    complete: async (
+      id: string,
+      body: {
+        parts?: { partNumber: number; etag: string }[] | undefined;
+        priority?: ProcessingPriority | undefined;
+      } = {},
+    ) =>
+      (await this.request<{ video: Video }>("POST", `/v1/uploads/${id}/complete`, { body })).video,
+    abort: (id: string) => this.request<void>("DELETE", `/v1/uploads/${id}`),
+  };
+
+  readonly playbackSessions = {
+    revoke: (id: string) => this.request<void>("DELETE", `/v1/playback-sessions/${id}`),
+  };
+
+  private async *allVideos(
+    filter: Omit<VideoFilter, "cursor">,
+  ): AsyncGenerator<Video, void, undefined> {
+    let cursor: string | undefined;
+    do {
+      const page: VideoPage = await this.videos.list({ limit: 100, ...filter, cursor });
+      yield* page.videos;
+      cursor = page.nextCursor ?? undefined;
+    } while (cursor);
+  }
+
+  private async request<T>(
+    method: string,
+    path: string,
+    options: { body?: unknown; query?: Query } = {},
+  ): Promise<T> {
+    const query = new URLSearchParams();
+    for (const [name, value] of Object.entries(options.query ?? {})) {
+      if (value !== undefined) query.set(name, String(value));
+    }
+    const headers: Record<string, string> = { Accept: "application/json" };
+    if (this.apiKey) headers.Authorization = `Bearer ${this.apiKey}`;
+    if (options.body !== undefined) headers["Content-Type"] = "application/json";
+
+    let response: Response;
+    try {
+      response = await this.fetchFn(
+        `${this.baseUrl}${path}${query.size > 0 ? `?${query}` : ""}`,
+        {
+          method,
+          headers,
+          ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+        },
+      );
+    } catch (error) {
+      throw new OpenVodError(0, "network_error", "The server cannot be reached", {
+        cause: error,
+      });
+    }
+    if (!response.ok) throw await readError(response);
+    if (response.status === 204) return undefined as T;
+    return (await response.json()) as T;
+  }
+}

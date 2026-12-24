@@ -1,12 +1,40 @@
+# Settings come from .env next to this file; .env.example explains each of them. Services also
+# get every variable of .env as it is, so settings without a default here need no line of their own.
+
+x-app-environment: &app-environment
+  DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-openvod}:${POSTGRES_PASSWORD:-openvod}@postgres:5432/${POSTGRES_DB:-openvod}}
+  KEY_ENCRYPTION_KEY: ${KEY_ENCRYPTION_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+  STORAGE_DRIVER: ${STORAGE_DRIVER:-s3}
+  S3_ENDPOINT: ${S3_ENDPOINT:-http://garage:3900}
+  S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-${S3_ENDPOINT:-http://localhost:${GARAGE_S3_PORT:-3900}}}
+  S3_REGION: ${S3_REGION:-garage}
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-GK000000000000000000000001}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
+  S3_BUCKET_PRIVATE: ${S3_BUCKET_PRIVATE:-open-vod-private}
+  S3_BUCKET_MEDIA: ${S3_BUCKET_MEDIA:-open-vod-media}
+  S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
+  CDN_DRIVER: ${CDN_DRIVER:-generic}
+  CDN_BASE_URL: ${CDN_BASE_URL:-http://localhost:${GARAGE_WEB_PORT:-3902}}
+  PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:${API_PORT:-3000}}
+  PUBLIC_DASHBOARD_URL: ${PUBLIC_DASHBOARD_URL:-http://localhost:${DASHBOARD_PORT:-5173}}
+  PUBLIC_PLAYER_URL: ${PUBLIC_PLAYER_URL:-http://localhost:${PLAYER_PORT:-5174}}
+  AUTH_PROVIDERS: ${AUTH_PROVIDERS:-local}
+  AUTH_DISABLE_DEFAULT: ${AUTH_DISABLE_DEFAULT:-false}
+
+x-env-file: &env-file
+  - path: .env
+    required: false
+
 services:
   postgres:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-openvod}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-openvod}
       POSTGRES_DB: ${POSTGRES_DB:-openvod}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -18,10 +46,14 @@ services:
   garage:
     image: dxflrs/garage:v1.0.1
     profiles: ["local-s3"]
+    restart: unless-stopped
+    environment:
+      # Wins over the value in garage.toml.
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:-dev-garage-admin-token}
     ports:
       - "${GARAGE_S3_PORT:-3900}:3900"
       - "${GARAGE_WEB_PORT:-3902}:3902"
-      - "${GARAGE_ADMIN_PORT:-3903}:3903"
+      - "127.0.0.1:${GARAGE_ADMIN_PORT:-3903}:3903"
     volumes:
       - ./garage.toml:/etc/garage.toml:ro
       - garage_meta:/var/lib/garage/meta
@@ -33,9 +65,7 @@ services:
     depends_on:
       - garage
     restart: "no"
-    env_file:
-      - path: .env
-        required: false
+    env_file: *env-file
     environment:
       GARAGE_ADMIN_URL: http://garage:3903
       GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:-dev-garage-admin-token}
@@ -43,6 +73,7 @@ services:
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
       S3_BUCKET_PRIVATE: ${S3_BUCKET_PRIVATE:-open-vod-private}
       S3_BUCKET_MEDIA: ${S3_BUCKET_MEDIA:-open-vod-media}
+      CDN_BASE_URL: ${CDN_BASE_URL:-http://localhost:${GARAGE_WEB_PORT:-3902}}
     volumes:
       - ./init-garage.mjs:/init-garage.mjs:ro
     command: ["node", "/init-garage.mjs"]
@@ -51,7 +82,7 @@ services:
     image: chrislusf/seaweedfs:latest
     profiles: ["seaweedfs"]
     ports:
-      - "${SEAWEEDFS_S3_PORT:-8333}:8333"
+      - "127.0.0.1:${SEAWEEDFS_S3_PORT:-8333}:8333"
     volumes:
       - ./seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
       - seaweedfs_data:/data
@@ -70,11 +101,8 @@ services:
       context: ../..
       dockerfile: apps/api/Dockerfile
       target: prod
-    env_file:
-      - path: .env
-        required: false
-    environment:
-      DATABASE_URL: ${DATABASE_URL:-postgres://openvod:openvod@postgres:5432/openvod}
+    env_file: *env-file
+    environment: *app-environment
     command: ["node", "apps/api/dist/migrate.js"]
     restart: "no"
     depends_on:
@@ -86,25 +114,14 @@ services:
       context: ../..
       dockerfile: apps/api/Dockerfile
       target: prod
-    env_file:
-      - path: .env
-        required: false
+    restart: unless-stopped
+    env_file: *env-file
     environment:
-      PORT: ${PORT:-3000}
-      DATABASE_URL: ${DATABASE_URL:-postgres://openvod:openvod@postgres:5432/openvod}
-      KEY_ENCRYPTION_KEY: ${KEY_ENCRYPTION_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
-      STORAGE_DRIVER: ${STORAGE_DRIVER:-s3}
-      S3_ENDPOINT: ${S3_ENDPOINT:-http://garage:3900}
-      S3_REGION: ${S3_REGION:-garage}
-      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-GK000000000000000000000001}
-      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
-      S3_BUCKET_PRIVATE: ${S3_BUCKET_PRIVATE:-open-vod-private}
-      S3_BUCKET_MEDIA: ${S3_BUCKET_MEDIA:-open-vod-media}
-      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
-      CDN_DRIVER: ${CDN_DRIVER:-generic}
-      CDN_BASE_URL: ${CDN_BASE_URL:-http://localhost:3902}
-      AUTH_PROVIDERS: ${AUTH_PROVIDERS:-local}
-      AUTH_DISABLE_DEFAULT: ${AUTH_DISABLE_DEFAULT:-false}
+      <<: *app-environment
+      PORT: 3000
+      # For "docker compose exec api open-vod ..." and "docker compose run api open-vod ...".
+      OPEN_VOD_API_URL: http://api:3000
+      OPEN_VOD_STORAGE_NETWORK: internal
     ports:
       - "${API_PORT:-3000}:3000"
     depends_on:
@@ -129,47 +146,60 @@ services:
       context: ../..
       dockerfile: apps/worker/Dockerfile
       target: prod
-    env_file:
-      - path: .env
-        required: false
+    restart: unless-stopped
+    stop_grace_period: 30s
+    env_file: *env-file
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgres://openvod:openvod@postgres:5432/openvod}
-      KEY_ENCRYPTION_KEY: ${KEY_ENCRYPTION_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
-      STORAGE_DRIVER: ${STORAGE_DRIVER:-s3}
-      S3_ENDPOINT: ${S3_ENDPOINT:-http://garage:3900}
-      S3_REGION: ${S3_REGION:-garage}
-      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-GK000000000000000000000001}
-      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
-      S3_BUCKET_PRIVATE: ${S3_BUCKET_PRIVATE:-open-vod-private}
-      S3_BUCKET_MEDIA: ${S3_BUCKET_MEDIA:-open-vod-media}
-      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
-      CDN_DRIVER: ${CDN_DRIVER:-generic}
-      CDN_BASE_URL: ${CDN_BASE_URL:-http://localhost:3902}
-      AUTH_PROVIDERS: ${AUTH_PROVIDERS:-local}
-      AUTH_DISABLE_DEFAULT: ${AUTH_DISABLE_DEFAULT:-false}
+      <<: *app-environment
+      WORKER_HEALTH_PORT: 3001
     depends_on:
       postgres:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3001/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   dashboard:
     build:
       context: ../..
       dockerfile: apps/dashboard/Dockerfile
       target: prod
+    restart: unless-stopped
+    environment: &web-environment
+      API_INTERNAL_URL: http://api:3000
+      PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:${API_PORT:-3000}}
     ports:
       - "${DASHBOARD_PORT:-5173}:80"
     depends_on:
       - api
+    healthcheck: &web-healthcheck
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   player:
     build:
       context: ../..
       dockerfile: apps/player/Dockerfile
       target: prod
+    restart: unless-stopped
+    environment: *web-environment
     ports:
       - "${PLAYER_PORT:-5174}:80"
+    depends_on:
+      - api
+    healthcheck: *web-healthcheck
 
 volumes:
   postgres_data:

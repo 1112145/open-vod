@@ -22,8 +22,6 @@ services:
       - /data
 
   api:
-    environment:
-      CDN_BASE_URL: http://localhost:${GARAGE_WEB_PORT:-3902}
     healthcheck:
       interval: 2s
       timeout: 2s
@@ -33,3 +31,9 @@ services:
     environment:
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-1}
       WORKER_POLL_INTERVAL_SECONDS: ${WORKER_POLL_INTERVAL_SECONDS:-0.5}
+      KEY_ROTATION_SEGMENTS: ${KEY_ROTATION_SEGMENTS:-0}
+      TRANSCODE_PRESET: ${TRANSCODE_PRESET:-ultrafast}
+    healthcheck:
+      interval: 2s
+      timeout: 2s
+      retries: 30

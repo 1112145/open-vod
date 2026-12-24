@@ -6,7 +6,9 @@ import {
   isValidHttpUrl,
 } from "./cdn.js";
 import { parseMasterKey } from "./crypto.js";
+import { isLoopbackHost } from "./net.js";
 import { CdnDriverSchema, StorageDriverSchema } from "./schemas.js";
+import { parseByteSize, parseDurationSeconds } from "./units.js";
 
 const BooleanStringSchema = z
   .enum(["true", "false"])
@@ -20,6 +22,66 @@ const OptionalTrimmedStringSchema = z
     const trimmed = value?.trim();
     return trimmed ? trimmed : undefined;
   });
+
+/** Compose passes unset optional variables as empty strings, so empty means "use the default". */
+function withDefault(fallback: string) {
+  return z
+    .string()
+    .optional()
+    .transform((value) => value?.trim() || fallback);
+}
+
+function parsedString(fallback: string, parse: (raw: string) => number) {
+  return withDefault(fallback).transform((value, ctx) => {
+    try {
+      return parse(value);
+    } catch (error) {
+      ctx.addIssue({
+        code: "custom",
+        message: error instanceof Error ? error.message : "Invalid value",
+      });
+      return z.NEVER;
+    }
+  });
+}
+
+const byteSize = (fallback: string) => parsedString(fallback, parseByteSize);
+const duration = (fallback: string) => parsedString(fallback, parseDurationSeconds);
+
+const publicUrl = (fallback: string) =>
+  withDefault(fallback).transform((value, ctx) => {
+    if (!isValidHttpUrl(value)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "must be a valid http(s) URL without query or fragment",
+      });
+      return z.NEVER;
+    }
+    return value.replace(/\/+$/, "");
+  });
+
+const nonNegativeInteger = (fallback: string) =>
+  withDefault(fallback).transform(Number).pipe(z.number().int().nonnegative());
+const positiveInteger = (fallback: string) =>
+  withDefault(fallback).transform(Number).pipe(z.number().int().positive());
+
+export const X264_PRESETS = [
+  "ultrafast",
+  "superfast",
+  "veryfast",
+  "faster",
+  "fast",
+  "medium",
+  "slow",
+  "slower",
+  "veryslow",
+] as const;
+
+/** The secrets of deploy/compose/.env.example, which everybody can read. */
+const EXAMPLE_SECRETS = {
+  KEY_ENCRYPTION_KEY: "0123456789abcdef".repeat(4),
+  S3_SECRET_ACCESS_KEY: "0".repeat(64),
+} as const;
 
 const MasterKeyStringSchema = z
   .string()
@@ -49,21 +111,52 @@ export const EnvSchema = z
     KEY_ENCRYPTION_KEY: MasterKeyStringSchema,
     STORAGE_DRIVER: StorageDriverSchema.default("s3"),
     S3_ENDPOINT: z.string().min(1, "S3_ENDPOINT is required"),
+    S3_PUBLIC_ENDPOINT: OptionalTrimmedStringSchema,
     S3_REGION: z.string().min(1).default("garage"),
     S3_ACCESS_KEY_ID: z.string().min(1, "S3_ACCESS_KEY_ID is required"),
     S3_SECRET_ACCESS_KEY: z.string().min(1, "S3_SECRET_ACCESS_KEY is required"),
     S3_BUCKET_PRIVATE: z.string().min(1, "S3_BUCKET_PRIVATE is required"),
     S3_BUCKET_MEDIA: z.string().min(1, "S3_BUCKET_MEDIA is required"),
     S3_FORCE_PATH_STYLE: BooleanStringSchema,
+    S3_MANAGE_CORS: withDefault("true").pipe(z.enum(["true", "false"])).transform((v) => v === "true"),
     CDN_DRIVER: CdnDriverSchema.default("generic"),
     CDN_BASE_URL: OptionalTrimmedStringSchema,
+    PUBLIC_API_URL: publicUrl("http://localhost:3000"),
+    PUBLIC_DASHBOARD_URL: publicUrl("http://localhost:5173"),
+    PUBLIC_PLAYER_URL: publicUrl("http://localhost:5174"),
+    TRUSTED_PROXIES: withDefault("private"),
+    MAX_UPLOAD_SIZE: byteSize("500GiB"),
+    UPLOAD_EXPIRES_AFTER: duration("7d"),
+    DELETED_VIDEO_RETENTION: duration("7d"),
+    SESSION_IDLE_TIMEOUT: duration("24h"),
+    SESSION_MAX_AGE: duration("14d"),
+    PLAYBACK_SESSION_MAX_TTL: duration("24h"),
+    KEY_REQUESTS_PER_MINUTE: positiveInteger("60"),
+    KEY_ROTATION_SEGMENTS: nonNegativeInteger("0"),
+    TRANSCODE_PRESET: withDefault("veryfast").pipe(z.enum(X264_PRESETS)),
     AUTH_PROVIDERS: z.string().default("local"),
     AUTH_DISABLE_DEFAULT: BooleanStringSchema,
     WORKER_CONCURRENCY: z.coerce.number().int().positive().default(1),
     WORKER_POLL_INTERVAL_SECONDS: z.coerce.number().min(0.5).default(2),
+    WORKER_HEALTH_PORT: withDefault("0").transform(Number).pipe(z.number().int().min(0).max(65_535)),
     MAX_VIDEO_DURATION_SECONDS: z.coerce.number().int().positive().default(14_400),
   })
   .superRefine((data, ctx) => {
+    const isLocal = [data.PUBLIC_API_URL, data.PUBLIC_DASHBOARD_URL, data.PUBLIC_PLAYER_URL].every(
+      (url) => isLoopbackHost(new URL(url).hostname),
+    );
+    if (!isLocal && data.NODE_ENV !== "test") {
+      for (const [name, example] of Object.entries(EXAMPLE_SECRETS)) {
+        if (data[name as keyof typeof EXAMPLE_SECRETS] !== example) continue;
+        ctx.addIssue({
+          code: "custom",
+          path: [name],
+          message:
+            "is still the example from .env.example, which is only safe on localhost. Create your own with: openssl rand -hex 32",
+        });
+      }
+    }
+
     if (data.CDN_DRIVER !== "none" && !data.CDN_BASE_URL) {
       ctx.addIssue({
         code: "custom",
@@ -75,6 +168,14 @@ export const EnvSchema = z
         code: "custom",
         path: ["CDN_BASE_URL"],
         message: "CDN_BASE_URL must be a valid http(s) URL without query or fragment",
+      });
+    }
+
+    if (data.S3_PUBLIC_ENDPOINT !== undefined && !isValidHttpUrl(data.S3_PUBLIC_ENDPOINT)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["S3_PUBLIC_ENDPOINT"],
+        message: "must be a valid http(s) URL without query or fragment",
       });
     }
 

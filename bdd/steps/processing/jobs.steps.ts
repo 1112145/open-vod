@@ -40,28 +40,16 @@ async function createVideoRecord(
   status = "uploaded",
 ): Promise<void> {
   const pool = world.getPool();
-  const hasLibraries = await pool.query<{ exists: string | null }>(
-    "SELECT to_regclass('public.libraries')::text AS exists",
-  );
-
-  let libraryId: string | null = null;
-  if (hasLibraries.rows[0]?.exists) {
-    const existingLib = await pool.query<{ id: string }>("SELECT id FROM libraries LIMIT 1");
-    if (existingLib.rows[0]) {
-      libraryId = existingLib.rows[0].id;
-    } else {
-      libraryId = uuidv7();
-      await pool.query(
-        `INSERT INTO libraries (id, name, slug) VALUES ($1, 'BDD', $2) ON CONFLICT DO NOTHING`,
-        [libraryId, `bdd-${libraryId.slice(0, 8)}`],
-      );
-    }
-  }
-
+  const { row: library } = await world.requireLibrary();
   await pool.query(
     `INSERT INTO videos (id, library_id, title, status, latest_version_number)
      VALUES ($1, $2, $3, $4, 1)`,
-    [videoId, libraryId, title, status],
+    [videoId, library.id, title, status],
+  );
+  await pool.query(
+    `INSERT INTO video_versions (id, library_id, video_id, version, status, source_key)
+     VALUES ($1, $2, $3, 1, 'uploaded', $4)`,
+    [uuidv7(), library.id, videoId, `sources/${videoId}/original.mp4`],
   );
 }
 
@@ -400,7 +388,7 @@ Then(
 
 Given("3 workers are running", { timeout: 60_000 }, async function (this: OpenVodWorld) {
   await this.waitForProcessingReady();
-  this.runCompose(["up", "-d", "--scale", "worker=3", "--no-recreate", "worker"]);
+  await this.runCompose(["up", "-d", "--scale", "worker=3", "--no-recreate", "worker"]);
   this.scaledWorkers = true;
 
   await pollUntil(
@@ -421,6 +409,7 @@ When("9 videos are uploaded", { timeout: 90_000 }, async function (this: OpenVod
 
   this.batchVideoIds = [];
   this.batchJobIds = [];
+  await this.requireLibrary();
 
   await Promise.all(
     Array.from({ length: 9 }, async (_, idx) => {
@@ -440,7 +429,7 @@ When("9 videos are uploaded", { timeout: 90_000 }, async function (this: OpenVod
         }),
       );
 
-      await createVideoRecord(this, videoId, `batch-video-${idx + 1}`, "uploaded");
+      await createVideoRecord(this, videoId, `batch-video-${idx + 1}`);
       await this.getPool().query(
         `INSERT INTO jobs (id, video_id, version, queue, status, max_attempts, priority)
          VALUES ($1, $2, 1, 'transcode', 'queued', 3, $3)`,
@@ -492,10 +481,10 @@ When("9 videos are uploaded", { timeout: 90_000 }, async function (this: OpenVod
       if (Number(row.failed_count) > 0) {
         throw new Error(`One or more batch videos failed unexpectedly`);
       }
-      return Number(row.ready_count) === 9 && Number(row.completed_jobs) === 18 ? true : null;
+      return Number(row.ready_count) === 9 && Number(row.completed_jobs) === 27 ? true : null;
     },
     75_000,
-    "all 9 uploaded videos to finish transcoding and packaging",
+    "all 9 uploaded videos to finish",
   );
 });
 
@@ -549,9 +538,11 @@ Then("each video is processed exactly once", async function (this: OpenVodWorld)
     assert.equal(packageJobs[0]!.status, "completed");
     assert.equal(packageJobs[0]!.attempts, 1);
     assert.equal(packageJobs[0]!.progress, 100);
+    const imageJobs = jobsRes.rows.filter((j) => j.video_id === videoId && j.queue === "image");
+    assert.deepEqual(imageJobs.map((j) => [j.status, j.attempts]), [["completed", 1]]);
 
     const videoAttempts = attemptsRes.rows.filter((a) => a.video_id === videoId);
-    assert.equal(videoAttempts.length, 2, `Expected 1 transcode + 1 package attempt for ${videoId}`);
+    assert.equal(videoAttempts.length, 3, `Expected one attempt per stage of ${videoId}`);
 
     const mediaKeys = await listS3Keys(this.getS3(), this.s3BucketMedia, `videos/${videoId}/v1/`);
     assert.ok(mediaKeys.includes(`videos/${videoId}/v1/master.m3u8`));

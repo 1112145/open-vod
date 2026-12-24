@@ -1,118 +1,102 @@
-import { randomBytes } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  countContentKeys,
   IMMUTABLE_CACHE_CONTROL,
-  PackageJobDataSchema,
   mediaTargetPrefix,
+  PackageJobDataSchema,
+  type PackagedRendition,
+  parseMasterKey,
+  renderMasterPlaylist,
   stagingBasePrefix,
 } from "@open-vod/core";
-import { type PackagedRenditionResult, packageRenditionToHls } from "../ffmpeg.js";
-import { StagedOutputSession, runWithStagingPrefix } from "../storage.js";
+import { packageRenditionToHls } from "../ffmpeg.js";
+import { runWithStagingPrefix, StagedOutputSession } from "../storage.js";
+import { withWorkDir } from "../workdir.js";
 import type { JobHandler } from "./context.js";
 
-function buildMasterPlaylist(renditions: readonly PackagedRenditionResult[]): string {
-  const lines = ["#EXTM3U", "#EXT-X-VERSION:3"];
-  for (const r of renditions) {
-    lines.push(
-      `#EXT-X-STREAM-INF:BANDWIDTH=${r.bandwidth},AVERAGE-BANDWIDTH=${r.averageBandwidth},RESOLUTION=${r.width}x${r.height},CODECS="${r.codecs}"`,
-    );
-    lines.push(`${r.name}/index.m3u8`);
-  }
-  return `${lines.join("\n")}\n`;
-}
+const PLAYLIST_CONTENT_TYPE = "application/vnd.apple.mpegurl";
 
+/** Turns clean renditions into encrypted HLS in the media bucket and makes the version playable. */
 export const handlePackageJob: JobHandler = async (job, attempt, ctx) => {
   const data = PackageJobDataSchema.parse(job.data);
-  const workDir = await mkdtemp(join(tmpdir(), "ovod-package-"));
+  const version = await ctx.repo.requireVersion(data);
+  const masterKey = parseMasterKey(ctx.env.KEY_ENCRYPTION_KEY);
+  const rotationSegments =
+    data.keyRotationSegments ??
+    ((await ctx.repo.findKeyRotation(version.library_id)) || ctx.env.KEY_ROTATION_SEGMENTS);
 
-  try {
-    const targetPrefix = mediaTargetPrefix(data.videoId, data.version);
-    const session = new StagedOutputSession(
-      ctx.store,
-      ctx.env.S3_BUCKET_MEDIA,
-      stagingBasePrefix("package", data.videoId, data.version),
-      attempt.attemptId,
-      targetPrefix,
-    );
+  const mediaPrefix = mediaTargetPrefix(data.videoId, data.version);
+  const session = new StagedOutputSession(
+    ctx.store,
+    ctx.env.S3_BUCKET_MEDIA,
+    stagingBasePrefix("package", data.videoId, data.version),
+    attempt.attemptId,
+    mediaPrefix,
+  );
 
-    // Generated strictly in memory; never written to object storage.
-    const contentKey = randomBytes(16);
+  const { result: renditions } = await runWithStagingPrefix(session, async (staging) => {
+    const packaged: PackagedRendition[] = [];
+    // Bigger renditions take longer, so they count for more of the progress.
+    const totalPixels = data.renditions.reduce((sum, r) => sum + r.width * r.height, 0);
+    let donePixels = 0;
 
-    const { result: packaged } = await runWithStagingPrefix(session, async (staging) => {
-      const results: PackagedRenditionResult[] = [];
-      const total = data.renditions.length;
-
-      for (const [index, rendition] of data.renditions.entries()) {
-        const inputPath = join(workDir, `${rendition.name}.mp4`);
+    for (const rendition of data.renditions) {
+      const pixels = rendition.width * rendition.height;
+      const { playlistTemplate, ...result } = await withWorkDir("package", async (workDir) => {
+        const inputPath = join(workDir, "rendition.mp4");
         await ctx.store.downloadFile({
           bucket: ctx.env.S3_BUCKET_PRIVATE,
           key: rendition.key,
           filePath: inputPath,
         });
-
-        const segDir = join(workDir, rendition.name);
-        const res = await packageRenditionToHls({
+        return packageRenditionToHls({
           inputPath,
-          workDir: segDir,
+          workDir: join(workDir, "segments"),
           name: rendition.name,
           width: rendition.width,
           height: rendition.height,
+          frameRate: rendition.frameRate,
           hasAudio: rendition.hasAudio,
           durationSeconds: data.durationSeconds,
-          contentKey,
-          signal: job.signal,
-          onProgress: async (percent) => {
-            const overall = Math.min(99, Math.round(((index + percent / 100) / total) * 100));
-            await ctx.repo.updateJobProgress(data.jobId, data.videoId, data.version, overall);
+          rotationSegments,
+          loadContentKeys: (segmentCount) =>
+            ctx.repo.loadContentKeys(version, {
+              count: countContentKeys(segmentCount, rotationSegments),
+              rotationSegments,
+              masterKey,
+            }),
+          onSegment: async (filename, encryptedBytes) => {
+            await staging.putObject(`${rendition.name}/${filename}`, encryptedBytes, {
+              contentType: "video/mp2t",
+              cacheControl: IMMUTABLE_CACHE_CONTROL,
+            });
           },
+          signal: job.signal,
+          onProgress: (percent) =>
+            ctx.repo.updateJobProgress(
+              data,
+              "package",
+              (100 * (donePixels + (pixels * percent) / 100)) / totalPixels,
+            ),
         });
-
-        for (const seg of res.segments) {
-          await staging.putObject(`${rendition.name}/${seg.filename}`, seg.encryptedBytes, {
-            contentType: "video/mp2t",
-            cacheControl: IMMUTABLE_CACHE_CONTROL,
-          });
-        }
-
-        await staging.putObject(`${rendition.name}/index.m3u8`, res.playlistTemplate, {
-          contentType: "application/vnd.apple.mpegurl",
-        });
-
-        results.push(res);
-      }
-
-      const masterPlaylist = buildMasterPlaylist(results);
-      await staging.putObject("master.m3u8", masterPlaylist, {
-        contentType: "application/vnd.apple.mpegurl",
       });
-
-      return results;
-    });
-
-    if (data.markVideoReady) {
-      await ctx.repo.markVideoReady({
-        videoId: data.videoId,
-        version: data.version,
-        mediaPrefix: targetPrefix,
-        renditions: packaged.map((r) => ({
-          name: r.name,
-          width: r.width,
-          height: r.height,
-          bandwidth: r.bandwidth,
-          averageBandwidth: r.averageBandwidth,
-          codecs: r.codecs,
-          segments: r.segments.length,
-        })),
+      await staging.putObject(`${rendition.name}/index.m3u8`, playlistTemplate, {
+        contentType: PLAYLIST_CONTENT_TYPE,
       });
+      packaged.push(result);
+      donePixels += pixels;
     }
 
-    return {
-      mediaPrefix: targetPrefix,
-      renditions: packaged.map((r) => ({ name: r.name, segments: r.segments.length })),
-    };
-  } finally {
-    await rm(workDir, { recursive: true, force: true });
+    await staging.putObject(
+      "master.m3u8",
+      renderMasterPlaylist(packaged, (rendition) => `${rendition.name}/index.m3u8`),
+      { contentType: PLAYLIST_CONTENT_TYPE },
+    );
+    return packaged;
+  });
+
+  if (data.markVideoReady) {
+    await ctx.repo.finalizeVersion(data, { mediaPrefix, renditions });
   }
+  return { mediaPrefix, renditions: renditions.map(({ name, segments }) => ({ name, segments })) };
 };

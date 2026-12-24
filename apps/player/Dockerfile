@@ -1,3 +1,4 @@
+# The same in every Dockerfile of this repository, so Docker builds it only once.
 FROM node:22-bookworm-slim AS base
 WORKDIR /app
 RUN npm install -g pnpm@11.28.2
@@ -24,9 +25,12 @@ CMD ["pnpm", "--filter", "@open-vod/player", "dev"]
 FROM deps AS build
 COPY packages/embed-sdk packages/embed-sdk
 COPY apps/player apps/player
-RUN pnpm --filter @open-vod/player... build
+RUN pnpm --filter "@open-vod/player..." build
 
 FROM nginx:1.27-alpine AS prod
-COPY apps/player/nginx.conf /etc/nginx/conf.d/default.conf
+ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 \
+  API_INTERNAL_URL=http://api:3000 \
+  PUBLIC_API_URL=http://localhost:3000
+COPY apps/player/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/apps/player/dist /usr/share/nginx/html
 EXPOSE 80

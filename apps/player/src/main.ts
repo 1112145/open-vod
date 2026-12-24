@@ -1,41 +1,172 @@
-import type { PlayerEventName, PlayerJsMessage } from "@open-vod/embed-sdk";
-import Hls from "hls.js";
+import "./style.css";
+import { HostBridge } from "./bridge.js";
+import { createEngine, type EngineError } from "./engine.js";
+import { type Messages, pickLanguage } from "./i18n.js";
+import { createResumeStore, trackPosition } from "./resume.js";
+import {
+  createPlaySession,
+  type EmbedRequest,
+  keepSessionAlive,
+  PlayError,
+  type PlaySession,
+  readEmbedRequest,
+} from "./session.js";
+import { hideMessage, PlayerUi, showMessage } from "./ui.js";
+import { showWatermark } from "./watermark.js";
 
-function emitPlayerEvent(event: PlayerEventName, value?: unknown): void {
-  if (window.parent === window) return;
-  const message: PlayerJsMessage = {
-    context: "player.js",
-    version: "0.0.11",
-    event,
-    ...(value !== undefined ? { value } : {}),
-  };
-  window.parent.postMessage(JSON.stringify(message), "*");
+declare global {
+  interface Window {
+    __OPEN_VOD__?: { apiUrl?: string };
+  }
 }
 
-const video = document.querySelector<HTMLVideoElement>("#video");
-const params = new URLSearchParams(window.location.search);
-const src = params.get("src");
+const PROCESSING_POLL_MS = 10_000;
+const MIN_RATE = 0.25;
+const MAX_RATE = 4;
 
-if (video) {
-  video.addEventListener("play", () => emitPlayerEvent("play"));
-  video.addEventListener("pause", () => emitPlayerEvent("pause"));
-  video.addEventListener("ended", () => emitPlayerEvent("ended"));
-  video.addEventListener("timeupdate", () => {
-    emitPlayerEvent("timeupdate", {
-      seconds: video.currentTime,
-      duration: Number.isFinite(video.duration) ? video.duration : 0,
-    });
+const root = document.querySelector<HTMLElement>("#player")!;
+const apiUrl = (window.__OPEN_VOD__?.apiUrl || "http://localhost:3000").replace(/\/+$/, "");
+const bridge = new HostBridge();
+
+function errorText(code: string, messages: Messages): string {
+  const texts: Record<string, string> = {
+    video_not_ready: messages.processing,
+    video_failed: messages.failed,
+    video_not_found: messages.notFound,
+    invalid_token: messages.notAllowed,
+    video_mismatch: messages.notAllowed,
+    invalid_request: messages.notAllowed,
+    token_expired: messages.expired,
+    expired: messages.expired,
+    revoked: messages.revoked,
+    unsupported: messages.unsupported,
+  };
+  return texts[code] ?? messages.unavailable;
+}
+
+function reportError(code: string, messages: Messages, retry?: () => void): void {
+  const text = errorText(code, messages);
+  showMessage(root, text, retry ? { label: messages.retry, run: retry } : undefined);
+  bridge.emit("error", { code, msg: text });
+}
+
+function startPlayer(request: EmbedRequest, session: PlaySession, messages: Messages): void {
+  document.title = session.video.title;
+  const duration = session.video.durationSeconds ?? 0;
+  const video = document.createElement("video");
+  video.playsInline = true;
+  const poster = session.video.posterUrl?.jpeg;
+  if (poster) video.poster = poster;
+  root.append(video);
+  if (session.watermark) showWatermark(root, session.watermark);
+
+  const resume = createResumeStore(session.video.id, session.viewerId);
+  let startAt = Math.min(request.start ?? resume.load() ?? 0, duration || Infinity);
+  let started = false;
+
+  const play = (): void => {
+    if (!started) {
+      started = true;
+      engine?.start(startAt);
+    }
+    // Browsers refuse sound without a click; the play button is still there then.
+    void video.play().catch(() => undefined);
+  };
+  const seek = (seconds: number): void => {
+    const end = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : duration;
+    const target = Math.min(Math.max(0, seconds), end || Infinity);
+    if (!started) {
+      started = true;
+      startAt = target;
+      engine?.start(target);
+    }
+    video.currentTime = target;
+  };
+
+  let retryAfterRefresh = false;
+  const engine = createEngine(video, session.manifestUrl, {
+    onQualities: (qualities) => ui.setQualities(qualities),
+    onError: (error: EngineError) => {
+      if (error === "expired" && !retryAfterRefresh) {
+        // Ask once more before giving up: the host page may have been asleep.
+        retryAfterRefresh = true;
+        keepAlive.refreshNow();
+      }
+      const canRetry = error === "unavailable";
+      reportError(error, messages, canRetry ? () => engine?.recover() : undefined);
+    },
+  });
+  const ui = new PlayerUi({
+    root,
+    video,
+    messages,
+    duration,
+    startAt,
+    allowBareVideo: !session.watermark,
+    onPlay: play,
+    onSeek: seek,
+    onQuality: (index) => engine?.setQuality(index),
+  });
+  if (!engine) {
+    reportError("unsupported", messages);
+    return;
+  }
+  root.dataset.engine = engine.name;
+  trackPosition(video, resume);
+
+  const keepAlive = keepSessionAlive({
+    apiUrl,
+    session,
+    requestToken: () => bridge.requestToken(),
+    onRefreshed: () => {
+      if (!retryAfterRefresh) return;
+      retryAfterRefresh = false;
+      hideMessage(root);
+      engine.recover();
+    },
   });
 
-  if (src) {
-    if (Hls.isSupported()) {
-      const hls = new Hls();
-      hls.loadSource(src);
-      hls.attachMedia(video);
-    } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
-      video.src = src;
-    }
+  const time = () => ({
+    seconds: video.currentTime,
+    duration: Number.isFinite(video.duration) ? video.duration : duration,
+  });
+  for (const event of ["play", "pause", "ended", "seeked"] as const) {
+    video.addEventListener(event, () => bridge.emit(event));
   }
-
-  emitPlayerEvent("ready");
+  video.addEventListener("timeupdate", () => bridge.emit("timeupdate", time()));
+  bridge.announceReady({
+    play,
+    pause: () => video.pause(),
+    getPaused: () => video.paused,
+    mute: () => void (video.muted = true),
+    unmute: () => void (video.muted = false),
+    getMuted: () => video.muted,
+    setVolume: (percent) => void (video.volume = Math.min(1, Math.max(0, percent / 100))),
+    getVolume: () => Math.round(video.volume * 100),
+    getDuration: () => time().duration,
+    setCurrentTime: seek,
+    getCurrentTime: () => video.currentTime,
+    setPlaybackRate: (rate) =>
+      void (video.playbackRate = Math.min(MAX_RATE, Math.max(MIN_RATE, rate))),
+    getPlaybackRate: () => video.playbackRate,
+  });
 }
+
+async function open(request: EmbedRequest, messages: Messages): Promise<void> {
+  try {
+    const session = await createPlaySession(apiUrl, request);
+    hideMessage(root);
+    startPlayer(request, session, messages);
+  } catch (error) {
+    const code = error instanceof PlayError ? error.code : "unavailable";
+    if (!(error instanceof PlayError)) console.error(error);
+    const retry = (): void => void open(request, messages);
+    reportError(code, messages, code === "unavailable" || code === "internal_error" ? retry : undefined);
+    if (code === "video_not_ready") window.setTimeout(retry, PROCESSING_POLL_MS);
+  }
+}
+
+const request = readEmbedRequest(window.location);
+const { lang, messages } = pickLanguage(request.lang, navigator.languages);
+document.documentElement.lang = lang;
+void open(request, messages);

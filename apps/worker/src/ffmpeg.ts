@@ -1,8 +1,9 @@
 import { execFile, spawn } from "node:child_process";
-import { createCipheriv, randomBytes } from "node:crypto";
-import { mkdir, readFile, stat } from "node:fs/promises";
+import { createCipheriv } from "node:crypto";
+import { mkdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { deriveSegmentIv } from "@open-vod/core";
 import { ProcessingError } from "./errors.js";
 
 const execFileAsync = promisify(execFile);
@@ -213,8 +214,10 @@ export async function runFfmpegWithProgress(
 }
 
 export interface ProbeResult {
+  /** Size as it is shown: rotation and non-square pixels are already applied. */
   width: number;
   height: number;
+  /** Average frame rate of the source, not capped. */
   fps: number;
   durationSeconds: number;
   hasAudio: boolean;
@@ -222,91 +225,217 @@ export interface ProbeResult {
 
 interface FfprobeStream {
   codec_type?: string;
+  profile?: string;
+  level?: number;
   width?: number;
   height?: number;
+  sample_aspect_ratio?: string;
   avg_frame_rate?: string;
   r_frame_rate?: string;
   duration?: string;
+  disposition?: { attached_pic?: number };
   tags?: { rotate?: string };
   side_data_list?: Array<{ rotation?: number }>;
 }
 
-/** Runs `ffprobe` on a local media file and returns normalized stream properties. */
-export async function probeMediaFile(filePath: string): Promise<ProbeResult> {
+interface FfprobeOutput {
+  streams?: FfprobeStream[];
+  format?: { duration?: string };
+}
+
+/** Messages FFmpeg prints when the bytes are not a media file it understands. */
+const NOT_MEDIA_RE =
+  /Invalid data found when processing input|moov atom not found|could not find codec parameters|Unknown format/i;
+
+function parseRatio(raw: string | undefined, separator: string): number | undefined {
+  const [numerator, denominator] = (raw ?? "").split(separator).map(Number);
+  if (!numerator || !denominator) return undefined;
+  const value = numerator / denominator;
+  return Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+function parsePositive(raw: string | undefined): number | undefined {
+  const value = Number(raw);
+  return Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+async function runFfprobe(input: string, signal?: AbortSignal): Promise<FfprobeOutput> {
   let stdout: string;
   try {
-    ({ stdout } = await execFileAsync("ffprobe", [
-      "-v",
-      "error",
-      "-print_format",
-      "json",
-      "-show_streams",
-      "-show_format",
-      filePath,
-    ]));
+    ({ stdout } = await execFileAsync(
+      "ffprobe",
+      ["-v", "error", "-print_format", "json", "-show_streams", "-show_format", input],
+      { maxBuffer: 16 * 1024 * 1024, ...(signal ? { signal } : {}) },
+    ));
   } catch (error) {
-    throw new ProcessingError(
-      "invalid_media",
-      `Failed to probe media file: ${error instanceof Error ? error.message : String(error)}`,
-      false,
-    );
+    const stderr = String((error as { stderr?: unknown }).stderr ?? "").trim();
+    // The input may be a presigned URL, which must not end up in logs or error messages.
+    const reason = stderr.replaceAll(input, "the source").split("\n").at(-1) ?? "";
+    if (NOT_MEDIA_RE.test(stderr)) {
+      throw new ProcessingError("invalid_media", "This file is not a video we can read", false);
+    }
+    throw new ProcessingError("source_unavailable", `Could not read the source: ${reason}`, true);
   }
-
-  let parsed: { streams?: FfprobeStream[]; format?: { duration?: string } };
   try {
-    parsed = JSON.parse(stdout) as { streams?: FfprobeStream[]; format?: { duration?: string } };
+    return JSON.parse(stdout) as FfprobeOutput;
   } catch {
-    throw new ProcessingError("invalid_media", "ffprobe returned invalid JSON", false);
+    throw new ProcessingError("invalid_media", "This file is not a video we can read", false);
+  }
+}
+
+/** Reads the whole file once to find its length, for containers that do not state it. */
+async function measureDuration(input: string, signal?: AbortSignal): Promise<number> {
+  let last = 0;
+  await runFfmpegWithProgress(
+    ["-hide_banner", "-nostdin", "-i", input, "-map", "0:v:0", "-c", "copy", "-f", "null", "-"],
+    {
+      signal,
+      throttleMs: 0,
+      onProgress: (update) => {
+        last = Math.max(last, update.outTimeSeconds);
+      },
+    },
+  );
+  return last;
+}
+
+/** Inspects a media file or URL with `ffprobe`. */
+export async function probeMediaFile(input: string, signal?: AbortSignal): Promise<ProbeResult> {
+  const { streams = [], format } = await runFfprobe(input, signal);
+
+  // Cover art of an audio file is reported as a video stream with one picture.
+  const video = streams.find(
+    (stream) => stream.codec_type === "video" && stream.disposition?.attached_pic !== 1,
+  );
+  if (!video?.width || !video.height) {
+    throw new ProcessingError("no_video_stream", "This file has no video in it", false);
   }
 
-  const streams = parsed.streams ?? [];
-  const videoStream = streams.find((s) => s.codec_type === "video");
-  if (!videoStream?.width || !videoStream.height) {
-    throw new ProcessingError("no_video_stream", "Source file contains no video stream", false);
-  }
-
-  const rawRotation =
-    videoStream.side_data_list?.find((d) => d.rotation !== undefined)?.rotation ??
-    videoStream.tags?.rotate ??
-    0;
-  const rotation = Math.abs(Number(rawRotation)) % 360;
+  const pixelAspect = parseRatio(video.sample_aspect_ratio, ":") ?? 1;
+  const displayWidth = Math.round(video.width * pixelAspect);
+  const rotation =
+    Math.abs(
+      Number(
+        video.side_data_list?.find((data) => data.rotation !== undefined)?.rotation ??
+          video.tags?.rotate ??
+          0,
+      ),
+    ) % 180;
   const [width, height] =
-    rotation === 90 || rotation === 270
-      ? [videoStream.height, videoStream.width]
-      : [videoStream.width, videoStream.height];
+    rotation === 90 ? [video.height, displayWidth] : [displayWidth, video.height];
 
-  const rateExpr =
-    videoStream.avg_frame_rate && videoStream.avg_frame_rate !== "0/0"
-      ? videoStream.avg_frame_rate
-      : (videoStream.r_frame_rate ?? "30/1");
-  const [num = 30, den = 1] = rateExpr.split("/").map(Number);
-  const fps = den > 0 ? num / den : num;
-  const durationSeconds = Number(parsed.format?.duration ?? videoStream.duration ?? 0);
+  const durationSeconds =
+    parsePositive(format?.duration) ??
+    parsePositive(video.duration) ??
+    (await measureDuration(input, signal));
 
   return {
     width,
     height,
-    fps: Number.isFinite(fps) && fps > 0 ? Math.min(fps, 60) : 30,
-    durationSeconds: Number.isFinite(durationSeconds) && durationSeconds >= 0 ? durationSeconds : 0,
-    hasAudio: streams.some((s) => s.codec_type === "audio"),
+    fps:
+      parseRatio(video.avg_frame_rate, "/") ?? parseRatio(video.r_frame_rate, "/") ?? 30,
+    durationSeconds,
+    hasAudio: streams.some((stream) => stream.codec_type === "audio"),
   };
+}
+
+const MAX_FRAME_RATE = 60;
+
+const STANDARD_FRAME_RATES: readonly { value: number; expression: string }[] = [
+  { value: 24_000 / 1001, expression: "24000/1001" },
+  { value: 24, expression: "24" },
+  { value: 25, expression: "25" },
+  { value: 30_000 / 1001, expression: "30000/1001" },
+  { value: 30, expression: "30" },
+  { value: 48, expression: "48" },
+  { value: 50, expression: "50" },
+  { value: 60_000 / 1001, expression: "60000/1001" },
+  { value: 60, expression: "60" },
+];
+
+/**
+ * Picks the constant frame rate of every rendition. Phones and screen recorders write a variable
+ * rate, which would put keyframes at uneven times, so odd rates go up to the next standard one.
+ */
+export function selectFrameRate(sourceFps: number): { value: number; expression: string } {
+  const fps = Math.min(sourceFps, MAX_FRAME_RATE);
+  const exact = STANDARD_FRAME_RATES.find((rate) => Math.abs(rate.value - fps) / fps < 0.0005);
+  if (exact) return exact;
+  if (fps < 20) {
+    // Slides and screen recordings: extra frames would only cost time.
+    const value = Math.max(1, Math.ceil(fps - 0.01));
+    return { value, expression: String(value) };
+  }
+  return (
+    STANDARD_FRAME_RATES.find((rate) => Number.isInteger(rate.value) && rate.value >= fps - 0.1) ??
+    STANDARD_FRAME_RATES.at(-1)!
+  );
 }
 
 interface LadderRung {
   name: string;
+  /** Longest and shortest side of the box the picture must fit in, whatever its orientation. */
+  longSide: number;
   shortSide: number;
-  maxrate: string;
-  bufsize: string;
+  maxrateKbps: number;
 }
 
-const DEFAULT_LADDER: readonly LadderRung[] = [
-  { name: "360p", shortSide: 360, maxrate: "800k", bufsize: "1600k" },
-  { name: "480p", shortSide: 480, maxrate: "1400k", bufsize: "2800k" },
-  { name: "720p", shortSide: 720, maxrate: "2800k", bufsize: "5600k" },
-  { name: "1080p", shortSide: 1080, maxrate: "5000k", bufsize: "10000k" },
+export const DEFAULT_LADDER: readonly LadderRung[] = [
+  { name: "360p", longSide: 640, shortSide: 360, maxrateKbps: 800 },
+  { name: "480p", longSide: 854, shortSide: 480, maxrateKbps: 1400 },
+  { name: "720p", longSide: 1280, shortSide: 720, maxrateKbps: 2800 },
+  { name: "1080p", longSide: 1920, shortSide: 1080, maxrateKbps: 5000 },
 ];
 
-const even = (n: number): number => Math.max(2, Math.round(n / 2) * 2);
+/** A source this much larger than the rung below it gets a rendition at its own size. */
+const SOURCE_RUNG_MIN_GAIN = 1.1;
+
+export interface TranscodeTarget {
+  name: string;
+  width: number;
+  height: number;
+  maxrateKbps: number;
+  bufsizeKbps: number;
+}
+
+const even = (value: number): number => Math.max(2, Math.round(value / 2) * 2);
+
+/** Chooses the renditions of a source: every rung it fills, never larger than the source. */
+export function selectTranscodeLadder(
+  source: Pick<ProbeResult, "width" | "height">,
+): TranscodeTarget[] {
+  const long = Math.max(source.width, source.height);
+  const short = Math.min(source.width, source.height);
+  const isPortrait = source.height > source.width;
+
+  const target = (name: string, scale: number, maxrateKbps: number): TranscodeTarget => {
+    const scaledLong = even(long * scale);
+    const scaledShort = even(short * scale);
+    return {
+      name,
+      width: isPortrait ? scaledShort : scaledLong,
+      height: isPortrait ? scaledLong : scaledShort,
+      maxrateKbps,
+      bufsizeKbps: maxrateKbps * 2,
+    };
+  };
+  const fitScale = (rung: LadderRung): number =>
+    Math.min(rung.longSide / long, rung.shortSide / short);
+
+  const targets = DEFAULT_LADDER.filter((rung) => fitScale(rung) <= 1).map((rung) =>
+    target(rung.name, fitScale(rung), rung.maxrateKbps),
+  );
+  const next = DEFAULT_LADDER[targets.length];
+  const top = targets.at(-1);
+  const topScale = top ? Math.max(top.width, top.height) / long : 0;
+  if (next && topScale * SOURCE_RUNG_MIN_GAIN < 1) {
+    // The source falls between two rungs: keep its own size, with a proportional bitrate.
+    const pixelShare = (long * short) / (next.longSide * next.shortSide);
+    const maxrateKbps = Math.max(300, Math.round((next.maxrateKbps * pixelShare) / 50) * 50);
+    targets.push(target(`${even(short)}p`, 1, maxrateKbps));
+  }
+  return targets;
+}
 
 export interface EncodedRenditionFile {
   name: string;
@@ -317,70 +446,55 @@ export interface EncodedRenditionFile {
   hasAudio: boolean;
 }
 
-export function selectTranscodeLadder(probe: ProbeResult): Array<{
-  name: string;
-  width: number;
-  height: number;
-  maxrate: string;
-  bufsize: string;
-}> {
-  const short = Math.min(probe.width, probe.height);
-  const fitting = DEFAULT_LADDER.filter((rung) => rung.shortSide <= short);
-  const selected =
-    fitting.length > 0
-      ? fitting
-      : [{ name: `${even(short)}p`, shortSide: even(short), maxrate: "800k", bufsize: "1600k" }];
-
-  return selected.map((rung) => {
-    const scale = rung.shortSide / short;
-    const width = probe.width >= probe.height ? even(probe.width * scale) : rung.shortSide;
-    const height = probe.width >= probe.height ? rung.shortSide : even(probe.height * scale);
-    return {
-      name: rung.name,
-      width,
-      height,
-      maxrate: rung.maxrate,
-      bufsize: rung.bufsize,
-    };
-  });
-}
-
-/**
- * Transcodes a source video into aligned H.264/AAC MP4 renditions in one FFmpeg
- * pass while streaming progress via `-progress pipe:1`.
- */
-export async function transcodeMediaToRenditions(params: {
+export interface TranscodeParams {
   sourcePath: string;
   outputDir: string;
   probe: ProbeResult;
-  signal?: AbortSignal | undefined;
-  onProgress?: ((percent: number) => void | Promise<void>) | undefined;
-}): Promise<EncodedRenditionFile[]> {
-  const { sourcePath, outputDir, probe, signal, onProgress } = params;
-  await mkdir(outputDir, { recursive: true });
+  preset?: string | undefined;
+}
+
+/** Builds one FFmpeg command that decodes once and encodes every rendition. */
+export function buildTranscodeCommand(params: TranscodeParams): {
+  args: string[];
+  outputs: EncodedRenditionFile[];
+} {
+  const { sourcePath, outputDir, probe, preset = "veryfast" } = params;
   const ladder = selectTranscodeLadder(probe);
-  const fps = Math.min(probe.fps, 60);
-  const gop = Math.max(1, Math.round(fps * 2));
+  const frameRate = selectFrameRate(probe.fps);
+  const gop = Math.max(1, Math.round(frameRate.value * 2));
 
-  const args: string[] = ["-hide_banner", "-nostdin", "-y", "-i", sourcePath];
-  const outputs: EncodedRenditionFile[] = [];
+  const splits = ladder.map((_, index) => `[s${index}]`).join("");
+  const scales = ladder
+    .map(
+      (rung, index) =>
+        `[s${index}]scale=${rung.width}:${rung.height}:flags=bicubic,setsar=1[v${index}]`,
+    )
+    .join(";");
+  const args = [
+    "-hide_banner",
+    "-nostdin",
+    "-y",
+    "-i",
+    sourcePath,
+    "-filter_complex",
+    `[0:v:0]fps=${frameRate.expression},split=${ladder.length}${splits};${scales}`,
+  ];
 
-  if (ladder.length === 1) {
-    const rung = ladder[0]!;
-    const outFile = join(outputDir, `${rung.name}.mp4`);
-    const filters = [`scale=${rung.width}:${rung.height}`];
-    if (probe.fps > 60) filters.push("fps=60");
-
+  const outputs = ladder.map((rung, index): EncodedRenditionFile => {
+    const filePath = join(outputDir, `${rung.name}.mp4`);
     args.push(
       "-map",
-      "0:v:0",
+      `[v${index}]`,
       ...(probe.hasAudio ? ["-map", "0:a:0"] : []),
-      "-vf",
-      filters.join(","),
+      // Phones store where a video was taken; none of that belongs in the renditions.
+      "-map_metadata",
+      "-1",
+      "-map_chapters",
+      "-1",
       "-c:v",
       "libx264",
       "-preset",
-      "veryfast",
+      preset,
       "-profile:v",
       "high",
       "-pix_fmt",
@@ -388,111 +502,121 @@ export async function transcodeMediaToRenditions(params: {
       "-crf",
       "23",
       "-maxrate",
-      rung.maxrate,
+      `${rung.maxrateKbps}k`,
       "-bufsize",
-      rung.bufsize,
+      `${rung.bufsizeKbps}k`,
       "-g",
-      String(gop),
-      "-keyint_min",
       String(gop),
       "-sc_threshold",
       "0",
       "-force_key_frames",
       "expr:gte(t,n_forced*2)",
-      ...(probe.hasAudio ? ["-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000"] : []),
+      ...(probe.hasAudio
+        ? [
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-ac",
+            "2",
+            "-ar",
+            "48000",
+            // Fills gaps in the sound, so it stays in step with the picture.
+            "-af",
+            "aresample=async=1:first_pts=0",
+          ]
+        : []),
       "-movflags",
       "+faststart",
-      outFile,
+      filePath,
     );
-    outputs.push({
+    return {
       name: rung.name,
-      filePath: outFile,
+      filePath,
       width: rung.width,
       height: rung.height,
-      frameRate: fps,
+      frameRate: frameRate.value,
       hasAudio: probe.hasAudio,
-    });
-  } else {
-    const preFilter = probe.fps > 60 ? "fps=60," : "";
-    const splitOutputs = ladder.map((_, i) => `[v${i}]`).join("");
-    const scaleFilters = ladder
-      .map((rung, i) => `[v${i}]scale=${rung.width}:${rung.height}[out${i}]`)
-      .join(";");
-    args.push(
-      "-filter_complex",
-      `[0:v:0]${preFilter}split=${ladder.length}${splitOutputs};${scaleFilters}`,
-    );
+    };
+  });
+  return { args, outputs };
+}
 
-    for (const [i, rung] of ladder.entries()) {
-      const outFile = join(outputDir, `${rung.name}.mp4`);
-      args.push(
-        "-map",
-        `[out${i}]`,
-        ...(probe.hasAudio ? ["-map", "0:a:0"] : []),
-        "-c:v",
-        "libx264",
-        "-preset",
-        "veryfast",
-        "-profile:v",
-        "high",
-        "-pix_fmt",
-        "yuv420p",
-        "-crf",
-        "23",
-        "-maxrate",
-        rung.maxrate,
-        "-bufsize",
-        rung.bufsize,
-        "-g",
-        String(gop),
-        "-keyint_min",
-        String(gop),
-        "-sc_threshold",
-        "0",
-        "-force_key_frames",
-        "expr:gte(t,n_forced*2)",
-        ...(probe.hasAudio ? ["-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000"] : []),
-        "-movflags",
-        "+faststart",
-        outFile,
-      );
-      outputs.push({
-        name: rung.name,
-        filePath: outFile,
-        width: rung.width,
-        height: rung.height,
-        frameRate: fps,
-        hasAudio: probe.hasAudio,
-      });
-    }
-  }
-
+/** Transcodes a source into H.264/AAC MP4 renditions whose keyframes line up. */
+export async function transcodeMediaToRenditions(
+  params: TranscodeParams & {
+    signal?: AbortSignal | undefined;
+    onProgress?: ((percent: number) => void | Promise<void>) | undefined;
+  },
+): Promise<EncodedRenditionFile[]> {
+  const { outputDir, probe, signal, onProgress } = params;
+  await mkdir(outputDir, { recursive: true });
+  const { args, outputs } = buildTranscodeCommand(params);
   await runFfmpegWithProgress(args, {
     durationSeconds: probe.durationSeconds,
     signal,
     onProgress: onProgress ? (update) => onProgress(update.percent) : undefined,
   });
-
   return outputs;
+}
+
+/** The RFC 6381 codec string of an H.264 stream, from its real profile and level. */
+export function h264CodecString(profile: string | undefined, level: number | undefined): string {
+  const profiles: Record<string, string> = {
+    "Constrained Baseline": "42E0",
+    Baseline: "4200",
+    Main: "4D40",
+    High: "6400",
+  };
+  const prefix = profiles[profile ?? ""] ?? "6400";
+  return `avc1.${prefix}${(level && level > 0 ? level : 40).toString(16).toUpperCase().padStart(2, "0")}`;
 }
 
 export interface PackagedRenditionResult {
   name: string;
   width: number;
   height: number;
+  frameRate: number;
   bandwidth: number;
   averageBandwidth: number;
   codecs: string;
+  segments: number;
   playlistTemplate: string;
-  segments: Array<{ filename: string; encryptedBytes: Buffer }>;
 }
 
-const KEY_URI_PLACEHOLDER = "{{KEY_URI}}";
+interface PlaylistSegment {
+  filename: string;
+  durationSeconds: number;
+  extinf: string;
+}
+
+function parseMediaPlaylist(playlist: string): { header: string[]; segments: PlaylistSegment[] } {
+  const header: string[] = [];
+  const segments: PlaylistSegment[] = [];
+  let extinf: string | undefined;
+  for (const line of playlist.split(/\r?\n/)) {
+    if (line.startsWith("#EXTINF:")) {
+      extinf = line;
+    } else if (line.startsWith("#EXT-X-ENDLIST") || line.trim() === "") {
+      continue;
+    } else if (line.startsWith("#")) {
+      header.push(line);
+    } else if (extinf !== undefined) {
+      const durationSeconds = Number.parseFloat(extinf.slice("#EXTINF:".length));
+      segments.push({ filename: line.trim(), durationSeconds, extinf });
+      extinf = undefined;
+    }
+  }
+  return { header, segments };
+}
+
+const SEGMENT_UPLOAD_CONCURRENCY = 6;
 
 /**
- * Segments a clean rendition into 6-second MPEG-TS chunks using FFmpeg (`-progress pipe:1`),
- * encrypts every segment with AES-128-CBC + PKCS#7, and returns the playlist template
- * with a key placeholder (never embedding key bytes or key URLs in storage).
+ * Cuts a clean rendition into 6-second MPEG-TS segments and encrypts each one with AES-128-CBC.
+ * Segments are handed to `onSegment` one by one instead of being collected, so a video of
+ * several hours does not have to fit in memory. The playlist template names each key by its
+ * index only: the API turns it into a URL for every playback session.
  */
 export async function packageRenditionToHls(params: {
   inputPath: string;
@@ -500,24 +624,18 @@ export async function packageRenditionToHls(params: {
   name: string;
   width: number;
   height: number;
+  frameRate: number;
   hasAudio: boolean;
   durationSeconds?: number | undefined;
-  contentKey: Buffer;
+  /** How many segments share a key. 0 uses one key for the whole video. */
+  rotationSegments: number;
+  /** Returns the keys for this many segments. Called once, before anything is encrypted. */
+  loadContentKeys: (segmentCount: number) => Promise<Buffer[]>;
+  onSegment: (filename: string, encryptedBytes: Buffer) => Promise<void>;
   signal?: AbortSignal | undefined;
   onProgress?: ((percent: number) => void | Promise<void>) | undefined;
 }): Promise<PackagedRenditionResult> {
-  const {
-    inputPath,
-    workDir,
-    name,
-    width,
-    height,
-    hasAudio,
-    durationSeconds,
-    contentKey,
-    signal,
-    onProgress,
-  } = params;
+  const { inputPath, workDir, name, rotationSegments, signal, onProgress } = params;
   await mkdir(workDir, { recursive: true });
   const rawPlaylist = join(workDir, "raw.m3u8");
 
@@ -543,118 +661,125 @@ export async function packageRenditionToHls(params: {
       rawPlaylist,
     ],
     {
-      durationSeconds,
+      durationSeconds: params.durationSeconds,
       signal,
-      onProgress: onProgress ? (update) => onProgress(update.percent) : undefined,
+      // Cutting is the short part of the work; encrypting and uploading is the rest.
+      onProgress: onProgress ? (update) => onProgress(update.percent * 0.2) : undefined,
     },
   );
 
-  const lines = (await readFile(rawPlaylist, "utf8")).split("\n");
-  const iv = randomBytes(16);
-  const ivHex = iv.toString("hex");
-  const outputLines: string[] = [];
-  const segments: Array<{ filename: string; encryptedBytes: Buffer }> = [];
-
-  let keyInserted = false;
-  let peakBitrate = 0;
-  let totalBits = 0;
-  let totalDuration = 0;
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i] ?? "";
-    if (line.startsWith("#EXTINF:")) {
-      if (!keyInserted) {
-        outputLines.push(`#EXT-X-KEY:METHOD=AES-128,URI="${KEY_URI_PLACEHOLDER}",IV=0x${ivHex}`);
-        keyInserted = true;
-      }
-      const segmentDuration = Number.parseFloat(line.slice("#EXTINF:".length));
-      const filename = (lines[i + 1] ?? "").trim();
-      if (!filename || !(segmentDuration > 0)) {
-        outputLines.push(line);
-        continue;
-      }
-
-      const plainPath = join(workDir, filename);
-      const plainBytes = await readFile(plainPath);
-      const cipher = createCipheriv("aes-128-cbc", contentKey, iv);
-      const encryptedBytes = Buffer.concat([cipher.update(plainBytes), cipher.final()]);
-
-      const segStat = await stat(plainPath);
-      const bits = Math.max(encryptedBytes.length, segStat.size) * 8;
-      peakBitrate = Math.max(peakBitrate, bits / segmentDuration);
-      totalBits += bits;
-      totalDuration += segmentDuration;
-
-      segments.push({ filename, encryptedBytes });
-      outputLines.push(line);
-      outputLines.push(filename);
-      i += 1;
-    } else if (line.length > 0 || i < lines.length - 1) {
-      outputLines.push(line);
-    }
-  }
-
+  const { header, segments } = parseMediaPlaylist(await readFile(rawPlaylist, "utf8"));
   if (segments.length === 0) {
-    throw new ProcessingError("package_no_segments", "FFmpeg produced zero HLS segments", true);
+    throw new ProcessingError("package_no_segments", "FFmpeg produced no segments", true);
   }
+
+  const contentKeys = await params.loadContentKeys(segments.length);
+  const keyIndexOf = (segmentIndex: number): number =>
+    rotationSegments > 0 ? Math.floor(segmentIndex / rotationSegments) : 0;
+  const ivs = contentKeys.map((key, index) => deriveSegmentIv(key, name, index));
+
+  const sizes = new Array<number>(segments.length).fill(0);
+  let nextIndex = 0;
+  let finished = 0;
+  const encryptNext = async (): Promise<void> => {
+    while (nextIndex < segments.length) {
+      const index = nextIndex++;
+      if (signal?.aborted) {
+        throw new ProcessingError("job_aborted", "Packaging was stopped", true);
+      }
+      const segment = segments[index]!;
+      const keyIndex = keyIndexOf(index);
+      const plainPath = join(workDir, segment.filename);
+      const cipher = createCipheriv("aes-128-cbc", contentKeys[keyIndex]!, ivs[keyIndex]!);
+      const encrypted = Buffer.concat([cipher.update(await readFile(plainPath)), cipher.final()]);
+      sizes[index] = encrypted.length;
+      await params.onSegment(segment.filename, encrypted);
+      await rm(plainPath, { force: true });
+      finished += 1;
+      await onProgress?.(20 + (finished / segments.length) * 80);
+    }
+  };
+  await Promise.all(Array.from({ length: SEGMENT_UPLOAD_CONCURRENCY }, encryptNext));
+
+  const lines = [...header];
+  let totalBits = 0;
+  let totalSeconds = 0;
+  let peakBitrate = 0;
+  for (const [index, segment] of segments.entries()) {
+    const keyIndex = keyIndexOf(index);
+    if (index === 0 || keyIndex !== keyIndexOf(index - 1)) {
+      lines.push(
+        `#EXT-X-KEY:METHOD=AES-128,URI="{{KEY_URI:${keyIndex}}}",IV=0x${ivs[keyIndex]!.toString("hex")}`,
+      );
+    }
+    lines.push(segment.extinf, segment.filename);
+    const bits = sizes[index]! * 8;
+    totalBits += bits;
+    totalSeconds += segment.durationSeconds;
+    peakBitrate = Math.max(peakBitrate, bits / segment.durationSeconds);
+  }
+  lines.push("#EXT-X-ENDLIST", "");
+
+  const { streams = [] } = await runFfprobe(inputPath, signal);
+  const video = streams.find((stream) => stream.codec_type === "video");
+  const codecs = [h264CodecString(video?.profile, video?.level)];
+  if (params.hasAudio) codecs.push("mp4a.40.2");
 
   return {
     name,
-    width,
-    height,
+    width: params.width,
+    height: params.height,
+    frameRate: params.frameRate,
     bandwidth: Math.ceil(peakBitrate),
-    averageBandwidth: Math.ceil(totalBits / totalDuration),
-    codecs: hasAudio ? "avc1.64001f,mp4a.40.2" : "avc1.64001f",
-    playlistTemplate: `${outputLines.join("\n").trimEnd()}\n`,
-    segments,
+    averageBandwidth: Math.ceil(totalBits / totalSeconds),
+    codecs: codecs.join(","),
+    segments: segments.length,
+    playlistTemplate: lines.join("\n"),
   };
 }
 
-/** Captures JPEG and WebP poster frames at 10% of the video duration. */
+/** Where the poster comes from: far enough in to skip a black first frame or a title card. */
+const POSTER_POSITION = 0.1;
+
+/** Captures one frame at 10% of the duration as JPEG and WebP. */
 export async function extractPosterFrames(params: {
-  sourcePath: string;
+  /** A local file or a URL; only the part around the frame is read. */
+  input: string;
   outputDir: string;
   durationSeconds?: number | undefined;
   signal?: AbortSignal | undefined;
-  onProgress?: ((percent: number) => void | Promise<void>) | undefined;
 }): Promise<{ jpegPath: string; webpPath: string }> {
-  const { sourcePath, outputDir, durationSeconds, signal, onProgress } = params;
+  const { input, outputDir, durationSeconds, signal } = params;
   await mkdir(outputDir, { recursive: true });
-  const seekSeconds =
-    durationSeconds !== undefined && durationSeconds > 0
-      ? Math.max(0, durationSeconds * 0.1)
-      : 0;
   const jpegPath = join(outputDir, "poster.jpg");
   const webpPath = join(outputDir, "poster.webp");
-
   await runFfmpegWithProgress(
     [
       "-hide_banner",
       "-nostdin",
       "-y",
       "-ss",
-      seekSeconds.toFixed(3),
+      ((durationSeconds ?? 0) * POSTER_POSITION).toFixed(3),
       "-i",
-      sourcePath,
+      input,
+      "-map",
+      "0:v:0",
       "-frames:v",
       "1",
       "-q:v",
-      "2",
+      "3",
       jpegPath,
+      "-map",
+      "0:v:0",
       "-frames:v",
       "1",
       "-c:v",
       "libwebp",
       "-quality",
-      "85",
+      "82",
       webpPath,
     ],
-    {
-      durationSeconds: 1,
-      signal,
-      onProgress: onProgress ? (update) => onProgress(update.percent) : undefined,
-    },
+    { signal },
   );
-
   return { jpegPath, webpPath };
 }

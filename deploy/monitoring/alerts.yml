@@ -1,0 +1,25 @@
+groups:
+  - name: open-vod
+    rules:
+      - alert: OpenVodApiDown
+        expr: absent(up{job="open-vod"} == 1)
+        for: 2m
+        annotations:
+          summary: No open-vod API answers, so nobody can start a video.
+      - alert: OpenVodJobsFail
+        expr: max(increase(openvod_failed_jobs_total{job="open-vod"}[30m])) >= 1
+        annotations:
+          summary: A video could not be processed. The dashboard shows which one and why.
+      - alert: OpenVodQueueStuck
+        # Something is waiting and nothing is running: the workers are probably down.
+        expr: >
+          sum(max by (queue) (openvod_queued_jobs{job="open-vod"})) > 0
+          and sum(max by (queue) (openvod_active_jobs{job="open-vod"})) == 0
+        for: 10m
+        annotations:
+          summary: Jobs are waiting but no worker takes them.
+      - alert: OpenVodManyRefusedTokens
+        expr: sum(rate(openvod_rejected_tokens_total{job="open-vod"}[10m])) > 1
+        for: 10m
+        annotations:
+          summary: Many playback requests carry a bad token. Check the clock of the signing server, or look for abuse in the key request logs.

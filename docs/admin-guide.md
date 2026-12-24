@@ -1,0 +1,99 @@
+# Admin guide
+
+## The first owner
+
+A new instance has no account and no default password. Create the first owner on the server:
+
+```sh
+docker compose exec api open-vod create-owner you@example.com
+```
+
+It prints a link that works once, within 24 hours, to choose a password. Without any password sign-in, an [identity provider](identity-providers.md) can bring the first owner instead: the first person whose group is mapped to `owner` becomes one.
+
+## People and roles
+
+| | Editor | Owner |
+| --- | --- | --- |
+| Upload, rename, move, replace and delete videos | ✓ | ✓ |
+| Collections, previews, embed codes | ✓ | ✓ |
+| Library settings and the embed secret | | ✓ |
+| API keys | | ✓ |
+| People and their roles | | ✓ |
+
+**Invite someone:** open **Users → Add user**, enter the email address and the role, and send them the link yourself; open-vod sends no email. The link works once, within 48 hours. Instead of using it, they can also sign in through an identity provider with the same, verified address.
+
+**Change or remove someone** on the same page. Removing ends their sessions at once. The last owner cannot be removed or become an editor. When a role is managed by an identity provider, change the person's groups there.
+
+**Forgotten password:**
+
+```sh
+docker compose exec api open-vod reset-password dana@example.com
+```
+
+This signs them out everywhere and prints a link, valid for 24 hours.
+
+**Identity provider down and no password sign-in:** `open-vod sign-in-link you@example.com` prints a link that signs in once, within 15 minutes.
+
+## Videos
+
+Drop files on the **Videos** page. Big files go straight to the storage in parts, and an interrupted upload continues when you choose the same file again on the video's page.
+
+| Status | Meaning |
+| --- | --- |
+| No file yet | |
+| Uploading | The file is on its way |
+| Waiting to be processed | A worker takes it when it is free |
+| Processing | Being checked, encoded and encrypted, with a percentage |
+| Ready | Can be played |
+| Failed | See the reason on the video's page, then try again or upload another file |
+
+- **Replace the file:** open the video and choose a new one. Viewers keep the old version until the new one is ready. The embed code stays the same.
+- **Repackage:** encrypts the video again with new keys, without encoding. Use it when a key may have leaked, or after changing `KEY_ROTATION_SEGMENTS`.
+- **Delete:** playback stops at once. The files are removed after 7 days, or what `DELETED_VIDEO_RETENTION` says.
+
+open-vod makes 360p, 480p, 720p and 1080p versions, as far as the source is large enough. It never enlarges a video.
+
+## Settings
+
+- **Sites that may embed the player:** one address per line, such as `https://learn.example.com`. While the list is empty, no site can show the player. The dashboard's own preview always works.
+- **Show watermarks:** shows the text from each viewer's token over the video.
+- **Embed secret:** for the server that signs [embed tokens](embedding.md).
+
+## API keys
+
+| Scope | Can | Use it for |
+| --- | --- | --- |
+| `full` | Everything an editor can do | Imports, a CMS that manages videos |
+| `playback` | Only create playback sessions | A backend of a mobile app |
+
+A key is shown once, when it is created. No key can manage people, keys or settings.
+
+## Command line
+
+`open-vod` is in the API container:
+
+```sh
+docker compose exec api open-vod --help
+```
+
+### Import a folder
+
+```sh
+docker compose run --rm -v /srv/videos:/videos:ro \
+  -e OPEN_VOD_API_KEY=ovk_… \
+  api open-vod import /videos --collections
+```
+
+- `--collections` turns folders into collections.
+- `--mapping <file>` writes a `.csv` or `.json` list of files and their video IDs. The folder of that file must be writable.
+- `--parallel <n>` sets how many files and parts to send at once, 4 by default.
+
+Run the same command again after an interruption: finished files are skipped, and half-sent ones continue. Imports wait behind videos that people upload in the dashboard.
+
+### Create a key in a script
+
+```sh
+KEY=$(docker compose exec -T api open-vod create-api-key "LMS backend" --scope playback --expires-in 365d)
+```
+
+Only the key goes to standard output.

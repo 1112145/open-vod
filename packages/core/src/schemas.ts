@@ -11,6 +11,12 @@ export const VideoStatusSchema = z.enum([
 ]);
 export type VideoStatus = z.infer<typeof VideoStatusSchema>;
 
+/** A version begins when its source is complete, so it never waits for an upload. */
+export type VideoVersionStatus = Extract<
+  VideoStatus,
+  "uploaded" | "processing" | "ready" | "failed"
+>;
+
 export const RoleSchema = z.enum(["owner", "editor"]);
 export type Role = z.infer<typeof RoleSchema>;
 
@@ -68,6 +74,7 @@ export const JobStatusSchema = z.enum([
 ]);
 export type JobStatus = z.infer<typeof JobStatusSchema>;
 
+/** A clean (unencrypted, private) rendition that packaging and image jobs read. */
 export const RenditionInputSchema = z.object({
   name: z.string().min(1),
   key: z.string().min(1),
@@ -77,6 +84,19 @@ export const RenditionInputSchema = z.object({
   hasAudio: z.boolean().default(true),
 });
 export type RenditionInput = z.infer<typeof RenditionInputSchema>;
+
+/** A packaged rendition: everything the API needs to write the master playlist. */
+export const PackagedRenditionSchema = z.object({
+  name: z.string().min(1),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  frameRate: z.number().positive().optional(),
+  bandwidth: z.number().int().positive(),
+  averageBandwidth: z.number().int().positive(),
+  codecs: z.string().min(1),
+  segments: z.number().int().positive(),
+});
+export type PackagedRendition = z.infer<typeof PackagedRenditionSchema>;
 
 export const ProbeJobDataSchema = z.object({
   jobId: z.string().uuid(),
@@ -111,7 +131,8 @@ export const PackageJobDataSchema = z.object({
   version: z.number().int().positive().default(1),
   renditions: z.array(RenditionInputSchema).min(1),
   durationSeconds: z.number().nonnegative().optional(),
-  keyRotationSegments: z.number().int().nonnegative().default(0),
+  /** Overrides the library setting and KEY_ROTATION_SEGMENTS. */
+  keyRotationSegments: z.number().int().nonnegative().optional(),
   markVideoReady: z.boolean().default(true),
 });
 export type PackageJobData = z.infer<typeof PackageJobDataSchema>;

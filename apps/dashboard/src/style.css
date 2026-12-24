@@ -52,3 +52,30 @@
     @apply bg-background text-foreground antialiased;
   }
 }
+
+@layer components {
+  .field {
+    @apply h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60;
+  }
+  .label {
+    @apply mb-1.5 block text-sm font-medium;
+  }
+  .hint {
+    @apply mt-1.5 text-xs text-muted-foreground;
+  }
+  .panel {
+    @apply rounded-lg border bg-card text-card-foreground shadow-xs;
+  }
+  .table-list {
+    @apply w-full text-left text-sm;
+  }
+  .table-list th {
+    @apply border-b px-4 py-2.5 text-xs font-medium text-muted-foreground;
+  }
+  .table-list td {
+    @apply border-b px-4 py-3 align-middle;
+  }
+  .table-list tr:last-child td {
+    @apply border-b-0;
+  }
+}

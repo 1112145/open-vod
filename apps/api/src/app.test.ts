@@ -1,4 +1,3 @@
-import { createCdnClient } from "@open-vod/core";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
 import { createEmptyMetricsSnapshot } from "./metrics.js";
@@ -54,15 +53,17 @@ describe("API health, readiness, and metrics endpoints", () => {
     expect(body).toContain("openvod_rejected_tokens_total");
   });
 
-  it("accepts configured CDN drivers on app creation", async () => {
-    const cdn = createCdnClient({
-      driver: "cloudflare",
-      baseUrl: "https://media.example.com",
-      s3Endpoint: "https://account123.r2.cloudflarestorage.com",
-    });
-    const app = createApp({ checkDb: async () => true, cdn });
+  it("reports the service and its version on /v1", async () => {
+    const app = createApp({ checkDb: async () => true });
     const res = await app.request("/v1");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ service: "open-vod", version: "0.1.0" });
+  });
+
+  it("answers unknown addresses with an error code", async () => {
+    const app = createApp({ checkDb: async () => true });
+    const res = await app.request("/nope");
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ error: { code: "not_found" } });
   });
 });

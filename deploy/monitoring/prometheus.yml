@@ -1,0 +1,14 @@
+# An example. Prometheus must be in the same network as the API, for example open-vod_default.
+global:
+  scrape_interval: 30s
+
+rule_files:
+  - alerts.yml
+
+scrape_configs:
+  - job_name: open-vod
+    dns_sd_configs:
+      # Finds every replica of the API container.
+      - names: [api]
+        type: A
+        port: 3000

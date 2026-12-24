@@ -8,9 +8,10 @@
     "open-vod": "./dist/index.js"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
+    "test": "vitest run",
     "migrate": "tsx --conditions=development src/index.ts migrate"
   },
   "dependencies": {

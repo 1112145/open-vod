@@ -1,0 +1,60 @@
+# Security model
+
+## In one sentence
+
+open-vod makes it hard to watch without permission and to download with ordinary tools, but **it cannot stop a viewer who may watch a video from keeping a copy.** AES-128 HLS is not DRM.
+
+## What happens when someone presses play
+
+1. Your server signs an **embed token** for one video and one viewer, with the library's embed secret.
+2. The player exchanges it for a **playback session**. The API checks the signature, the expiry and the video.
+3. Playlists are written for this session. Segments are encrypted and come from the CDN.
+4. The **key server** gives out the content key, only for a valid session of this video, and logs the request.
+
+Content keys are stored in the database only, encrypted with the master key. They are never written to a bucket.
+
+## What it stops
+
+| Attempt | Why it fails |
+| --- | --- |
+| Opening the storage or CDN address of a segment | It is encrypted |
+| Changing the video, viewer or watermark in the embed address | The token is signed |
+| Sharing an embed address | It stops working when the token expires. Until then it works, so keep tokens short |
+| Embedding the player on another site | Browsers refuse to show it outside the allowed origins |
+| Stealing the storage bucket or a CDN log | Neither contains keys |
+| Stealing a database backup | Keys in it are encrypted with the master key |
+
+## What it does not stop
+
+| Attempt | What helps |
+| --- | --- |
+| Recording the screen | The watermark shows whose session it was |
+| A downloader that runs inside a real session, or takes the playlist address from the browser's tools | The key limit per session, short sessions and the logs make it visible, not impossible. Strict mode, planned for v0.2, makes it harder |
+| Hiding the watermark with the browser's tools | A viewer can do that. It deters casual leaks |
+| Reading the key out of the browser's memory | Only DRM such as Widevine or FairPlay answers this |
+| Pretending to be an allowed site outside a browser | Origins are a rule for browsers. The token is what protects the video |
+
+If a contract requires DRM, open-vod is not enough today. The clean renditions are kept so that DRM can be added later without encoding again.
+
+## Your part
+
+- **Embed secret.** Whoever has it can watch everything. Sign on your server, never in a browser or an app.
+- **Token lifetime.** The player can ask your page for a new token, so [one hour or less](embedding.md#long-videos) works for long videos too. Check in your own system that the viewer still has access each time you sign one.
+- **API keys.** Give a backend that only plays videos the scope `playback`.
+- **Master key.** Store it [apart from the backups](backup-restore.md).
+- **Private bucket.** Never public. It holds the videos unencrypted.
+- **Host names.** Give the player, the dashboard and the API one each, over HTTPS.
+- **`/metrics`.** Block it in your proxy.
+- **Viewer IDs and watermarks.** They are personal data and are stored with each session for 90 days. An internal ID works as well as an email address.
+
+## Dashboard accounts
+
+- Passwords have at least 12 characters and are stored with Argon2id.
+- Five wrong passwords within 15 minutes lock an account for 15 minutes. One address may fail 50 times.
+- Sessions live on the server and end when someone signs out, changes their password or is removed. The cookie is `HttpOnly`, `Secure` and `SameSite=Lax`.
+- Tokens, API keys and links are stored as hashes only.
+- There is no two-factor sign-in for passwords yet; it is planned for v0.2. Use an [identity provider](identity-providers.md) that has it.
+
+## Reporting a problem
+
+Please do not open a public issue. Use **Report a vulnerability** on the [Security tab](https://github.com/1112145/open-vod/security) of the repository. If you do not see that button, open an issue that only asks for a private contact, without any details.
