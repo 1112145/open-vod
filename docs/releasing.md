@@ -1,0 +1,33 @@
+# Releasing
+
+A tag such as `v0.1.0` starts [`release.yml`](../.github/workflows/release.yml). It publishes the images `open-vod-api`, `-worker`, `-dashboard` and `-player` for amd64 and arm64 on GHCR, with an SBOM, and signs them with cosign.
+
+## Before the tag
+
+1. CI is green on `main`.
+2. Someone ran the [device checks](compatibility.md#checking-a-device-by-hand) on macOS, iOS and Android.
+3. The storage tests ran against [R2 and S3](development.md#storage-tests-against-the-cloud).
+4. The quickstart takes less than five minutes on a machine that never had open-vod.
+5. [`CHANGELOG.md`](../CHANGELOG.md) has the version, the date and what operators must do.
+6. `version` in every `package.json` is the new one.
+
+## The tag
+
+```sh
+git tag -s v0.1.0 -m "open-vod 0.1.0"
+git push origin v0.1.0
+```
+
+## After it
+
+1. Make the four packages public on GHCR; that is needed once.
+2. Check a signature:
+
+   ```sh
+   cosign verify ghcr.io/1112145/open-vod-api:0.1.0 \
+     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+     --certificate-identity-regexp '^https://github.com/1112145/open-vod/'
+   ```
+
+3. Start the release from the images, with `docker-compose.release.yml`.
+4. Publish the GitHub release with the text of the changelog.

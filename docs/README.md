@@ -1,0 +1,26 @@
+# Documentation
+
+**Run it**
+
+- [Self-hosting](self-hosting.md): from the quickstart to a public instance, upgrades and scaling
+- [Configuration](configuration.md): every environment variable
+- [Storage](storage.md): Garage, Cloudflare R2, AWS S3, Backblaze B2 and others
+- [CDN delivery](cdn.md): Cloudflare, CloudFront and Bunny, with what each costs
+- [Identity providers](identity-providers.md): sign in with Keycloak, authentik, Zitadel, Entra ID, Google…
+- [Backup and restore](backup-restore.md)
+- [Monitoring](monitoring.md): health checks, metrics, logs and the Grafana dashboard
+
+**Use it**
+
+- [Admin guide](admin-guide.md): the first owner, people and roles, API keys, videos, the command line
+- [Embedding](embedding.md): put a video on your site and control the player
+- [API reference](api.md)
+- [Browsers and devices](compatibility.md)
+
+**Know it**
+
+- [Security model](security.md): what the protection stops, and what it does not
+- [FFmpeg and codec licensing](licensing.md)
+- [Local development](development.md)
+- [Releasing](releasing.md)
+- [Architecture decisions](adr/README.md)

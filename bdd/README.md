@@ -1,6 +1,6 @@
 # Behaviour specifications
 
-These Gherkin features describe what open-vod must do before any code exists. They are the acceptance criteria for each milestone and will become executable tests once the source is initialised.
+These Gherkin features describe what open-vod must do. They are written before the code and are the acceptance criteria of each milestone. Every scenario tagged `@v0.1` runs as a test.
 
 ## Layout
 
@@ -52,6 +52,27 @@ A tag on a feature applies to all of its scenarios. Features that mix milestones
 - Hosts such as `learn.example.com`, `player.example.com`, `media.example.com` and `api.example.com` are placeholders.
 - One feature per capability. Use `Background` for shared setup and `Scenario Outline` for tables of cases.
 
-## Running them (planned)
+## Running them
 
-Step definitions will live in `bdd/steps/` (TypeScript, Cucumber.js). API and worker scenarios will run against a Docker Compose test stack (Postgres and Garage); `@e2e` scenarios will drive real browsers with Playwright.
+```sh
+pnpm --filter @open-vod/bdd run install:browsers   # once
+pnpm test:bdd:stack -- --tags "@v0.1"              # starts the stack, tests, removes it
+```
+
+You also need Docker and FFmpeg. The whole run takes about 20 minutes on two cores. To work on a few scenarios, keep the stack:
+
+```sh
+BDD_KEEP_STACK=1 pnpm test:bdd:stack
+pnpm test:bdd -- --tags "@v0.1" features/playback/embed.feature
+docker compose -p open-vod-bdd down -v             # when you are done
+```
+
+## How the harness works
+
+- `steps/` has the step definitions, in the same folders as the features. `support/` has what they share.
+- The stack is the production Compose file with other ports (`support/stack.ts`), Postgres in memory, and the real images. **After a change in the worker, player or dashboard, build its image again.**
+- Scenarios that need their own settings start the API from source, with a database copied from a template.
+- Browsers are driven with Playwright. Pages of other sites, such as `learn.example.com`, are answered by the test itself.
+- FFmpeg makes the test videos, and keeps them in `/tmp/open-vod-bdd-media`.
+
+Skipped on purpose: Safari, which needs Apple hardware (see [compatibility](../docs/compatibility.md)), and R2 and S3 without [credentials](../docs/development.md#storage-tests-against-the-cloud).

@@ -2,7 +2,21 @@
 
 Self-hosted, open-source video platform: upload, manage, transcode, AES-128 encrypted HLS, any S3-compatible storage, any CDN, and an embeddable player. Think of the core of Bunny Stream, running on your own infrastructure.
 
-> **Status: pre-alpha, scaffolded.** Behaviour specifications live in [`bdd/`](bdd/), architecture decisions in [`docs/adr/`](docs/adr/), and the local development guide in [`docs/development.md`](docs/development.md).
+> **Status: v0.1 in preparation.** One library works from upload to protected playback. The API may still change, and nobody has reviewed the security from outside yet. Do not rely on it alone for valuable content.
+
+## Quickstart
+
+You need Docker with Compose 2.24 or newer.
+
+```sh
+git clone https://github.com/1112145/open-vod.git
+cd open-vod/deploy/compose
+cp .env.example .env
+docker compose --profile local-s3 up -d --build
+docker compose exec api open-vod create-owner you@example.com
+```
+
+Open the link it prints, choose a password and drop a video on the page. [Self-hosting](docs/self-hosting.md) goes on from here, and the [documentation](docs/README.md) covers the rest.
 
 ## What it does
 
@@ -13,9 +27,9 @@ Self-hosted, open-source video platform: upload, manage, transcode, AES-128 encr
 - **Protect** playback with short-lived sessions, a key server, signed embed tokens, a domain allowlist and a dynamic watermark.
 - **Deliver** through any S3-compatible storage (Cloudflare R2, AWS S3, Backblaze B2, Garage, SeaweedFS…) and a CDN driver chosen by environment variables.
 - **Play** on any modern browser with an hls.js-based player that embeds as an iframe and emits player.js events.
-- **Control access** with built-in accounts or any OpenID Connect provider (Keycloak, authentik, Zitadel, Microsoft Entra ID, Google…), configured with `AUTH_PROVIDERS` the way Directus does it, roles mapped from your groups, scoped API keys for your backend, and an audit log.
+- **Control access** with built-in accounts or any OpenID Connect provider (Keycloak, authentik, Zitadel, Microsoft Entra ID, Google…), configured with `AUTH_PROVIDERS` the way Directus does it, roles mapped from your groups, and scoped API keys for your backend.
 
-AES-128 is not DRM. The specs in [`bdd/features/protection/`](bdd/features/protection/) state what it stops and what it does not. The design keeps a path open to Widevine and FairPlay later without re-encoding.
+AES-128 is not DRM. The [security model](docs/security.md) says what it stops and what it does not. The design keeps a path open to Widevine and FairPlay later without re-encoding.
 
 ## Design principles
 
@@ -64,7 +78,8 @@ packages/
   embed-sdk/    player.js iframe wrapper SDK (MIT)
 cli/            operator & bulk-import CLI (AGPL-3.0)
 deploy/compose/ Docker Compose production and live-reload stacks
-docs/           ADRs and local development guide
+deploy/monitoring/ Grafana dashboard, Prometheus configuration and alerts
+docs/           Documentation and architecture decisions
 bdd/            Gherkin specifications and Cucumber.js harness
 ```
 

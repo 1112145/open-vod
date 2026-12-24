@@ -1,0 +1,168 @@
+# API reference
+
+Base address: `PUBLIC_API_URL`, for example `https://api.vod.example.com`. Bodies are JSON, times are ISO 8601 in UTC, IDs are UUIDs. The API may still change before 1.0.
+
+In JavaScript, [`packages/sdk-js`](../packages/sdk-js) covers all of it with types.
+
+## Signing in
+
+Send an [API key](admin-guide.md#api-keys):
+
+```sh
+curl https://api.vod.example.com/v1/videos -H "Authorization: Bearer ovk_…"
+```
+
+The table says who may call what. **Editor** includes API keys with full access, unless noted otherwise. The dashboard uses a session cookie instead, which only its own address may send with changes.
+
+## Errors
+
+```json
+{ "error": { "code": "video_not_found", "message": "…" } }
+```
+
+Programs should look at `code`; messages may change. [All codes](#error-codes) are at the end.
+
+## Videos
+
+| Request | Who | |
+| --- | --- | --- |
+| `GET /v1/videos` | Editor | List, newest first. Filters: `status`, `q` (title), `collectionId` (or `none`), `externalId`, `limit` (1–100), `cursor`. Answers `{videos, nextCursor}` |
+| `POST /v1/videos` | Editor | `{title, collectionId?, externalId?, metadata?}` → 201 `{video}` |
+| `GET /v1/videos/:id` | Editor | `{video}` |
+| `PATCH /v1/videos/:id` | Editor | The same fields as when creating |
+| `DELETE /v1/videos/:id` | Editor | Playback stops at once → `{id, status}` |
+| `POST /v1/videos/:id/uploads` | Editor | `{filename, fileSize, contentType?}` → 201 `{upload}`. On a video that has a file, this replaces it |
+| `POST /v1/videos/:id/retry` | Editor | Process a failed version again |
+| `POST /v1/videos/:id/repackage` | Editor | Encrypt again with new keys → 202 |
+| `POST /v1/videos/:id/preview` | Editor | `{url, expiresAt}` for the dashboard's preview |
+| `POST /v1/videos/:id/playback-sessions` | Editor, `playback` key | `{viewerId, watermark?, expiresIn?}` → 201 `{session}` with `manifestUrl`, for [native apps](embedding.md#native-apps) |
+| `DELETE /v1/playback-sessions/:id` | Editor | End a session at its next key request → 204 |
+
+`externalId` is your own ID, unique among your videos.
+
+### Status
+
+| `video.status` | Meaning |
+| --- | --- |
+| `created` | No file yet |
+| `uploading` | An upload is open |
+| `uploaded` | The file is complete and waits for a worker |
+| `processing` | `progress` goes from 0 to 100 |
+| `ready` | Can be played |
+| `failed` | `error` has a code and a message |
+
+While a new file replaces that of a playing video, `status` stays `ready`, and `latestVersion` shows how the new one is doing. There are no webhooks yet, so ask again every few seconds.
+
+| `video.error.code` | What to do |
+| --- | --- |
+| `no_video_stream`, `invalid_media` | The file has no picture or is damaged. Upload another |
+| `too_long` | Longer than `MAX_VIDEO_DURATION_SECONDS` |
+| `upload_expired` | The upload was not finished in time. Upload again |
+| `source_unavailable`, `ffmpeg_failed`, `processing_failed` and others | A problem on the server, after three attempts. Look at the worker's log and use `retry` |
+
+## Uploads
+
+Files go straight to the storage, in parts:
+
+1. Create the video, then `POST /v1/videos/:id/uploads`. The answer has `partSize` and `partCount`.
+2. `POST /v1/uploads/:id/parts` with up to 100 part numbers, starting at 1. Each answer has a `url`.
+3. `PUT` the bytes of each part to its `url`. Several at a time are fine.
+4. `POST /v1/uploads/:id/complete`.
+
+| Request | Who | |
+| --- | --- | --- |
+| `GET /v1/uploads/:id` | Editor | `{upload}` with `parts` and `remainingPartNumbers`: continue an upload with these |
+| `POST /v1/uploads/:id/parts` | Editor | `{partNumbers, network?}` → `{parts: [{partNumber, url, expiresAt}]}`. `network: "internal"` gives addresses for programs next to the storage |
+| `POST /v1/uploads/:id/complete` | Editor | `{parts?, priority?}` → `{video}`. `priority` is `interactive`, `normal` or `bulk` |
+| `DELETE /v1/uploads/:id` | Editor | Cancel → 204 |
+
+A whole upload with the SDK:
+
+```js
+import { readFile } from "node:fs/promises";
+import { OpenVodClient } from "@open-vod/sdk";
+
+const client = new OpenVodClient({ baseUrl: "https://api.vod.example.com", apiKey: process.env.OPEN_VOD_API_KEY });
+const file = await readFile("lesson.mp4"); // For large files, read one part at a time.
+
+const video = await client.videos.create({ title: "Lesson one" });
+const upload = await client.uploads.open(video.id, { filename: "lesson.mp4", fileSize: file.length });
+for (let number = 1; number <= upload.partCount; number += 1) {
+  const [part] = await client.uploads.signParts(upload.id, [number]);
+  const start = (number - 1) * upload.partSize;
+  const response = await fetch(part.url, { method: "PUT", body: file.subarray(start, start + upload.partSize) });
+  if (!response.ok) throw new Error(`Part ${number} failed with ${response.status}`);
+}
+await client.uploads.complete(upload.id);
+```
+
+## Collections
+
+| Request | Who | |
+| --- | --- | --- |
+| `GET /v1/collections` | Editor | `{collections}` with `parentId` and `videoCount` |
+| `POST /v1/collections` | Editor | `{name, parentId?}` → 201 `{collection}` |
+| `PATCH /v1/collections/:id` | Editor | `{name?, parentId?}` |
+| `DELETE /v1/collections/:id` | Editor | Only when empty → 204 |
+
+## Library, API keys and people
+
+API keys may read the library. Everything else here needs a signed-in owner.
+
+| Request | Who | |
+| --- | --- | --- |
+| `GET /v1/library` | Editor | `{library}` |
+| `PATCH /v1/library` | Owner | `{name?, allowedOrigins?, watermarkEnabled?}` |
+| `GET /v1/library/embed-secret` | Owner | `{embedSecret: {kid, secret}}` |
+| `GET /v1/api-keys` | Owner | `{apiKeys}` |
+| `POST /v1/api-keys` | Owner | `{name, scope, expiresAt?}` → 201 `{apiKey, key}`. `key` is shown only here |
+| `DELETE /v1/api-keys/:id` | Owner | Revoke → 204 |
+| `GET /v1/users` | Owner | `{users, invitations}` |
+| `POST /v1/users` | Owner | `{email, role}` → 201 `{invitation, link}` |
+| `PATCH /v1/users/:id` | Owner | `{role}` |
+| `DELETE /v1/users/:id` | Owner | → 204 |
+| `DELETE /v1/users/invitations/:id` | Owner | Withdraw an invitation → 204 |
+
+## Dashboard sign-in
+
+These serve the dashboard. Programs should use API keys.
+
+| Request | |
+| --- | --- |
+| `GET /v1/auth/providers` | Ways to sign in |
+| `POST /v1/auth/sign-in` | `{email, password}` → `{user}` and the session cookie |
+| `POST /v1/auth/sign-out` | → 204 |
+| `GET /v1/auth/session` | `{user}` |
+| `POST /v1/auth/password` | `{currentPassword, newPassword}` |
+| `POST /v1/auth/links/inspect` | `{token}`: what a link is for |
+| `POST /v1/auth/invitations/accept`, `/reset-password` | `{token, password}` |
+| `POST /v1/auth/one-time-sign-in` | `{token}` |
+| `GET /v1/auth/providers/:name/login`, `/callback` | Sign-in at an [identity provider](identity-providers.md) |
+
+## Playback
+
+The player uses these. They need no API key, only the token of a viewer. None of the answers may be cached.
+
+| Request | |
+| --- | --- |
+| `POST /play/sessions` | `{library, video, token}` → 201: exchange an embed token for a session |
+| `POST /play/sessions/refresh` | `{sessionToken, video, token}` → `{expiresAt}` |
+| `GET /play/:videoId/master.m3u8?token=` | Master playlist |
+| `GET /play/:videoId/:rendition/index.m3u8?token=` | Playlist of one quality |
+| `GET /keys/:videoId/:index?token=` | Content key, 16 bytes |
+
+`GET /healthz`, `/readyz` and `/metrics` are described in [Monitoring](monitoring.md).
+
+## Error codes
+
+| Status | Codes |
+| --- | --- |
+| 400 | `invalid_request`, `invalid_origin`, `wrong_password`, `password_too_short`, `password_too_long` |
+| 401 | `unauthenticated`, `invalid_api_key`, `invalid_credentials`, `sign_in_failed`, `invalid_token`, `token_expired`, `invalid_session`, `session_expired` |
+| 403 | `forbidden`, `origin_not_allowed`, `provider_disabled`, `no_role`, `not_invited`, `email_not_verified`, `video_mismatch`, `viewer_mismatch`, `session_revoked` |
+| 404 | `not_found`, and `<thing>_not_found`, such as `video_not_found` or `upload_not_found` |
+| 409 | `external_id_taken`, `video_processing`, `video_not_ready`, `video_failed`, `upload_in_progress`, `upload_not_open`, `upload_incomplete`, `nothing_to_retry`, `nothing_to_repackage`, `name_taken`, `invalid_parent`, `collection_not_empty`, `email_taken`, `last_owner`, `role_managed_by_provider`, `no_password` |
+| 410 | `invalid_link` |
+| 413 | `request_too_large`, `file_too_large` |
+| 429 | `too_many_attempts`, `too_many_key_requests` |
+| 500 | `internal_error` |
