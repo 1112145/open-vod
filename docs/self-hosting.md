@@ -1,6 +1,6 @@
 # Self-hosting
 
-open-vod needs Docker with Compose 2.24 or newer, Postgres 16 and an S3-compatible object storage. The Compose file in [`deploy/compose`](../deploy/compose) brings Postgres, and Garage as storage if you want it.
+open-vod needs an amd64 or arm64 machine with Docker and Compose 2.24 or newer, Postgres 16 and an S3-compatible object storage. The Compose file in [`deploy/compose`](../deploy/compose) brings Postgres, and Garage as storage if you want it.
 
 ## Quickstart
 
