@@ -24,6 +24,7 @@ interface PlatformWorld extends OpenVodWorld {
   /** Seconds of video that were shown, and seconds that went by. */
   watched: number;
   elapsed: number;
+  failedStarts: string[];
   otherBrowser?: Browser;
 }
 
@@ -163,6 +164,21 @@ Then("the watermark is over the picture", async function (this: PlatformWorld) {
   });
   assert.equal(text, "u42@example.com");
   assert.ok(isInside);
+});
+
+When(
+  "the viewer opens the page and presses play {int} times",
+  { timeout: 300_000 },
+  async function (this: PlatformWorld, times: number) {
+    this.failedStarts = [];
+    for (let number = 1; number <= times; number++) {
+      await watch(this).catch((error: Error) => this.failedStarts.push(`${number}: ${error.message}`));
+    }
+  },
+);
+
+Then("the video started every time", function (this: PlatformWorld) {
+  assert.deepEqual(this.failedStarts, []);
 });
 
 Given("the viewer is watching a video of 5 minutes", async function (this: PlatformWorld) {

@@ -18,6 +18,21 @@ Feature: Supported browsers and devices
       | Safari on iOS 16            | native HLS    |
       | Chrome on Android           | hls.js on MSE |
 
+  Scenario Outline: Pressing play starts the video every time on <platform>
+    Given a viewer on <platform>
+    When the viewer opens the page and presses play 10 times
+    Then the video started every time
+
+    Examples:
+      | platform                    |
+      | Chrome desktop              |
+      | Firefox desktop             |
+      | Safari on macOS             |
+      | Safari on iOS 17.1 or later |
+      | Safari on iPadOS            |
+      | Safari on iOS 16            |
+      | Chrome on Android           |
+
   Scenario Outline: Jumping to other parts of the video works on <platform>
     Given a viewer on <platform>
     And the viewer is watching a video of 5 minutes
