@@ -1,5 +1,6 @@
 import type { QueryExecutor } from "../db/client.js";
 import type { InvitationRow, UserRow } from "../db/types.js";
+import { type LibraryRoles, setLibraryRoles } from "../library-roles.js";
 import type { InvitationKind, Role } from "../schemas.js";
 import { generateToken, hashToken } from "../tokens.js";
 import { AuthError } from "./errors.js";
@@ -36,6 +37,7 @@ async function createLink(
     kind: InvitationKind;
     email: string;
     role: Role;
+    libraryRoles?: LibraryRoles | undefined;
     userId?: string | undefined;
     invitedBy?: string | undefined;
     ttlSeconds?: number | undefined;
@@ -50,8 +52,8 @@ async function createLink(
   );
   const { token, hash } = generateToken();
   const res = await db.query<InvitationRow>(
-    `INSERT INTO invitations (kind, email, role, user_id, invited_by, token_hash, expires_at)
-     VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(secs => $7))
+    `INSERT INTO invitations (kind, email, role, user_id, invited_by, token_hash, expires_at, library_roles)
+     VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(secs => $7), $8::jsonb)
      RETURNING *`,
     [
       params.kind,
@@ -61,6 +63,7 @@ async function createLink(
       params.invitedBy ?? null,
       hash,
       params.ttlSeconds ?? LINK_TTL_SECONDS[params.kind],
+      JSON.stringify(params.libraryRoles ?? {}),
     ],
   );
   return { token, invitation: res.rows[0]! };
@@ -68,7 +71,12 @@ async function createLink(
 
 export async function inviteUser(
   db: QueryExecutor,
-  params: { email: string; role: Role; invitedBy?: string | undefined },
+  params: {
+    email: string;
+    role: Role;
+    libraryRoles?: LibraryRoles | undefined;
+    invitedBy?: string | undefined;
+  },
 ): Promise<{ token: string; invitation: InvitationRow }> {
   if (await findUserByEmail(db, params.email)) {
     throw new AuthError("email_taken", "Someone with this email already has an account");
@@ -162,12 +170,14 @@ export async function acceptInvitation(
 ): Promise<UserRow> {
   const passwordHash = await hashPassword(params.password);
   const invitation = await consumeLink(tx, params.token, "invite");
-  return createUser(tx, {
+  const user = await createUser(tx, {
     email: invitation.email,
     role: invitation.role,
     name: params.name,
     passwordHash,
   });
+  await setLibraryRoles(tx, user.id, invitation.library_roles);
+  return user;
 }
 
 /** Sets a new password through a reset link. Must run inside a transaction. */

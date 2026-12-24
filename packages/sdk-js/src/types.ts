@@ -3,7 +3,11 @@
  * drift away from what it really sends.
  */
 
-export type Role = "owner" | "editor";
+/** Owners and editors have that role in every library, members only where they are given one. */
+export type Role = "owner" | "editor" | "member";
+export type LibraryRole = "owner" | "editor";
+/** Short name of a library to the role in it. */
+export type LibraryRoles = Record<string, LibraryRole>;
 
 /** `full` manages videos; `playback` can only create playback sessions. */
 export type ApiKeyScope = "full" | "playback";
@@ -31,6 +35,8 @@ export interface User {
   email: string;
   name: string | null;
   role: Role;
+  /** Adds to `role`: whichever is stronger counts. */
+  libraryRoles: LibraryRoles;
   /** Name of the identity provider that decides the role, or null when owners set it. */
   roleManagedBy: string | null;
   hasPassword: boolean;

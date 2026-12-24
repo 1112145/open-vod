@@ -5,7 +5,9 @@ import {
   type CdnClient,
   type CollectionRow,
   type InvitationRow,
+  type LibraryRoleRow,
   type LibraryRow,
+  type Role,
   RenditionNameSchema,
   type UploadedPart,
   type UploadRow,
@@ -29,12 +31,25 @@ import type {
 
 const iso = (date: Date | null): string | null => date?.toISOString() ?? null;
 
-export function userResource(user: UserRow): User {
+/** For the audit log, such as "member (training: editor)". */
+export function describeAccess(role: Role, libraryRoles: User["libraryRoles"]): string {
+  const extra = Object.entries(libraryRoles)
+    .map(([slug, libraryRole]) => `${slug}: ${libraryRole}`)
+    .sort();
+  return extra.length > 0 ? `${role} (${extra.join(", ")})` : role;
+}
+
+export function libraryRolesResource(roles: readonly LibraryRoleRow[]): User["libraryRoles"] {
+  return Object.fromEntries(roles.map(({ library_slug, role }) => [library_slug, role]));
+}
+
+export function userResource(user: UserRow, libraryRoles: readonly LibraryRoleRow[]): User {
   return {
     id: user.id,
     email: user.email,
     name: user.name,
     role: user.role,
+    libraryRoles: libraryRolesResource(libraryRoles),
     roleManagedBy: user.role_managed_by,
     hasPassword: user.password_hash !== null,
     twoFactorEnabled: user.totp_enabled,

@@ -10,6 +10,7 @@ import type {
   Invitation,
   Library,
   LibraryChanges,
+  LibraryRoles,
   LinkInfo,
   NewLibrary,
   NewPlaybackSession,
@@ -110,10 +111,15 @@ export class OpenVodClient {
   readonly users = {
     list: () => this.request<{ users: User[]; invitations: Invitation[] }>("GET", "/v1/users"),
     /** The link is shown only once. Send it to the person yourself. */
-    invite: (body: { email: string; role: Role }) =>
+    invite: (body: { email: string; role: Role; libraryRoles?: LibraryRoles | undefined }) =>
       this.request<{ invitation: Invitation; link: string }>("POST", "/v1/users", { body }),
-    setRole: async (id: string, role: Role) =>
-      (await this.request<{ user: User }>("PATCH", `/v1/users/${id}`, { body: { role } })).user,
+    /** `libraryRoles` replaces all of them; left out, they stay. */
+    setRole: async (id: string, role: Role, libraryRoles?: LibraryRoles) =>
+      (
+        await this.request<{ user: User }>("PATCH", `/v1/users/${id}`, {
+          body: { role, libraryRoles },
+        })
+      ).user,
     remove: (id: string) => this.request<void>("DELETE", `/v1/users/${id}`),
     /** For someone who lost their device. Signs them out everywhere. */
     resetTwoFactor: (id: string) => this.request<void>("DELETE", `/v1/users/${id}/two-factor`),

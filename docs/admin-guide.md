@@ -21,6 +21,8 @@ It prints a link that works once, within 24 hours, to choose a password. Without
 | People and their roles | | ✓ |
 | Audit log | | ✓ |
 
+**Limited to some libraries:** choose **only in some libraries** when you add someone or change their role, and give them a role in each. They do not see the other libraries. The owner of a library also manages its settings, API keys and embed secret; people, the audit log, and adding or deleting libraries stay with owners of the whole instance.
+
 **Invite someone:** open **Users → Add user**, enter the email address and the role, and send them the link yourself; open-vod does not send it. The link works once, within 48 hours. Instead of using it, they can also sign in through an identity provider with the same, verified address.
 
 **Change or remove someone** on the same page. Removing ends their sessions at once. The last owner cannot be removed or become an editor. When a role is managed by an identity provider, change the person's groups there.

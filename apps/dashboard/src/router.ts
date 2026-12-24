@@ -8,12 +8,13 @@ import {
   preferredLibrary,
   rememberLibrary,
 } from "./lib/library";
-import { isOwner, loadSession, user } from "./lib/session";
+import { isOwner, loadSession, ownsLibrary, user } from "./lib/session";
 
 declare module "vue-router" {
   interface RouteMeta {
     /** Reachable without an account. */
     public?: boolean;
+    /** Of the library in the address, or else of the instance. */
     ownerOnly?: boolean;
     title: string;
   }
@@ -76,7 +77,10 @@ export const router = createRouter({
       meta: { title: "Videos" },
       beforeEnter: (to) => {
         const isPage = /^\/(videos|api-keys|settings)(\/|$)/.test(to.path);
-        return libraryPath(preferredLibrary()!, isPage ? to.fullPath.slice(1) : "videos");
+        const library = preferredLibrary();
+        // The page about the account says why there is nothing to see.
+        if (library === undefined) return "/account";
+        return libraryPath(library, isPage ? to.fullPath.slice(1) : "videos");
       },
     },
   ],
@@ -87,9 +91,10 @@ router.beforeEach(async (to) => {
   await loadSession().catch(() => undefined);
   if (!user.value) return { path: "/sign-in", query: { returnTo: to.fullPath } };
   if (libraries.value.length === 0) await loadLibraries();
-  // Only for tidiness: the API refuses these requests anyway.
-  if (to.meta.ownerOnly && !isOwner.value) return "/";
   const { library } = to.params;
+  // Only for tidiness: the API refuses these requests anyway.
+  const isAllowed = typeof library === "string" ? ownsLibrary(library) : isOwner.value;
+  if (to.meta.ownerOnly && !isAllowed) return "/";
   if (library !== undefined && !libraries.value.some(({ slug }) => slug === library)) {
     toast(`There is no library "${String(library)}"`, true);
     return "/";

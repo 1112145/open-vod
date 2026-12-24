@@ -1,11 +1,18 @@
 import { z } from "zod";
 import { isValidHttpUrl } from "../cdn.js";
 import { isLoopbackHost } from "../net.js";
-import { type AuthProviderDriver, type Role, RoleSchema } from "../schemas.js";
+import { type AuthProviderDriver, type LibraryRole, LibraryRoleSchema } from "../schemas.js";
 
 export const LOCAL_PROVIDER = "local";
 
 const PROVIDER_NAME_RE = /^[a-z][a-z0-9_]*$/;
+
+/** A role in every library, or in the one with this short name. */
+const RoleGrantSchema = z.union([
+  LibraryRoleSchema,
+  z.strictObject({ library: z.string().min(1), role: LibraryRoleSchema }),
+]);
+export type RoleMapping = Record<string, z.infer<typeof RoleGrantSchema>>;
 
 /** Settings that every external provider shares, whatever protocol it speaks. */
 export interface ExternalProviderSettings {
@@ -16,9 +23,9 @@ export interface ExternalProviderSettings {
   /** Let anyone the provider knows get an account with `defaultRole`. */
   allowPublicRegistration: boolean;
   requireVerifiedEmail: boolean;
-  defaultRole: Role;
-  /** Group name to role. Null means roles are managed in the dashboard. */
-  roleMapping: Record<string, Role> | null;
+  defaultRole: LibraryRole;
+  /** Group name to what it grants. Null means roles are managed in the dashboard. */
+  roleMapping: RoleMapping | null;
   groupClaimName: string;
   identifierKey: string;
   /** Copy the name and email from the provider at every sign-in. */
@@ -77,17 +84,17 @@ function readBoolean(name: string, raw: string | undefined, fallback: boolean): 
   throw new Error(`${name} must be "true" or "false"`);
 }
 
-function readRole(name: string, raw: string | undefined, fallback: Role): Role {
+function readRole(name: string, raw: string | undefined, fallback: LibraryRole): LibraryRole {
   const value = raw?.trim();
   if (!value) return fallback;
-  const parsed = RoleSchema.safeParse(value);
+  const parsed = LibraryRoleSchema.safeParse(value);
   if (!parsed.success) {
-    throw new Error(`${name} must be a role name: ${RoleSchema.options.join(" or ")}`);
+    throw new Error(`${name} must be a role name: ${LibraryRoleSchema.options.join(" or ")}`);
   }
   return parsed.data;
 }
 
-function readRoleMapping(name: string, raw: string | undefined): Record<string, Role> | null {
+function readRoleMapping(name: string, raw: string | undefined): RoleMapping | null {
   const value = raw?.trim();
   if (!value) return null;
   let json: unknown;
@@ -96,10 +103,10 @@ function readRoleMapping(name: string, raw: string | undefined): Record<string, 
   } catch {
     throw new Error(`${name} must be JSON, for example {"vod-admins":"owner"}`);
   }
-  const parsed = z.record(z.string(), RoleSchema).safeParse(json);
+  const parsed = z.record(z.string(), RoleGrantSchema).safeParse(json);
   if (!parsed.success || Object.keys(parsed.data).length === 0) {
     throw new Error(
-      `${name} must map group names to roles (${RoleSchema.options.join(" or ")}), for example {"vod-admins":"owner"}`,
+      `${name} must map group names to roles (${LibraryRoleSchema.options.join(" or ")}), for example {"vod-admins":"owner"} or {"training-editors":{"library":"training","role":"editor"}}`,
     );
   }
   return parsed.data;

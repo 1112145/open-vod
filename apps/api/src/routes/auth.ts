@@ -13,6 +13,7 @@ import {
   getInstanceSettings,
   hasUsers,
   hashToken,
+  listLibraryRoles,
   LOCAL_PROVIDER,
   normalizeEmail,
   removeTwoFactor,
@@ -36,7 +37,7 @@ import {
   withTransaction,
   wrapKey,
 } from "@open-vod/core";
-import type { SignInResult } from "@open-vod/sdk";
+import type { SignInResult, User } from "@open-vod/sdk";
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
@@ -44,7 +45,7 @@ import { auditRequest } from "../audit.js";
 import { clientIp } from "../client-ip.js";
 import { ApiError, readBody } from "../http.js";
 import { clearSessionCookie, requireUser, setSessionCookie } from "../principal.js";
-import { userResource } from "../resources.js";
+import { describeAccess, libraryRolesResource, userResource } from "../resources.js";
 import type { ApiHonoEnv, ApiServices } from "../services.js";
 
 const SIGN_IN_STATE_COOKIE = "ovod_sign_in";
@@ -97,8 +98,11 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
     const step = secondStepFor(user, (await getInstanceSettings(pool)).requireTwoFactor);
     if (step !== "none") return { twoFactor: step, ticket: createTwoFactorTicket(user, masterKey) };
     await startSession(c, user, LOCAL_PROVIDER);
-    return { user: userResource(user) };
+    return { user: await describeUser(user) };
   };
+
+  const describeUser = async (user: UserRow): Promise<User> =>
+    userResource(user, await listLibraryRoles(pool, user.id));
 
   const requireOwnPassword = async (
     userId: string,
@@ -184,7 +188,7 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
       },
     );
     await startSession(c, user, LOCAL_PROVIDER, { twoFactor });
-    return c.json({ user: userResource(user) });
+    return c.json({ user: await describeUser(user) });
   });
 
   routes.post("/two-factor/setup", async (c) => {
@@ -224,7 +228,7 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
       return { user: (await findUserById(tx, found.id))!, recoveryCodes: codes };
     });
     if (!principal) await startSession(c, user, LOCAL_PROVIDER, { twoFactor: "app" });
-    return c.json({ user: userResource(user), recoveryCodes }, 200, {
+    return c.json({ user: await describeUser(user), recoveryCodes }, 200, {
       "Cache-Control": "no-store",
     });
   });
@@ -274,7 +278,7 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
     if (!user) {
       throw new ApiError(401, "unauthenticated", "Sign in or send an API key");
     }
-    return c.json({ user: userResource(user) });
+    return c.json({ user: await describeUser(user) });
   });
 
   routes.post("/password", async (c) => {
@@ -407,7 +411,7 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
     const { token } = await readBody(c, z.object({ token: z.string().min(1).max(200) }));
     const user = await withTransaction(pool, (tx) => useOneTimeSignInLink(tx, token));
     await startSession(c, user, "one_time_link");
-    return c.json({ user: userResource(user) });
+    return c.json({ user: await describeUser(user) });
   });
 
   const callbackUrl = (name: string): string =>
@@ -495,22 +499,21 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
       person = identity.email ?? identity.subject;
       const { user, identityId } = await withTransaction(pool, async (tx) => {
         const resolved = await resolveExternalUser(tx, driver.settings, identity);
-        if (resolved.isNew) {
+        const { user: found, isNew } = resolved;
+        const from = describeAccess(
+          resolved.previousRole,
+          libraryRolesResource(resolved.previousLibraryRoles),
+        );
+        const to = describeAccess(
+          found.role,
+          libraryRolesResource(await listLibraryRoles(tx, found.id)),
+        );
+        if (isNew || from !== to) {
           await auditRequest(services, c, tx, {
-            actor: asActor(resolved.user),
-            action: "user_added",
-            target: { id: resolved.user.id, name: resolved.user.email },
-            details: { role: resolved.user.role, provider: name },
-          });
-        } else if (resolved.previousRole !== resolved.user.role) {
-          await auditRequest(services, c, tx, {
-            actor: asActor(resolved.user),
-            action: "user_role_changed",
-            target: { id: resolved.user.id, name: resolved.user.email },
-            details: {
-              role: { from: resolved.previousRole, to: resolved.user.role },
-              provider: name,
-            },
+            actor: asActor(found),
+            action: isNew ? "user_added" : "user_role_changed",
+            target: { id: found.id, name: found.email },
+            details: { role: isNew ? to : { from, to }, provider: name },
           });
         }
         return resolved;

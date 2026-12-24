@@ -18,7 +18,7 @@ The table says who may call what. **Editor** includes API keys with full access,
 
 Videos, uploads, collections, API keys and playback sessions belong to a [library](admin-guide.md#libraries). An API key belongs to one library, works only there and finds nothing of the others.
 
-People can work in every library. The dashboard names one in the header `Open-Vod-Library: <short name>`; without it, a request goes to the oldest library.
+People work in the libraries they have a role in. The dashboard names one in the header `Open-Vod-Library: <short name>`; without it, a request goes to the oldest of theirs.
 
 ## Errors
 
@@ -113,7 +113,7 @@ await client.uploads.complete(upload.id);
 
 ## Libraries, API keys and people
 
-API keys may read their library. Everything else here needs a signed-in owner.
+API keys may read their library. Everything else here needs a signed-in owner. The owner of a single library may change its settings, API keys and embed secrets, and nothing else.
 
 | Request | Who | |
 | --- | --- | --- |
@@ -123,15 +123,15 @@ API keys may read their library. Everything else here needs a signed-in owner.
 | `GET /v1/library/embed-secrets` | Owner | `{embedSecrets}`, oldest first. Tokens signed with any of them work |
 | `POST /v1/library/embed-secrets` | Owner | `{kid?}` → 201 `{embedSecret}`. A library has at most two |
 | `DELETE /v1/library/embed-secrets/:kid` | Owner | Its tokens stop working at once. Never the last one → 204 |
-| `GET /v1/libraries` | Editor | `{libraries}`, oldest first. An API key sees only its own |
+| `GET /v1/libraries` | Editor | `{libraries}` that you may work in, oldest first. An API key sees only its own |
 | `POST /v1/libraries` | Owner | `{name, slug?}` → 201 `{library}`. `slug` is the short name in embed codes: a-z, 0-9 and hyphens, made from the name when left out. It never changes |
 | `DELETE /v1/libraries/:slug` | Owner | Only without videos, and never the last one → 204 |
 | `GET /v1/api-keys` | Owner | `{apiKeys}` |
 | `POST /v1/api-keys` | Owner | `{name, scope, expiresAt?}` → 201 `{apiKey, key}`. `key` is shown only here |
 | `DELETE /v1/api-keys/:id` | Owner | Revoke → 204 |
 | `GET /v1/users` | Owner | `{users, invitations}` |
-| `POST /v1/users` | Owner | `{email, role}` → 201 `{invitation, link}` |
-| `PATCH /v1/users/:id` | Owner | `{role}` |
+| `POST /v1/users` | Owner | `{email, role, libraryRoles?}`. `role` is `owner`, `editor`, or `member` for someone who only has the roles in `libraryRoles`, such as `{"training": "editor"}` → 201 `{invitation, link}` |
+| `PATCH /v1/users/:id` | Owner | `{role, libraryRoles?}`. `libraryRoles` replaces all of them |
 | `DELETE /v1/users/:id` | Owner | → 204 |
 | `DELETE /v1/users/invitations/:id` | Owner | Withdraw an invitation → 204 |
 | `DELETE /v1/users/:id/two-factor` | Owner | Turn two-factor authentication off for someone who lost their device → 204 |
@@ -180,7 +180,7 @@ The player uses these. They need no API key, only the token of a viewer. None of
 
 | Status | Codes |
 | --- | --- |
-| 400 | `invalid_request`, `invalid_origin`, `invalid_slug`, `wrong_password`, `invalid_code`, `password_too_short`, `password_too_long` |
+| 400 | `invalid_request`, `invalid_origin`, `invalid_slug`, `wrong_password`, `invalid_code`, `no_library_role`, `password_too_short`, `password_too_long` |
 | 401 | `unauthenticated`, `invalid_api_key`, `invalid_credentials`, `sign_in_failed`, `invalid_token`, `token_expired`, `invalid_session`, `session_expired` |
 | 403 | `forbidden`, `origin_not_allowed`, `provider_disabled`, `no_role`, `not_invited`, `email_not_verified`, `video_mismatch`, `viewer_mismatch`, `session_revoked` |
 | 404 | `not_found`, and `<thing>_not_found`, such as `video_not_found` or `upload_not_found` |

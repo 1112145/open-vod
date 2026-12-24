@@ -1,22 +1,41 @@
 import type { QueryExecutor } from "../db/client.js";
 import type { UserIdentityRow, UserRow } from "../db/types.js";
-import type { Role } from "../schemas.js";
+import {
+  type LibraryRoleRow,
+  listLibraryRoles,
+  resolveLibraryRoles,
+  setLibraryRoles,
+} from "../library-roles.js";
+import type { LibraryRole, Role } from "../schemas.js";
 import { AuthError } from "./errors.js";
 import { claimInvitationByEmail, hasOpenInvitation } from "./invitations.js";
-import type { ExternalIdentity, ExternalProviderSettings } from "./providers.js";
+import type { ExternalIdentity, ExternalProviderSettings, RoleMapping } from "./providers.js";
 import { createUser, findUserByEmail, findUserById, normalizeEmail } from "./users.js";
 
-/** The strongest role any of the person's groups maps to, or null when none does. */
-export function resolveMappedRole(
-  mapping: Record<string, Role>,
+export interface MappedRoles {
+  role: Role;
+  /** By the short name of the library. */
+  libraryRoles: Record<string, LibraryRole>;
+}
+
+/** The strongest roles that the person's groups map to, or null when none of them does. */
+export function resolveMappedRoles(
+  mapping: RoleMapping,
   groups: readonly string[],
-): Role | null {
-  const roles = new Set(
-    groups.filter((group) => Object.hasOwn(mapping, group)).map((group) => mapping[group]!),
-  );
-  if (roles.has("owner")) return "owner";
-  if (roles.has("editor")) return "editor";
-  return null;
+): MappedRoles | null {
+  const grants = groups
+    .filter((group) => Object.hasOwn(mapping, group))
+    .map((group) => mapping[group]!);
+  if (grants.length === 0) return null;
+
+  const everywhere = grants.filter((grant) => typeof grant === "string");
+  const libraryRoles: Record<string, LibraryRole> = {};
+  for (const grant of grants) {
+    if (typeof grant === "string" || libraryRoles[grant.library] === "owner") continue;
+    libraryRoles[grant.library] = grant.role;
+  }
+  if (everywhere.includes("owner")) return { role: "owner", libraryRoles: {} };
+  return { role: everywhere.length > 0 ? "editor" : "member", libraryRoles };
 }
 
 async function createLinkedUser(
@@ -54,7 +73,7 @@ async function admitNewIdentity(
   tx: QueryExecutor,
   provider: ExternalProviderSettings,
   identity: ExternalIdentity,
-  mappedRole: Role | null,
+  mapped: MappedRoles | null,
 ): Promise<{ user: UserRow; isNew: boolean }> {
   const existing = identity.email ? await findUserByEmail(tx, identity.email) : null;
   if (existing) {
@@ -76,8 +95,8 @@ async function admitNewIdentity(
     return { user: existing, isNew: false };
   }
 
-  if (mappedRole) {
-    const user = await createLinkedUser(tx, provider, identity, mappedRole, provider.name);
+  if (mapped) {
+    const user = await createLinkedUser(tx, provider, identity, mapped.role, provider.name);
     if (identity.emailVerified) {
       await claimInvitationByEmail(tx, user.email);
     }
@@ -94,6 +113,7 @@ async function admitNewIdentity(
     const invitation = await claimInvitationByEmail(tx, identity.email);
     if (invitation) {
       const user = await createLinkedUser(tx, provider, identity, invitation.role, null);
+      await setLibraryRoles(tx, user.id, invitation.library_roles);
       return { user, isNew: true };
     }
   }
@@ -112,6 +132,7 @@ export interface ResolvedUser {
   isNew: boolean;
   /** The role before the provider's groups were applied. */
   previousRole: Role;
+  previousLibraryRoles: LibraryRoleRow[];
 }
 
 /**
@@ -129,10 +150,14 @@ export async function resolveExternalUser(
     `identity:${provider.name}:${identity.subject}`,
   ]);
 
-  const mappedRole = provider.roleMapping
-    ? resolveMappedRole(provider.roleMapping, identity.groups)
+  const mapped = provider.roleMapping
+    ? resolveMappedRoles(provider.roleMapping, identity.groups)
     : null;
-  if (provider.roleMapping && !mappedRole) {
+  // A library may not exist yet, or no longer. Its groups give nothing then.
+  const mappedLibraries = (await resolveLibraryRoles(tx, mapped?.libraryRoles ?? {})).roles;
+  const isMappedToNothing =
+    mapped?.role === "member" && Object.keys(mappedLibraries).length === 0;
+  if (provider.roleMapping && (!mapped || isMappedToNothing)) {
     throw new AuthError("no_role", "Your account has no access. Ask an administrator for a role");
   }
 
@@ -155,7 +180,7 @@ export async function resolveExternalUser(
       [link.id, identity.email, profile],
     );
   } else {
-    ({ user, isNew } = await admitNewIdentity(tx, provider, identity, mappedRole));
+    ({ user, isNew } = await admitNewIdentity(tx, provider, identity, mapped));
     const created = await tx.query<{ id: string }>(
       `INSERT INTO user_identities (user_id, provider, subject, email, raw_profile, last_checked_at)
        VALUES ($1, $2, $3, $4, $5::jsonb, now())
@@ -166,17 +191,21 @@ export async function resolveExternalUser(
   }
 
   const previousRole = user.role;
+  const previousLibraryRoles = await listLibraryRoles(tx, user.id);
   if (user.disabled_at) {
     throw new AuthError("not_invited", "This account is disabled");
   }
 
   // The provider stays the source of truth for mapped roles, at every sign-in.
-  if (mappedRole && (user.role !== mappedRole || user.role_managed_by !== provider.name)) {
-    const res = await tx.query<UserRow>(
-      "UPDATE users SET role = $2, role_managed_by = $3 WHERE id = $1 RETURNING *",
-      [user.id, mappedRole, provider.name],
-    );
-    user = res.rows[0]!;
+  if (mapped) {
+    if (user.role !== mapped.role || user.role_managed_by !== provider.name) {
+      const res = await tx.query<UserRow>(
+        "UPDATE users SET role = $2, role_managed_by = $3 WHERE id = $1 RETURNING *",
+        [user.id, mapped.role, provider.name],
+      );
+      user = res.rows[0]!;
+    }
+    await setLibraryRoles(tx, user.id, mappedLibraries);
   } else if (!provider.roleMapping && user.role_managed_by === provider.name) {
     // The operator removed the mapping, so owners manage this role again.
     const res = await tx.query<UserRow>(
@@ -216,5 +245,5 @@ export async function resolveExternalUser(
     user = res.rows[0]!;
   }
 
-  return { user, identityId, isNew, previousRole };
+  return { user, identityId, isNew, previousRole, previousLibraryRoles };
 }

@@ -5,7 +5,10 @@ import { api } from "./api";
 import { libraries } from "./library";
 
 export const user = ref<User | null>(null);
+/** Of the whole instance. */
 export const isOwner = computed(() => user.value?.role === "owner");
+export const ownsLibrary = (slug: string): boolean =>
+  isOwner.value || user.value?.libraryRoles[slug] === "owner";
 
 let loading: Promise<void> | null = null;
 

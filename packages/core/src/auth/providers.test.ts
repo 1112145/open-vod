@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveMappedRole } from "./external.js";
+import { resolveMappedRoles } from "./external.js";
 import { buildLinkUrl } from "./invitations.js";
 import { hashPassword, verifyPassword } from "./passwords.js";
 import { parseAuthSettings } from "./providers.js";
@@ -43,6 +43,7 @@ describe("parseAuthSettings", () => {
     [{ AUTH_COMPANY_ISSUER_URL: "" }, /AUTH_COMPANY_ISSUER_URL/],
     [{ AUTH_COMPANY_ROLE_MAPPING: "{oops" }, /AUTH_COMPANY_ROLE_MAPPING/],
     [{ AUTH_COMPANY_ROLE_MAPPING: '{"a":"admin"}' }, /AUTH_COMPANY_ROLE_MAPPING/],
+    [{ AUTH_COMPANY_ROLE_MAPPING: '{"a":{"library":"x"}}' }, /AUTH_COMPANY_ROLE_MAPPING/],
     [{ AUTH_COMPANY_DEFAULT_ROLE: "admin" }, /AUTH_COMPANY_DEFAULT_ROLE/],
     [{ AUTH_COMPANY_ALLOW_PUBLIC_REGISTRATION: "yes" }, /ALLOW_PUBLIC_REGISTRATION/],
     [
@@ -60,14 +61,35 @@ describe("parseAuthSettings", () => {
   });
 });
 
-describe("resolveMappedRole", () => {
+describe("resolveMappedRoles", () => {
   const mapping = { "vod-admins": "owner", "vod-editors": "editor" } as const;
 
   it("picks the strongest role and ignores other groups", () => {
-    expect(resolveMappedRole(mapping, ["vod-editors", "vod-admins"])).toBe("owner");
-    expect(resolveMappedRole(mapping, ["marketing", "vod-editors"])).toBe("editor");
-    expect(resolveMappedRole(mapping, ["marketing"])).toBeNull();
-    expect(resolveMappedRole(mapping, ["constructor", "__proto__"])).toBeNull();
+    expect(resolveMappedRoles(mapping, ["vod-editors", "vod-admins"])?.role).toBe("owner");
+    expect(resolveMappedRoles(mapping, ["marketing", "vod-editors"])?.role).toBe("editor");
+    expect(resolveMappedRoles(mapping, ["marketing"])).toBeNull();
+    expect(resolveMappedRoles(mapping, ["constructor", "__proto__"])).toBeNull();
+  });
+
+  it("adds up roles in single libraries", () => {
+    const perLibrary = {
+      ...mapping,
+      training: { library: "training", role: "editor" },
+      "training-leads": { library: "training", role: "owner" },
+      sales: { library: "sales", role: "editor" },
+    } as const;
+    expect(resolveMappedRoles(perLibrary, ["training-leads", "training", "sales"])).toEqual({
+      role: "member",
+      libraryRoles: { training: "owner", sales: "editor" },
+    });
+    expect(resolveMappedRoles(perLibrary, ["vod-editors", "training-leads"])).toEqual({
+      role: "editor",
+      libraryRoles: { training: "owner" },
+    });
+    expect(resolveMappedRoles(perLibrary, ["vod-admins", "training"])).toEqual({
+      role: "owner",
+      libraryRoles: {},
+    });
   });
 });
 

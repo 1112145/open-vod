@@ -4,6 +4,7 @@ import TwoFactorPanel from "@/components/TwoFactorPanel.vue";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { attempt } from "@/lib/feedback";
+import { libraries } from "@/lib/library";
 import { user } from "@/lib/session";
 
 const currentPassword = ref("");
@@ -24,6 +25,7 @@ async function change(): Promise<void> {
   <p class="mt-1 text-sm text-muted-foreground">
     {{ user?.email }}, {{ user?.role }}<template v-if="user?.roleManagedBy"> (managed by {{ user.roleManagedBy }})</template>
   </p>
+  <p v-if="!libraries.length" class="panel mt-5 max-w-md p-5 text-sm">You have no access to a library yet. Ask an owner to give you a role in one.</p>
   <form v-if="user?.hasPassword" class="panel mt-5 max-w-md space-y-4 p-5" @submit.prevent="change">
     <h2 class="font-medium">Change password</h2>
     <input class="hidden" type="email" autocomplete="username" :value="user.email" readonly tabindex="-1" />

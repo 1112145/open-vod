@@ -1,3 +1,4 @@
+import type { LibraryRoles } from "../library-roles.js";
 import type {
   ApiKeyScope,
   AuditAction,
@@ -81,6 +82,7 @@ export interface InvitationRow {
   kind: InvitationKind;
   email: string;
   role: Role;
+  library_roles: LibraryRoles;
   user_id: string | null;
   invited_by: string | null;
   token_hash: string;

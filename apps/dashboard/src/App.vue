@@ -6,7 +6,7 @@ import FeedbackLayer from "@/components/FeedbackLayer.vue";
 import LibrarySwitcher from "@/components/LibrarySwitcher.vue";
 import { attempt } from "@/lib/feedback";
 import { libraryPath, preferredLibrary } from "@/lib/library";
-import { isOwner, signOut, user } from "@/lib/session";
+import { isOwner, ownsLibrary, signOut, user } from "@/lib/session";
 
 const route = useRoute();
 const router = useRouter();
@@ -15,11 +15,17 @@ const showShell = computed(() => user.value !== null && !route.meta.public);
 /** The library in the address, or the last one on pages that belong to the whole instance. */
 const library = computed(() => String(route.params.library ?? preferredLibrary() ?? ""));
 const links = computed(() => [
-  { to: libraryPath(library.value, "videos"), label: "Videos", icon: Film },
-  ...(isOwner.value
+  ...(library.value
+    ? [{ to: libraryPath(library.value, "videos"), label: "Videos", icon: Film }]
+    : []),
+  ...(library.value && ownsLibrary(library.value)
     ? [
         { to: libraryPath(library.value, "api-keys"), label: "API keys", icon: KeyRound },
         { to: libraryPath(library.value, "settings"), label: "Settings", icon: Settings },
+      ]
+    : []),
+  ...(isOwner.value
+    ? [
         { to: "/users", label: "Users", icon: Users },
         { to: "/audit-log", label: "Audit log", icon: ScrollText },
       ]

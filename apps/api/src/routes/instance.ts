@@ -10,7 +10,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { auditRequest, changedFields } from "../audit.js";
 import { readBody } from "../http.js";
-import { requireCan } from "../principal.js";
+import { requireInstanceOwner } from "../principal.js";
 import type { ApiHonoEnv, ApiServices } from "../services.js";
 
 export function createInstanceRoutes(services: ApiServices): Hono<ApiHonoEnv> {
@@ -18,12 +18,12 @@ export function createInstanceRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   const routes = new Hono<ApiHonoEnv>();
 
   routes.get("/", async (c) => {
-    requireCan(c, "read", "instance");
+    requireInstanceOwner(c);
     return c.json({ instance: await getInstanceSettings(pool) });
   });
 
   routes.patch("/", async (c) => {
-    const principal = requireCan(c, "update", "instance");
+    const principal = requireInstanceOwner(c);
     const body = await readBody(c, z.object({ requireTwoFactor: z.boolean().optional() }));
     const instance = await withTransaction(pool, async (tx) => {
       const before = await getInstanceSettings(tx);

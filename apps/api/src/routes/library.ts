@@ -4,7 +4,6 @@ import {
   deleteLibrary,
   findLibraryBySlug,
   type LibraryRow,
-  listLibraries,
   normalizeOrigin,
   type RenditionName,
   RenditionNameSchema,
@@ -17,7 +16,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { auditRequest, changedFields } from "../audit.js";
 import { ApiError, notFound, readBody } from "../http.js";
-import { requireCan, requireLibrary } from "../principal.js";
+import { requireInstanceOwner, requireLibrary, visibleLibraries } from "../principal.js";
 import { libraryResource } from "../resources.js";
 import type { ApiHonoEnv, ApiServices } from "../services.js";
 
@@ -172,17 +171,12 @@ export function createLibrariesRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   const routes = new Hono<ApiHonoEnv>();
 
   routes.get("/", async (c) => {
-    const principal = requireCan(c, "read", "library");
-    const libraries = await listLibraries(pool);
-    const visible =
-      principal.type === "api_key"
-        ? libraries.filter((library) => library.id === principal.libraryId)
-        : libraries;
+    const visible = await visibleLibraries(c, pool);
     return c.json({ libraries: visible.map(libraryResource) });
   });
 
   routes.post("/", async (c) => {
-    requireCan(c, "create", "library");
+    requireInstanceOwner(c);
     const body = await readBody(
       c,
       z.object({ name: NameSchema, slug: z.string().trim().optional() }),
@@ -197,7 +191,7 @@ export function createLibrariesRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   });
 
   routes.delete("/:slug", async (c) => {
-    requireCan(c, "delete", "library");
+    requireInstanceOwner(c);
     const library = await findLibraryBySlug(pool, c.req.param("slug"));
     if (!library || !(await deleteLibrary(pool, library.id))) throw notFound("library");
     await auditRequest(services, c, pool, { action: "library_deleted", library });

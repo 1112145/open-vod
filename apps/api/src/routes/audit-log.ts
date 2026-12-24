@@ -2,7 +2,7 @@ import { AuditActionSchema, findAuditEntries } from "@open-vod/core";
 import { Hono } from "hono";
 import { z } from "zod";
 import { ApiError, readQuery } from "../http.js";
-import { requireCan } from "../principal.js";
+import { requireInstanceOwner } from "../principal.js";
 import { auditEntryResource } from "../resources.js";
 import type { ApiHonoEnv, ApiServices } from "../services.js";
 
@@ -12,7 +12,7 @@ export function createAuditLogRoutes({ pool }: ApiServices): Hono<ApiHonoEnv> {
   const routes = new Hono<ApiHonoEnv>();
 
   routes.get("/", async (c) => {
-    requireCan(c, "read", "audit_log");
+    requireInstanceOwner(c);
     const { cursor, limit, ...filter } = readQuery(
       c,
       z.object({
@@ -34,7 +34,7 @@ export function createAuditLogRoutes({ pool }: ApiServices): Hono<ApiHonoEnv> {
 
   // Said plainly, so that nobody has to wonder whether they got the address wrong.
   routes.on(["POST", "PUT", "PATCH", "DELETE"], ["/", "/:id"], (c) => {
-    requireCan(c, "read", "audit_log");
+    requireInstanceOwner(c);
     throw new ApiError(405, "audit_log_read_only", "The audit log can only be read");
   });
 

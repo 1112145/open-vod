@@ -16,6 +16,7 @@ const isNeeded = computed(() => isOwner.value || libraries.value.length > 1);
 /** Opens the same page of another library. A single video only exists in its own. */
 function switchTo(event: Event): void {
   const slug = (event.target as HTMLSelectElement).value;
+  // Someone may own one library and only edit the other: the router sorts that out.
   const page = /^\/libraries\/[^/]+\/(api-keys|settings)$/.exec(route.path)?.[1] ?? "videos";
   void router.push(libraryPath(slug, page));
 }

@@ -5,7 +5,7 @@ import { api, apiOf } from "./api";
 
 const LAST_LIBRARY_KEY = "open-vod:library";
 
-/** Every library of the instance, oldest first. */
+/** Every library that the person may work in, oldest first. */
 export const libraries = ref<Library[]>([]);
 
 export async function loadLibraries(): Promise<void> {

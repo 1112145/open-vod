@@ -17,7 +17,12 @@ export type VideoVersionStatus = Extract<
   "uploaded" | "processing" | "ready" | "failed"
 >;
 
-export const RoleSchema = z.enum(["owner", "editor"]);
+/** What someone may do in one library. */
+export const LibraryRoleSchema = z.enum(["owner", "editor"]);
+export type LibraryRole = z.infer<typeof LibraryRoleSchema>;
+
+/** Owners and editors have that role in every library, members only where they are given one. */
+export const RoleSchema = z.enum([...LibraryRoleSchema.options, "member"]);
 export type Role = z.infer<typeof RoleSchema>;
 
 export const ApiKeyScopeSchema = z.enum(["full", "playback"]);

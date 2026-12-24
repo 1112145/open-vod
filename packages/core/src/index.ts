@@ -14,6 +14,7 @@ export * from "./id.js";
 export * from "./instance-settings.js";
 export * from "./jobs.js";
 export * from "./libraries.js";
+export * from "./library-roles.js";
 export * from "./net.js";
 export * from "./playlist.js";
 export * from "./policy.js";

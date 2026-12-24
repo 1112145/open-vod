@@ -78,7 +78,7 @@ async function submit(): Promise<void> {
     <p v-if="error" class="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-800" role="alert">{{ error }}</p>
     <template v-if="link">
       <p class="mt-2 text-sm text-muted-foreground">
-        <template v-if="link.kind === 'invite'">You are invited as an {{ link.role }}: {{ link.email }}</template>
+        <template v-if="link.kind === 'invite'">You are invited as {{ link.role === "member" ? "a" : "an" }} {{ link.role }}: {{ link.email }}</template>
         <template v-else>{{ link.email }}</template>
       </p>
       <p v-if="link.kind === 'invite' && !localEnabled" class="mt-4 text-sm">

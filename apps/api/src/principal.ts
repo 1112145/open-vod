@@ -1,17 +1,20 @@
 import {
   API_KEY_PREFIX,
   type ApiKeyRow,
-  can,
-  findDefaultLibrary,
+  canInInstance,
+  canInLibrary,
   findLibrary,
   findLibraryBySlug,
+  getLibraryRoles,
   hashToken,
+  type LibraryResource,
   type LibraryRow,
+  listLibraries,
   type PolicyAction,
-  type PolicyResource,
   type Principal,
   type QueryExecutor,
   resolveUserSession,
+  roleInLibrary,
   type UserSessionRow,
 } from "@open-vod/core";
 import type { Context, MiddlewareHandler } from "hono";
@@ -109,6 +112,7 @@ export function identifyPrincipal(services: ApiServices): MiddlewareHandler<ApiH
           userId: live.user.id,
           email: live.user.email,
           role: live.user.role,
+          libraryRoles: await getLibraryRoles(pool, live.user.id),
           sessionId: live.session.id,
         });
       } else {
@@ -135,53 +139,79 @@ export function requireUser(c: Context<ApiHonoEnv>): Extract<Principal, { type: 
   return principal;
 }
 
-export function requireCan(
-  c: Context<ApiHonoEnv>,
-  action: PolicyAction,
-  resource: PolicyResource,
-): Principal {
+function refuse(principal: Principal, role?: string): never {
+  throw new ApiError(
+    403,
+    "forbidden",
+    principal.type === "api_key"
+      ? `An API key with the scope "${principal.scope}" may not do this`
+      : `The role "${role ?? principal.role}" may not do this`,
+  );
+}
+
+/** For what belongs to the whole instance: people, settings and the libraries themselves. */
+export function requireInstanceOwner(c: Context<ApiHonoEnv>): Principal {
   const principal = requirePrincipal(c);
-  if (!can(principal, action, resource)) {
-    throw new ApiError(
-      403,
-      "forbidden",
-      principal.type === "api_key"
-        ? `An API key with the scope "${principal.scope}" may not do this`
-        : `The role "${principal.role}" may not do this`,
-    );
-  }
-  return principal;
+  return canInInstance(principal) ? principal : refuse(principal);
 }
 
 /** Names the library to work in. API keys need no name: each belongs to one library. */
 const LIBRARY_HEADER = "Open-Vod-Library";
 
+/** The libraries a person may work in, oldest first. */
+async function librariesOf(
+  db: QueryExecutor,
+  principal: Extract<Principal, { type: "user" }>,
+): Promise<LibraryRow[]> {
+  const libraries = await listLibraries(db);
+  return libraries.filter((library) => roleInLibrary(principal, library.id) !== null);
+}
+
+export async function visibleLibraries(
+  c: Context<ApiHonoEnv>,
+  db: QueryExecutor,
+): Promise<LibraryRow[]> {
+  const principal = requirePrincipal(c);
+  return principal.type === "user"
+    ? librariesOf(db, principal)
+    : [await requireLibrary(c, db, "read", "library")];
+}
+
 /**
  * Checks that the caller may do this, and returns the library the request works in: the one named
- * in the header, else the API key's own, or the oldest library for people.
+ * in the header, else the API key's own, or for people the oldest library that they may see.
  */
 export async function requireLibrary(
   c: Context<ApiHonoEnv>,
   db: QueryExecutor,
   action: PolicyAction,
-  resource: PolicyResource,
+  resource: LibraryResource,
 ): Promise<LibraryRow> {
-  const principal = requireCan(c, action, resource);
-  const ownId = principal.type === "api_key" ? principal.libraryId : undefined;
+  const principal = requirePrincipal(c);
   const slug = c.req.header(LIBRARY_HEADER);
 
-  let library: LibraryRow | null;
-  if (slug !== undefined) library = await findLibraryBySlug(db, slug);
-  else if (ownId !== undefined) library = await findLibrary(db, ownId);
-  else library = await findDefaultLibrary(db);
-
-  // A key does not learn whether another library exists.
-  if (!library || (ownId !== undefined && library.id !== ownId)) {
-    throw new ApiError(
-      404,
-      "library_not_found",
-      slug !== undefined ? `There is no library "${slug}"` : "This instance has no library yet",
-    );
+  if (principal.type === "api_key") {
+    if (!canInLibrary(principal, action, resource, principal.libraryId)) refuse(principal);
+    const library = await findLibrary(db, principal.libraryId);
+    if (!library || (slug !== undefined && slug !== library.slug)) throw libraryNotFound(slug);
+    return library;
   }
+
+  const library =
+    slug !== undefined
+      ? await findLibraryBySlug(db, slug)
+      : ((await librariesOf(db, principal))[0] ?? null);
+  const role = library && roleInLibrary(principal, library.id);
+  // People do not learn whether a library exists that they may not see. Neither do API keys.
+  if (!library || !role) throw libraryNotFound(slug);
+  if (!canInLibrary(principal, action, resource, library.id)) refuse(principal, role);
   return library;
+}
+
+function libraryNotFound(slug: string | undefined): ApiError {
+  return new ApiError(
+    404,
+    "library_not_found",
+    slug !== undefined ? `There is no library "${slug}"` : "There is no library for you yet",
+  );
 }
