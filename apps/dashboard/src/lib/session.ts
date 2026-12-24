@@ -2,6 +2,7 @@ import type { User } from "@open-vod/sdk";
 import { computed, ref } from "vue";
 import { OpenVodError } from "@open-vod/sdk";
 import { api } from "./api";
+import { libraries } from "./library";
 
 export const user = ref<User | null>(null);
 export const isOwner = computed(() => user.value?.role === "owner");
@@ -26,4 +27,5 @@ export function loadSession(): Promise<void> {
 export async function signOut(): Promise<void> {
   await api.auth.signOut();
   user.value = null;
+  libraries.value = [];
 }

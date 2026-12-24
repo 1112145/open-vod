@@ -26,7 +26,7 @@ const error = ref(code ? (PROVIDER_ERRORS[code] ?? "The sign-in did not work. Tr
 
 const raw = route.query.returnTo;
 // Only paths of this site.
-const returnTo = typeof raw === "string" && /^\/(?![/\\])/.test(raw) ? raw : "/videos";
+const returnTo = typeof raw === "string" && /^\/(?![/\\])/.test(raw) ? raw : "/";
 
 onMounted(async () => {
   try {

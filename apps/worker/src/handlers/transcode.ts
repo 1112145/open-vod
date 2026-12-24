@@ -58,6 +58,7 @@ export const handleTranscodeJob: JobHandler = async (job, attempt, ctx) => {
           sourcePath,
           outputDir: join(workDir, "renditions"),
           probe,
+          chosenRenditions: await ctx.repo.findChosenRenditions(version.library_id),
           preset: ctx.env.TRANSCODE_PRESET,
           signal: job.signal,
           onProgress: (percent) => ctx.repo.updateJobProgress(data, "transcode", percent),

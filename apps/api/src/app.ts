@@ -10,7 +10,7 @@ import { identifyPrincipal } from "./principal.js";
 import { createApiKeyRoutes } from "./routes/api-keys.js";
 import { createAuthRoutes } from "./routes/auth.js";
 import { createCollectionRoutes } from "./routes/collections.js";
-import { createLibraryRoutes } from "./routes/library.js";
+import { createLibrariesRoutes, createLibraryRoutes } from "./routes/library.js";
 import { createPlaybackSessionRoutes, createPlayRoutes } from "./routes/playback.js";
 import { createUploadRoutes } from "./routes/uploads.js";
 import { createUserRoutes } from "./routes/users.js";
@@ -70,6 +70,7 @@ export function createApp(deps: AppDependencies): Hono<ApiHonoEnv> {
     app.route("/v1/users", createUserRoutes(services));
     app.route("/v1/api-keys", createApiKeyRoutes(services));
     app.route("/v1/library", createLibraryRoutes(services));
+    app.route("/v1/libraries", createLibrariesRoutes(services));
     app.route("/v1/collections", createCollectionRoutes(services));
     app.route("/v1/videos", createVideoRoutes(services));
     app.route("/v1/uploads", createUploadRoutes(services));

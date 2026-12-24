@@ -26,3 +26,5 @@ Feature: API keys
     And a video "m1" in library "Marketing"
     When I request video "m1" with that key
     Then the response status is 404
+    When I ask for library "Marketing" with that key
+    Then the request fails with error "library_not_found"

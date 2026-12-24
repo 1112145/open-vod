@@ -3,7 +3,7 @@ import { createCipheriv } from "node:crypto";
 import { mkdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { deriveSegmentIv } from "@open-vod/core";
+import { deriveSegmentIv, type RenditionName } from "@open-vod/core";
 import { ProcessingError } from "./errors.js";
 
 const execFileAsync = promisify(execFile);
@@ -373,7 +373,7 @@ export function selectFrameRate(sourceFps: number): { value: number; expression:
 }
 
 interface LadderRung {
-  name: string;
+  name: RenditionName;
   /** Longest and shortest side of the box the picture must fit in, whatever its orientation. */
   longSide: number;
   shortSide: number;
@@ -400,10 +400,15 @@ export interface TranscodeTarget {
 
 const even = (value: number): number => Math.max(2, Math.round(value / 2) * 2);
 
-/** Chooses the renditions of a source: every rung it fills, never larger than the source. */
+/**
+ * Chooses the renditions of a source: every rung it fills, never larger than the source. `chosen`
+ * limits the rungs to those a library wants.
+ */
 export function selectTranscodeLadder(
   source: Pick<ProbeResult, "width" | "height">,
+  chosen: readonly RenditionName[] | null = null,
 ): TranscodeTarget[] {
+  const ladder = DEFAULT_LADDER.filter((rung) => !chosen || chosen.includes(rung.name));
   const long = Math.max(source.width, source.height);
   const short = Math.min(source.width, source.height);
   const isPortrait = source.height > source.width;
@@ -422,10 +427,10 @@ export function selectTranscodeLadder(
   const fitScale = (rung: LadderRung): number =>
     Math.min(rung.longSide / long, rung.shortSide / short);
 
-  const targets = DEFAULT_LADDER.filter((rung) => fitScale(rung) <= 1).map((rung) =>
-    target(rung.name, fitScale(rung), rung.maxrateKbps),
-  );
-  const next = DEFAULT_LADDER[targets.length];
+  const targets = ladder
+    .filter((rung) => fitScale(rung) <= 1)
+    .map((rung) => target(rung.name, fitScale(rung), rung.maxrateKbps));
+  const next = ladder[targets.length];
   const top = targets.at(-1);
   const topScale = top ? Math.max(top.width, top.height) / long : 0;
   if (next && topScale * SOURCE_RUNG_MIN_GAIN < 1) {
@@ -450,6 +455,8 @@ export interface TranscodeParams {
   sourcePath: string;
   outputDir: string;
   probe: ProbeResult;
+  /** The renditions the library wants, or null for all of them. */
+  chosenRenditions?: readonly RenditionName[] | null | undefined;
   preset?: string | undefined;
 }
 
@@ -458,8 +465,8 @@ export function buildTranscodeCommand(params: TranscodeParams): {
   args: string[];
   outputs: EncodedRenditionFile[];
 } {
-  const { sourcePath, outputDir, probe, preset = "veryfast" } = params;
-  const ladder = selectTranscodeLadder(probe);
+  const { sourcePath, outputDir, probe, chosenRenditions, preset = "veryfast" } = params;
+  const ladder = selectTranscodeLadder(probe, chosenRenditions);
   const frameRate = selectFrameRate(probe.fps);
   const gop = Math.max(1, Math.round(frameRate.value * 2));
 

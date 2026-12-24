@@ -17,7 +17,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { ApiError, notFound, readBody, readIdParam, readQuery } from "../http.js";
 import { createPlaybackSession, playbackSessionResource } from "../playback.js";
-import { requireCan, requireLibrary, requireUser } from "../principal.js";
+import { requireLibrary, requireUser } from "../principal.js";
 import { embedUrl, uploadResource, videoResource } from "../resources.js";
 import type { ApiHonoEnv, ApiServices } from "../services.js";
 import { findVideo, findVideos } from "../videos.js";
@@ -57,7 +57,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   };
 
   routes.get("/", async (c) => {
-    const library = await requireLibrary(pool, requireCan(c, "read", "video"));
+    const library = await requireLibrary(c, pool, "read", "video");
     const query = readQuery(
       c,
       z.object({
@@ -86,7 +86,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   });
 
   routes.post("/", async (c) => {
-    const library = await requireLibrary(pool, requireCan(c, "create", "video"));
+    const library = await requireLibrary(c, pool, "create", "video");
     const body = await readBody(
       c,
       z.object({
@@ -115,12 +115,12 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   });
 
   routes.get("/:id", async (c) => {
-    const library = await requireLibrary(pool, requireCan(c, "read", "video"));
+    const library = await requireLibrary(c, pool, "read", "video");
     return c.json({ video: await readVideo(library.id, readIdParam(c, "video")) });
   });
 
   routes.patch("/:id", async (c) => {
-    const library = await requireLibrary(pool, requireCan(c, "update", "video"));
+    const library = await requireLibrary(c, pool, "update", "video");
     const id = readIdParam(c, "video");
     const body = await readBody(
       c,
@@ -158,7 +158,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   // Hides the video at once. Its files stay for a while, so a mistake can be undone by an
   // operator; the maintenance job removes them after DELETED_VIDEO_RETENTION.
   routes.delete("/:id", async (c) => {
-    const library = await requireLibrary(pool, requireCan(c, "delete", "video"));
+    const library = await requireLibrary(c, pool, "delete", "video");
     const id = readIdParam(c, "video");
     const openUpload = await withTransaction(pool, async (tx) => {
       const video = await lockVideo(tx, id, library.id);
@@ -191,7 +191,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   });
 
   routes.post("/:id/uploads", async (c) => {
-    const library = await requireLibrary(pool, requireCan(c, "create", "upload"));
+    const library = await requireLibrary(c, pool, "create", "upload");
     const videoId = readIdParam(c, "video");
     const body = await readBody(
       c,
@@ -252,7 +252,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   });
 
   routes.post("/:id/retry", async (c) => {
-    const library = await requireLibrary(pool, requireCan(c, "update", "video"));
+    const library = await requireLibrary(c, pool, "update", "video");
     const id = readIdParam(c, "video");
     await withTransaction(pool, async (tx) => {
       const video = await lockVideo(tx, id, library.id);
@@ -263,7 +263,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   });
 
   routes.post("/:id/repackage", async (c) => {
-    const library = await requireLibrary(pool, requireCan(c, "update", "video"));
+    const library = await requireLibrary(c, pool, "update", "video");
     const id = readIdParam(c, "video");
     await withTransaction(pool, async (tx) => {
       const video = await lockVideo(tx, id, library.id);
@@ -275,7 +275,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
 
   // For native apps: their own server creates the session and hands the manifest URL to the app.
   routes.post("/:id/playback-sessions", async (c) => {
-    const library = await requireLibrary(pool, requireCan(c, "create", "playback_session"));
+    const library = await requireLibrary(c, pool, "create", "playback_session");
     const id = readIdParam(c, "video");
     const body = await readBody(
       c,
@@ -302,7 +302,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   // A short-lived embed URL for the dashboard's own preview, watermarked with who is looking.
   routes.post("/:id/preview", async (c) => {
     const principal = requireUser(c);
-    const library = await requireLibrary(pool, requireCan(c, "read", "video"));
+    const library = await requireLibrary(c, pool, "read", "video");
     const video = await findVideo(pool, library.id, readIdParam(c, "video"));
     if (!video) throw notFound("video");
     const secret = unwrapEmbedSecrets(library, masterKey).at(-1);

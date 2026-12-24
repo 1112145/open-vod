@@ -45,7 +45,7 @@ async function changeRole(user: User, event: Event): Promise<void> {
   else if (user.id === me.value?.id) {
     // Someone who is no longer an owner has no business on this page.
     me.value = await api.auth.session();
-    if (me.value.role !== "owner") return void router.push("/videos");
+    if (me.value.role !== "owner") return void router.push("/");
   }
   await load();
 }

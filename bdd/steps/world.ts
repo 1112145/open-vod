@@ -113,6 +113,8 @@ export class OpenVodWorld extends World {
 
   // --- What the scenario talks about ---
   library!: TestLibrary;
+  /** Libraries by the name the scenario uses. */
+  readonly libraries = new Map<string, TestLibrary>();
   /** Video IDs by the name the scenario uses. */
   readonly videos = new Map<string, string>();
   readonly collections = new Map<string, string>();
@@ -551,7 +553,16 @@ export class OpenVodWorld extends World {
     const row = await createLibrary(pool, { name, slug: `bdd-${uuidv7()}`, masterKey });
     const { key } = await createApiKey(pool, { libraryId: row.id, name: "bdd", scope: "full" });
     this.library = { row, key };
+    this.libraries.set(name, this.library);
     return this.library;
+  }
+
+  /** The steps after this work in the library with this name, which is made on first use. */
+  async useLibrary(name: string): Promise<TestLibrary> {
+    const library = this.libraries.get(name);
+    if (!library) return this.createLibrary(name);
+    this.library = library;
+    return library;
   }
 
   async requireLibrary(): Promise<TestLibrary> {

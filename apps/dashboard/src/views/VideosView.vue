@@ -6,15 +6,17 @@ import { RouterLink, useRoute, useRouter } from "vue-router";
 import CollectionsDialog from "@/components/CollectionsDialog.vue";
 import { Button } from "@/components/ui/button";
 import VideoStatus from "@/components/VideoStatus.vue";
-import { api, errorText } from "@/lib/api";
+import { errorText } from "@/lib/api";
 import { copyText } from "@/lib/feedback";
 import { collectionOptions, formatDate, formatDuration } from "@/lib/format";
+import { useLibrary } from "@/lib/library";
 import { usePolling } from "@/lib/polling";
 import { activeUploads, uploadNewVideos } from "@/lib/uploads";
 
 const PAGE_SIZE = 50;
 const route = useRoute();
 const router = useRouter();
+const { slug, api, path } = useLibrary();
 
 const videos = ref<Video[] | null>(null);
 const hasMore = ref(false);
@@ -92,7 +94,7 @@ async function upload(files: FileList | null | undefined): Promise<void> {
   isDragging.value = false;
   if (!files?.length) return;
   const target = collectionId.value && collectionId.value !== "none" ? collectionId.value : null;
-  await uploadNewVideos([...files], target);
+  await uploadNewVideos(slug, [...files], target);
   await reload();
 }
 function pick(event: Event): void {
@@ -150,7 +152,7 @@ function loadMore(): void {
       <tbody>
         <tr v-for="video in videos" :key="video.id" data-testid="video-row">
           <td>
-            <RouterLink :to="`/videos/${video.id}`" class="flex items-center gap-3 font-medium hover:underline">
+            <RouterLink :to="path(`videos/${video.id}`)" class="flex items-center gap-3 font-medium hover:underline">
               <img v-if="video.posterUrl" :src="video.posterUrl.webp" alt="" loading="lazy" class="h-10 w-18 shrink-0 rounded bg-black object-contain" />
               <span v-else class="flex h-10 w-18 shrink-0 items-center justify-center rounded bg-muted"><Film class="size-4 text-muted-foreground" /></span>
               <span class="min-w-32 break-words">{{ video.title }}</span>

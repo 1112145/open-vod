@@ -7,6 +7,7 @@ import type {
   JobStatus,
   PackagedRendition,
   RenditionInput,
+  RenditionName,
   Role,
   UploadStatus,
   VideoStatus,
@@ -95,7 +96,8 @@ export interface LibraryRow {
   watermark_enabled: boolean;
   max_concurrent_sessions: number | null;
   key_rotation_segments: number;
-  encoding_ladder: unknown | null;
+  /** The renditions this library makes, or null for all of them. */
+  encoding_ladder: RenditionName[] | null;
   player_theme: Record<string, unknown>;
   webhook_url: string | null;
   webhook_secret_wrapped: string | null;

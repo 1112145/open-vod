@@ -3,7 +3,7 @@ import type { QueryExecutor } from "@open-vod/core";
 import { Hono } from "hono";
 import { z } from "zod";
 import { ApiError, notFound, readBody, readIdParam } from "../http.js";
-import { requireCan, requireLibrary } from "../principal.js";
+import { requireLibrary } from "../principal.js";
 import { collectionResource } from "../resources.js";
 import type { ApiHonoEnv, ApiServices } from "../services.js";
 
@@ -36,7 +36,7 @@ export function createCollectionRoutes({ pool }: ApiServices): Hono<ApiHonoEnv> 
   const routes = new Hono<ApiHonoEnv>();
 
   routes.get("/", async (c) => {
-    const library = await requireLibrary(pool, requireCan(c, "read", "collection"));
+    const library = await requireLibrary(c, pool, "read", "collection");
     const res = await pool.query<CollectionRow & { video_count: number }>(
       `SELECT c.*, (
          SELECT count(*)::int FROM videos v WHERE v.collection_id = c.id AND v.deleted_at IS NULL
@@ -50,9 +50,8 @@ export function createCollectionRoutes({ pool }: ApiServices): Hono<ApiHonoEnv> 
   });
 
   routes.post("/", async (c) => {
-    const principal = requireCan(c, "create", "collection");
+    const library = await requireLibrary(c, pool, "create", "collection");
     const body = await readBody(c, z.object({ name: NameSchema, parentId: z.uuid().nullish() }));
-    const library = await requireLibrary(pool, principal);
     if (body.parentId) await assertCollectionExists(pool, library.id, body.parentId);
     const res = await withNameConflict(() =>
       pool.query<CollectionRow>(
@@ -65,13 +64,12 @@ export function createCollectionRoutes({ pool }: ApiServices): Hono<ApiHonoEnv> 
   });
 
   routes.patch("/:id", async (c) => {
-    const principal = requireCan(c, "update", "collection");
+    const library = await requireLibrary(c, pool, "update", "collection");
     const id = readIdParam(c, "collection");
     const body = await readBody(
       c,
       z.object({ name: NameSchema.optional(), parentId: z.uuid().nullable().optional() }),
     );
-    const library = await requireLibrary(pool, principal);
     const updated = await withNameConflict(() =>
       withTransaction(pool, async (tx) => {
         // One move at a time per library: two moves could otherwise form a loop together.
@@ -111,7 +109,7 @@ export function createCollectionRoutes({ pool }: ApiServices): Hono<ApiHonoEnv> 
   });
 
   routes.delete("/:id", async (c) => {
-    const library = await requireLibrary(pool, requireCan(c, "delete", "collection"));
+    const library = await requireLibrary(c, pool, "delete", "collection");
     const id = readIdParam(c, "collection");
     await withTransaction(pool, async (tx) => {
       const locked = await tx.query(

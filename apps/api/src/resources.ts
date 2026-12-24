@@ -1,15 +1,16 @@
-import type {
-  ApiKeyRow,
-  AppEnv,
-  CdnClient,
-  CollectionRow,
-  InvitationRow,
-  LibraryRow,
-  UploadedPart,
-  UploadRow,
-  UserRow,
-  VideoRow,
-  VideoVersionRow,
+import {
+  type ApiKeyRow,
+  type AppEnv,
+  type CdnClient,
+  type CollectionRow,
+  type InvitationRow,
+  type LibraryRow,
+  RenditionNameSchema,
+  type UploadedPart,
+  type UploadRow,
+  type UserRow,
+  type VideoRow,
+  type VideoVersionRow,
 } from "@open-vod/core";
 import type {
   ApiKey,
@@ -69,6 +70,7 @@ export function libraryResource(library: LibraryRow): Library {
     slug: library.slug,
     allowedOrigins: library.allowed_origins,
     watermarkEnabled: library.watermark_enabled,
+    renditions: library.encoding_ladder ?? [...RenditionNameSchema.options],
     createdAt: library.created_at.toISOString(),
     updatedAt: library.updated_at.toISOString(),
   };

@@ -32,8 +32,9 @@ describe("can", () => {
         for (const resource of content) expect(can(principal, action, resource)).toBe(true);
         for (const resource of ownerOnly) expect(can(principal, action, resource)).toBe(false);
       }
-      expect(can(principal, "read", "library")).toBe(true);
-      expect(can(principal, "update", "library")).toBe(false);
+      for (const action of actions) {
+        expect(can(principal, action, "library")).toBe(action === "read");
+      }
     }
   });
 

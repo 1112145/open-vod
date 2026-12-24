@@ -9,6 +9,7 @@ import {
   lockVideo,
   type PackagedRendition,
   type RenditionInput,
+  type RenditionName,
   uuidv7,
   type VideoVersionRow,
   withTransaction,
@@ -249,6 +250,15 @@ export class JobRepository {
     params: { count: number; rotationSegments: number; masterKey: Buffer },
   ): Promise<Buffer[]> {
     return ensureContentKeys(this.pool, version, params);
+  }
+
+  /** The renditions the library wants, or null for all of them. */
+  async findChosenRenditions(libraryId: string): Promise<RenditionName[] | null> {
+    const res = await this.pool.query<{ encoding_ladder: RenditionName[] | null }>(
+      "SELECT encoding_ladder FROM libraries WHERE id = $1",
+      [libraryId],
+    );
+    return res.rows[0]?.encoding_ladder ?? null;
   }
 
   /** The library's own key rotation setting. 0 means the instance default applies. */

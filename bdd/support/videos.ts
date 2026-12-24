@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { open, readFile, stat } from "node:fs/promises";
 import { basename } from "node:path";
 import {
@@ -8,6 +9,7 @@ import {
 import {
   enqueuePackaging,
   JOB_PRIORITIES,
+  MAINTENANCE_QUEUE,
   type RenditionInput,
   uuidv7,
   type VideoRow,
@@ -242,4 +244,16 @@ export async function createReadyVideo(
   await waitForVersion(world, id);
   world.videos.set(name, id);
   return id;
+}
+
+/** The housekeeping job, which the worker runs every ten minutes. */
+export async function runMaintenanceJob(world: OpenVodWorld): Promise<void> {
+  const boss = await world.getBoss();
+  // At most one can be waiting, so this may have to wait for a scheduled one first.
+  const id = await waitFor("the maintenance queue", () => boss.send(MAINTENANCE_QUEUE, {}));
+  await waitFor("the maintenance job", async () => {
+    const [job] = await boss.findJobs(MAINTENANCE_QUEUE, { id });
+    assert.notEqual(job?.state, "failed");
+    return job?.state === "completed";
+  });
 }

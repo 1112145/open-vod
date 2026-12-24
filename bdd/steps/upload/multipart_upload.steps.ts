@@ -6,10 +6,9 @@ import {
   ListPartsCommand,
 } from "@aws-sdk/client-s3";
 import { Given, Then, When } from "@cucumber/cucumber";
-import { MAINTENANCE_QUEUE, type UploadRow } from "@open-vod/core";
+import type { UploadRow } from "@open-vod/core";
 import type { PartUrl, Upload } from "@open-vod/sdk";
-import { putParts, range } from "../../support/videos.js";
-import { waitFor } from "../../support/wait.js";
+import { putParts, range, runMaintenanceJob } from "../../support/videos.js";
 import type { OpenVodWorld } from "../world.js";
 
 const MIB = 1024 ** 2;
@@ -305,15 +304,3 @@ When("the cleanup job runs", async function (this: UploadWorld) {
 When("the purge job runs", async function (this: OpenVodWorld) {
   await runMaintenanceJob(this);
 });
-
-/** Both are parts of the housekeeping job that the worker runs every ten minutes. */
-async function runMaintenanceJob(world: OpenVodWorld): Promise<void> {
-  const boss = await world.getBoss();
-  // At most one can be waiting, so this may have to wait for a scheduled one first.
-  const id = await waitFor("the maintenance queue", () => boss.send(MAINTENANCE_QUEUE, {}));
-  await waitFor("the maintenance job", async () => {
-    const [job] = await boss.findJobs(MAINTENANCE_QUEUE, { id });
-    assert.notEqual(job?.state, "failed");
-    return job?.state === "completed";
-  });
-}

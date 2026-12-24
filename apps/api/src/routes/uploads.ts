@@ -13,7 +13,7 @@ import {
 import { Hono } from "hono";
 import { z } from "zod";
 import { ApiError, notFound, readBody, readIdParam } from "../http.js";
-import { requireCan, requireLibrary } from "../principal.js";
+import { requireLibrary, requirePrincipal } from "../principal.js";
 import { uploadResource, videoResource } from "../resources.js";
 import type { ApiHonoEnv, ApiServices } from "../services.js";
 import { findVideo, restoreStatusWithoutUpload } from "../videos.js";
@@ -60,7 +60,7 @@ export function createUploadRoutes(services: ApiServices): Hono<ApiHonoEnv> {
     storage.listParts("private", upload.object_key, upload.s3_upload_id);
 
   routes.get("/:id", async (c) => {
-    const library = await requireLibrary(pool, requireCan(c, "read", "upload"));
+    const library = await requireLibrary(c, pool, "read", "upload");
     const upload = await findUpload(pool, library, readIdParam(c, "upload"));
     if (upload.status !== "open") {
       return c.json({ upload: uploadResource(upload) });
@@ -70,7 +70,7 @@ export function createUploadRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   });
 
   routes.post("/:id/parts", async (c) => {
-    const library = await requireLibrary(pool, requireCan(c, "update", "upload"));
+    const library = await requireLibrary(c, pool, "update", "upload");
     const body = await readBody(
       c,
       z.object({
@@ -110,8 +110,7 @@ export function createUploadRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   });
 
   routes.post("/:id/complete", async (c) => {
-    const principal = requireCan(c, "update", "upload");
-    const library = await requireLibrary(pool, principal);
+    const library = await requireLibrary(c, pool, "update", "upload");
     const body = await readBody(
       c,
       z.object({
@@ -179,8 +178,8 @@ export function createUploadRoutes(services: ApiServices): Hono<ApiHonoEnv> {
       );
     }
 
-    const priority =
-      JOB_PRIORITIES[body.priority ?? (principal.type === "user" ? "interactive" : "normal")];
+    const isPerson = requirePrincipal(c).type === "user";
+    const priority = JOB_PRIORITIES[body.priority ?? (isPerson ? "interactive" : "normal")];
     await withTransaction(pool, async (tx) => {
       const video = await lockVideo(tx, upload.video_id, library.id);
       if (!video) throw notFound("video");
@@ -196,7 +195,7 @@ export function createUploadRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   });
 
   routes.delete("/:id", async (c) => {
-    const library = await requireLibrary(pool, requireCan(c, "delete", "upload"));
+    const library = await requireLibrary(c, pool, "delete", "upload");
     const upload = await findUpload(pool, library, readIdParam(c, "upload"));
     if (upload.status === "aborted") return c.body(null, 204);
     assertOpen(upload);

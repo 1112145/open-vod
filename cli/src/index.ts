@@ -19,6 +19,7 @@ On the server (needs DATABASE_URL, so run it in the API container):
   open-vod create-api-key <name>         Create an API key and print it
       --scope full|playback              playback keys only create playback sessions
       --expires-in <duration>            For example 90d
+      --library <short name>             The oldest library when left out
 
 Anywhere (needs OPEN_VOD_API_URL and OPEN_VOD_API_KEY):
   open-vod import <folder>               Upload every video in a folder; run again to continue

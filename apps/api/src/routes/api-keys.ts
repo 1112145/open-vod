@@ -2,7 +2,7 @@ import { type ApiKeyRow, ApiKeyScopeSchema, createApiKey } from "@open-vod/core"
 import { Hono } from "hono";
 import { z } from "zod";
 import { notFound, readBody, readIdParam } from "../http.js";
-import { requireCan, requireLibrary } from "../principal.js";
+import { requireLibrary, requirePrincipal } from "../principal.js";
 import { apiKeyResource } from "../resources.js";
 import type { ApiHonoEnv, ApiServices } from "../services.js";
 
@@ -10,7 +10,7 @@ export function createApiKeyRoutes({ pool }: ApiServices): Hono<ApiHonoEnv> {
   const routes = new Hono<ApiHonoEnv>();
 
   routes.get("/", async (c) => {
-    const library = await requireLibrary(pool, requireCan(c, "read", "api_key"));
+    const library = await requireLibrary(c, pool, "read", "api_key");
     const res = await pool.query<ApiKeyRow>(
       "SELECT * FROM api_keys WHERE library_id = $1 ORDER BY created_at DESC, id DESC",
       [library.id],
@@ -19,7 +19,7 @@ export function createApiKeyRoutes({ pool }: ApiServices): Hono<ApiHonoEnv> {
   });
 
   routes.post("/", async (c) => {
-    const principal = requireCan(c, "create", "api_key");
+    const library = await requireLibrary(c, pool, "create", "api_key");
     const body = await readBody(
       c,
       z.object({
@@ -28,7 +28,7 @@ export function createApiKeyRoutes({ pool }: ApiServices): Hono<ApiHonoEnv> {
         expiresAt: z.iso.datetime({ offset: true }).nullish(),
       }),
     );
-    const library = await requireLibrary(pool, principal);
+    const principal = requirePrincipal(c);
     const { key, apiKey } = await createApiKey(pool, {
       libraryId: library.id,
       name: body.name,
@@ -41,7 +41,7 @@ export function createApiKeyRoutes({ pool }: ApiServices): Hono<ApiHonoEnv> {
   });
 
   routes.delete("/:id", async (c) => {
-    const library = await requireLibrary(pool, requireCan(c, "delete", "api_key"));
+    const library = await requireLibrary(c, pool, "delete", "api_key");
     const res = await pool.query(
       `UPDATE api_keys SET revoked_at = COALESCE(revoked_at, now())
        WHERE id = $1 AND library_id = $2`,

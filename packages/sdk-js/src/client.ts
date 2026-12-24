@@ -6,7 +6,9 @@ import type {
   EmbedSecret,
   Invitation,
   Library,
+  LibraryChanges,
   LinkInfo,
+  NewLibrary,
   NewPlaybackSession,
   NewUpload,
   NewVideo,
@@ -29,6 +31,11 @@ export interface OpenVodClientOptions {
   baseUrl: string;
   /** Needed everywhere except in the dashboard, which signs in with a cookie. */
   apiKey?: string | undefined;
+  /**
+   * Short name of the library to work in. API keys belong to one library and need no name. People
+   * who name none work in the oldest one.
+   */
+  library?: string | undefined;
   /** Replaces the global `fetch`, for example in tests. */
   fetch?: typeof fetch | undefined;
 }
@@ -39,11 +46,13 @@ type Query = Record<string, string | number | undefined>;
 export class OpenVodClient {
   private readonly baseUrl: string;
   private readonly apiKey: string | undefined;
+  private readonly librarySlug: string | undefined;
   private readonly fetchFn: typeof fetch;
 
   constructor(options: OpenVodClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
     this.apiKey = options.apiKey;
+    this.librarySlug = options.library;
     this.fetchFn = options.fetch ?? ((input, init) => fetch(input, init));
   }
 
@@ -90,14 +99,26 @@ export class OpenVodClient {
     revoke: (id: string) => this.request<void>("DELETE", `/v1/api-keys/${id}`),
   };
 
+  /** The library this client works in. */
   readonly library = {
     get: async () => (await this.request<{ library: Library }>("GET", "/v1/library")).library,
-    update: async (
-      body: Partial<Pick<Library, "name" | "allowedOrigins" | "watermarkEnabled">>,
-    ) => (await this.request<{ library: Library }>("PATCH", "/v1/library", { body })).library,
+    update: async (body: LibraryChanges) =>
+      (await this.request<{ library: Library }>("PATCH", "/v1/library", { body })).library,
     embedSecret: async () =>
       (await this.request<{ embedSecret: EmbedSecret }>("GET", "/v1/library/embed-secret"))
         .embedSecret,
+  };
+
+  /** All libraries of the instance. */
+  readonly libraries = {
+    /** Oldest first. An API key only sees its own. */
+    list: async () =>
+      (await this.request<{ libraries: Library[] }>("GET", "/v1/libraries")).libraries,
+    create: async (body: NewLibrary) =>
+      (await this.request<{ library: Library }>("POST", "/v1/libraries", { body })).library,
+    /** Only a library without videos can be deleted. */
+    remove: (slug: string) =>
+      this.request<void>("DELETE", `/v1/libraries/${encodeURIComponent(slug)}`),
   };
 
   readonly collections = {
@@ -201,6 +222,7 @@ export class OpenVodClient {
     }
     const headers: Record<string, string> = { Accept: "application/json" };
     if (this.apiKey) headers.Authorization = `Bearer ${this.apiKey}`;
+    if (this.librarySlug !== undefined) headers["Open-Vod-Library"] = this.librarySlug;
     if (options.body !== undefined) headers["Content-Type"] = "application/json";
 
     let response: Response;

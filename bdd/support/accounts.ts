@@ -26,8 +26,13 @@ export async function addUser(world: OpenVodWorld, email: string, role: Role): P
   await createUser(pool, { email, role, passwordHash: await hashPassword(PASSWORD) });
 }
 
-export function clientFor(world: OpenVodWorld, session: HttpSession): OpenVodClient {
-  return new OpenVodClient({ baseUrl: world.dashboardUrl, fetch: session.fetch });
+/** People who name no library work in the oldest one. */
+export function clientFor(
+  world: OpenVodWorld,
+  session: HttpSession,
+  library?: string,
+): OpenVodClient {
+  return new OpenVodClient({ baseUrl: world.dashboardUrl, fetch: session.fetch, library });
 }
 
 /** Signs in through the API, like one more browser. The first session of a person is remembered. */
@@ -94,5 +99,6 @@ export async function useDefaultLibrary(world: OpenVodWorld): Promise<void> {
   const row = (await findDefaultLibrary(world.getPool()))!;
   const { key } = await createApiKey(world.getPool(), { libraryId: row.id, name: "bdd", scope: "full" });
   world.library = { row, key };
+  world.libraries.set(row.name, world.library);
   for await (const video of world.client.videos.all()) await world.client.videos.remove(video.id);
 }

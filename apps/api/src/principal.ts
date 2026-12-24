@@ -3,6 +3,8 @@ import {
   type ApiKeyRow,
   can,
   findDefaultLibrary,
+  findLibrary,
+  findLibraryBySlug,
   hashToken,
   type LibraryRow,
   type PolicyAction,
@@ -150,21 +152,35 @@ export function requireCan(
   return principal;
 }
 
-/** The library a request works in: the API key's own, or the instance's library for people. */
+/** Names the library to work in. API keys need no name: each belongs to one library. */
+const LIBRARY_HEADER = "Open-Vod-Library";
+
+/**
+ * Checks that the caller may do this, and returns the library the request works in: the one named
+ * in the header, else the API key's own, or the oldest library for people.
+ */
 export async function requireLibrary(
+  c: Context<ApiHonoEnv>,
   db: QueryExecutor,
-  principal: Principal,
+  action: PolicyAction,
+  resource: PolicyResource,
 ): Promise<LibraryRow> {
-  const library =
-    principal.type === "api_key"
-      ? (
-          await db.query<LibraryRow>("SELECT * FROM libraries WHERE id = $1", [
-            principal.libraryId,
-          ])
-        ).rows[0]
-      : await findDefaultLibrary(db);
-  if (!library) {
-    throw new ApiError(404, "library_not_found", "This instance has no library yet");
+  const principal = requireCan(c, action, resource);
+  const ownId = principal.type === "api_key" ? principal.libraryId : undefined;
+  const slug = c.req.header(LIBRARY_HEADER);
+
+  let library: LibraryRow | null;
+  if (slug !== undefined) library = await findLibraryBySlug(db, slug);
+  else if (ownId !== undefined) library = await findLibrary(db, ownId);
+  else library = await findDefaultLibrary(db);
+
+  // A key does not learn whether another library exists.
+  if (!library || (ownId !== undefined && library.id !== ownId)) {
+    throw new ApiError(
+      404,
+      "library_not_found",
+      slug !== undefined ? `There is no library "${slug}"` : "This instance has no library yet",
+    );
   }
   return library;
 }

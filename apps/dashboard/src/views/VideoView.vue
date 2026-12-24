@@ -5,14 +5,16 @@ import { computed, ref, watch } from "vue";
 import { RouterLink, useRouter } from "vue-router";
 import { Button } from "@/components/ui/button";
 import VideoStatus from "@/components/VideoStatus.vue";
-import { api, errorText, hasCode } from "@/lib/api";
+import { errorText, hasCode } from "@/lib/api";
 import { attempt, confirmAction, copyText } from "@/lib/feedback";
 import { collectionOptions, formatDate, formatDuration } from "@/lib/format";
+import { useLibrary } from "@/lib/library";
 import { usePolling } from "@/lib/polling";
 import { activeUploads, cancelUpload, retryUpload, uploadSource } from "@/lib/uploads";
 
 const props = defineProps<{ id: string }>();
 const router = useRouter();
+const { slug, api, path } = useLibrary();
 
 const video = ref<Video | null>(null);
 const error = ref("");
@@ -89,7 +91,7 @@ function chooseFile(event: Event): void {
   const file = input.files?.[0];
   if (file && video.value) {
     const current = video.value;
-    void run(() => uploadSource(current, file)).finally(() => (input.value = ""));
+    void run(() => uploadSource(slug, current, file)).finally(() => (input.value = ""));
   }
 }
 
@@ -100,12 +102,14 @@ async function remove(): Promise<void> {
     action: "Delete video",
   });
   if (!confirmed) return;
-  if (await attempt(() => api.videos.remove(props.id), "Video deleted")) await router.push("/videos");
+  if (await attempt(() => api.videos.remove(props.id), "Video deleted")) {
+    await router.push(path("videos"));
+  }
 }
 </script>
 
 <template>
-  <RouterLink to="/videos" class="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft class="size-4" /> Videos</RouterLink>
+  <RouterLink :to="path('videos')" class="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft class="size-4" /> Videos</RouterLink>
   <p v-if="error" class="mt-4 text-sm text-destructive" role="alert">{{ error }}</p>
 
   <template v-if="video">
@@ -166,7 +170,7 @@ async function remove(): Promise<void> {
             <p class="hint">{{ localUpload.filename }}</p>
             <div class="mt-3 flex gap-2">
               <Button v-if="localUpload.error" size="sm" @click="retryUpload(id)">Continue upload</Button>
-              <Button size="sm" variant="outline" @click="run(() => cancelUpload(id, localUpload!.fileId))">Cancel upload</Button>
+              <Button size="sm" variant="outline" @click="run(() => cancelUpload(slug, id, localUpload!.fileId))">Cancel upload</Button>
             </div>
           </template>
           <template v-else>
@@ -180,7 +184,7 @@ async function remove(): Promise<void> {
                 {{ video.upload ? "Continue upload" : video.version !== null ? "Replace video" : "Upload file" }}
                 <input class="sr-only" type="file" accept="video/*,.mkv,.mxf,.ts,.mts,.m2ts,.flv" @change="chooseFile" />
               </Button>
-              <Button v-if="video.upload" size="sm" variant="outline" :disabled="busy" @click="run(() => cancelUpload(id, video!.upload!.id))">Cancel upload</Button>
+              <Button v-if="video.upload" size="sm" variant="outline" :disabled="busy" @click="run(() => cancelUpload(slug, id, video!.upload!.id))">Cancel upload</Button>
               <Button v-if="video.latestVersion?.status === 'failed'" size="sm" :disabled="busy" @click="run(() => api.videos.retry(id), 'Processing again')">Try processing again</Button>
               <Button v-if="video.version !== null && !isProcessing && !video.upload" size="sm" variant="outline" :disabled="busy" title="Encrypts the video again with new keys" @click="run(() => api.videos.repackage(id), 'Encrypting again with new keys')">Renew encryption keys</Button>
             </div>

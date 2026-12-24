@@ -14,6 +14,12 @@ curl https://api.vod.example.com/v1/videos -H "Authorization: Bearer ovk_…"
 
 The table says who may call what. **Editor** includes API keys with full access, unless noted otherwise. The dashboard uses a session cookie instead, which only its own address may send with changes.
 
+### Libraries
+
+Videos, uploads, collections, API keys and playback sessions belong to a [library](admin-guide.md#libraries). An API key belongs to one library, works only there and finds nothing of the others.
+
+People can work in every library. The dashboard names one in the header `Open-Vod-Library: <short name>`; without it, a request goes to the oldest library.
+
 ## Errors
 
 ```json
@@ -38,7 +44,7 @@ Programs should look at `code`; messages may change. [All codes](#error-codes) a
 | `POST /v1/videos/:id/playback-sessions` | Editor, `playback` key | `{viewerId, watermark?, expiresIn?}` → 201 `{session}` with `manifestUrl`, for [native apps](embedding.md#native-apps) |
 | `DELETE /v1/playback-sessions/:id` | Editor | End a session at its next key request → 204 |
 
-`externalId` is your own ID, unique among your videos.
+`externalId` is your own ID, unique among the videos of the library.
 
 ### Status
 
@@ -105,15 +111,18 @@ await client.uploads.complete(upload.id);
 | `PATCH /v1/collections/:id` | Editor | `{name?, parentId?}` |
 | `DELETE /v1/collections/:id` | Editor | Only when empty → 204 |
 
-## Library, API keys and people
+## Libraries, API keys and people
 
-API keys may read the library. Everything else here needs a signed-in owner.
+API keys may read their library. Everything else here needs a signed-in owner.
 
 | Request | Who | |
 | --- | --- | --- |
 | `GET /v1/library` | Editor | `{library}` |
-| `PATCH /v1/library` | Owner | `{name?, allowedOrigins?, watermarkEnabled?}` |
+| `PATCH /v1/library` | Owner | `{name?, allowedOrigins?, watermarkEnabled?, renditions?}`. `renditions` is a list of `360p`, `480p`, `720p` and `1080p`, for new uploads |
 | `GET /v1/library/embed-secret` | Owner | `{embedSecret: {kid, secret}}` |
+| `GET /v1/libraries` | Editor | `{libraries}`, oldest first. An API key sees only its own |
+| `POST /v1/libraries` | Owner | `{name, slug?}` → 201 `{library}`. `slug` is the short name in embed codes: a-z, 0-9 and hyphens, made from the name when left out. It never changes |
+| `DELETE /v1/libraries/:slug` | Owner | Only without videos, and never the last one → 204 |
 | `GET /v1/api-keys` | Owner | `{apiKeys}` |
 | `POST /v1/api-keys` | Owner | `{name, scope, expiresAt?}` → 201 `{apiKey, key}`. `key` is shown only here |
 | `DELETE /v1/api-keys/:id` | Owner | Revoke → 204 |
@@ -157,11 +166,11 @@ The player uses these. They need no API key, only the token of a viewer. None of
 
 | Status | Codes |
 | --- | --- |
-| 400 | `invalid_request`, `invalid_origin`, `wrong_password`, `password_too_short`, `password_too_long` |
+| 400 | `invalid_request`, `invalid_origin`, `invalid_slug`, `wrong_password`, `password_too_short`, `password_too_long` |
 | 401 | `unauthenticated`, `invalid_api_key`, `invalid_credentials`, `sign_in_failed`, `invalid_token`, `token_expired`, `invalid_session`, `session_expired` |
 | 403 | `forbidden`, `origin_not_allowed`, `provider_disabled`, `no_role`, `not_invited`, `email_not_verified`, `video_mismatch`, `viewer_mismatch`, `session_revoked` |
 | 404 | `not_found`, and `<thing>_not_found`, such as `video_not_found` or `upload_not_found` |
-| 409 | `external_id_taken`, `video_processing`, `video_not_ready`, `video_failed`, `upload_in_progress`, `upload_not_open`, `upload_incomplete`, `nothing_to_retry`, `nothing_to_repackage`, `name_taken`, `invalid_parent`, `collection_not_empty`, `email_taken`, `last_owner`, `role_managed_by_provider`, `no_password` |
+| 409 | `external_id_taken`, `video_processing`, `video_not_ready`, `video_failed`, `upload_in_progress`, `upload_not_open`, `upload_incomplete`, `nothing_to_retry`, `nothing_to_repackage`, `name_taken`, `invalid_parent`, `collection_not_empty`, `slug_taken`, `library_not_empty`, `last_library`, `email_taken`, `last_owner`, `role_managed_by_provider`, `no_password` |
 | 410 | `invalid_link` |
 | 413 | `request_too_large`, `file_too_large` |
 | 429 | `too_many_attempts`, `too_many_key_requests` |

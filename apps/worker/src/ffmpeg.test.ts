@@ -1,3 +1,4 @@
+import type { RenditionName } from "@open-vod/core";
 import { describe, expect, it } from "vitest";
 import {
   FfmpegProgressParser,
@@ -105,6 +106,16 @@ describe("selectTranscodeLadder", () => {
     // 4:3 is limited by its height, 21:9 by its width.
     expect(ladder(1440, 1080)[3]).toBe("1080p:1440x1080");
     expect(ladder(2560, 1080)[3]).toBe("1080p:1920x810");
+  });
+
+  it("only makes the renditions the library chose", () => {
+    const names = (height: number, chosen: RenditionName[]) =>
+      selectTranscodeLadder({ width: (height * 16) / 9, height }, chosen).map((r) => r.name);
+    expect(names(1080, ["480p", "720p"])).toEqual(["480p", "720p"]);
+    expect(names(1080, ["1080p", "360p"])).toEqual(["360p", "1080p"]);
+    // A source smaller than every chosen rendition keeps its own size: there must be one to play.
+    expect(names(720, ["1080p"])).toEqual(["720p"]);
+    expect(names(720, ["360p", "1080p"])).toEqual(["360p", "720p"]);
   });
 
   it("scales the bitrate cap with the number of pixels", () => {

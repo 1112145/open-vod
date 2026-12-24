@@ -3,6 +3,8 @@ import {
   contentKeyAad,
   EmbedTokenError,
   type EmbedTokenClaims,
+  findLibrary,
+  findLibraryBySlug,
   type LibraryRow,
   normalizeOrigin,
   type QueryExecutor,
@@ -24,21 +26,17 @@ import {
   masterPlaylistUrl,
   requirePlaybackSession,
 } from "../playback.js";
-import { requireCan, requireLibrary } from "../principal.js";
+import { requireLibrary } from "../principal.js";
 import { posterUrls } from "../resources.js";
 import type { ApiHonoEnv, ApiServices } from "../services.js";
 
 const PLAYLIST_CONTENT_TYPE = "application/vnd.apple.mpegurl";
 const TEMPLATE_CACHE_ENTRIES = 500;
 
-/** Finds a library by the slug or ID in an embed URL. */
-async function findLibrary(db: QueryExecutor, reference: string): Promise<LibraryRow | null> {
+/** Finds a library by the short name or ID in an embed URL. */
+function findEmbedLibrary(db: QueryExecutor, reference: string): Promise<LibraryRow | null> {
   const isId = z.uuid().safeParse(reference).success;
-  const res = await db.query<LibraryRow>(
-    `SELECT * FROM libraries WHERE ${isId ? "id = $1::uuid" : "slug = $1"}`,
-    [reference],
-  );
-  return res.rows[0] ?? null;
+  return isId ? findLibrary(db, reference) : findLibraryBySlug(db, reference);
 }
 
 /** Lets the player's origin, and no other, read responses in a browser. */
@@ -61,7 +59,7 @@ function allowPlayerOrigin(playerOrigin: string): MiddlewareHandler<ApiHonoEnv> 
 export function createPlaybackSessionRoutes({ pool }: ApiServices): Hono<ApiHonoEnv> {
   const routes = new Hono<ApiHonoEnv>();
   routes.delete("/:id", async (c) => {
-    const library = await requireLibrary(pool, requireCan(c, "delete", "playback_session"));
+    const library = await requireLibrary(c, pool, "delete", "playback_session");
     const res = await pool.query(
       `UPDATE playback_sessions SET revoked_at = COALESCE(revoked_at, now())
        WHERE id = $1 AND library_id = $2`,
@@ -129,7 +127,7 @@ export function createPlayRoutes(services: ApiServices): {
         embedOrigin: z.string().max(300).optional(),
       }),
     );
-    const library = await findLibrary(pool, body.library);
+    const library = await findEmbedLibrary(pool, body.library);
     if (!library) throw notFound("video");
     const claims = verifyTokenForVideo(library, body.token, body.video);
     const session = await createPlaybackSession(services, {
@@ -193,7 +191,7 @@ export function createPlayRoutes(services: ApiServices): {
   // Asked by the web server in front of the player before it serves an embed page. The answer
   // becomes the page's frame-ancestors policy, which browsers enforce.
   play.get("/embed-policy", async (c) => {
-    const library = await findLibrary(pool, c.req.query("library") ?? "");
+    const library = await findEmbedLibrary(pool, c.req.query("library") ?? "");
     const ancestors = [...(library?.allowed_origins ?? [])];
     const token = c.req.query("token");
     if (library && token) {

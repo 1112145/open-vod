@@ -1,4 +1,9 @@
-import { AuthError, type AuthErrorCode, ProcessingStateError } from "@open-vod/core";
+import {
+  AuthError,
+  type AuthErrorCode,
+  LibraryError,
+  ProcessingStateError,
+} from "@open-vod/core";
 import type { Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { z } from "zod";
@@ -45,6 +50,12 @@ export function toErrorResponse(error: unknown, c: Context): Response {
     return c.json(
       { error: { code: error.code, message: error.message } },
       AUTH_ERROR_STATUS[error.code],
+    );
+  }
+  if (error instanceof LibraryError) {
+    return c.json(
+      { error: { code: error.code, message: error.message } },
+      error.code === "invalid_slug" ? 400 : 409,
     );
   }
   if (error instanceof ProcessingStateError) {

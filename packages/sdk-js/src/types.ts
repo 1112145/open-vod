@@ -58,16 +58,32 @@ export interface ApiKey {
   createdAt: string;
 }
 
+/** The renditions a library can choose from. */
+export type RenditionName = "360p" | "480p" | "720p" | "1080p";
+
 export interface Library {
   id: string;
   name: string;
+  /** The short name in embed codes. It never changes. */
   slug: string;
   /** Sites that may embed the player, for example "https://learn.example.com". */
   allowedOrigins: string[];
   watermarkEnabled: boolean;
+  /** What new uploads are encoded into, never larger than the source. */
+  renditions: RenditionName[];
   createdAt: string;
   updatedAt: string;
 }
+
+export interface NewLibrary {
+  name: string;
+  /** Made from the name when left out: "Internal training" becomes "internal-training". */
+  slug?: string | undefined;
+}
+
+export type LibraryChanges = Partial<
+  Pick<Library, "name" | "allowedOrigins" | "watermarkEnabled" | "renditions">
+>;
 
 export interface EmbedSecret {
   kid: string;

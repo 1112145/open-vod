@@ -52,7 +52,7 @@ async function submit(): Promise<void> {
         name: name.value.trim() || undefined,
       });
     }
-    await router.push("/videos");
+    await router.push("/");
   } catch (cause) {
     error.value = errorText(cause);
   } finally {

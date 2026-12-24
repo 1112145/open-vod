@@ -74,6 +74,10 @@ export const JobStatusSchema = z.enum([
 ]);
 export type JobStatus = z.infer<typeof JobStatusSchema>;
 
+/** The renditions a library can choose from, smallest first. */
+export const RenditionNameSchema = z.enum(["360p", "480p", "720p", "1080p"]);
+export type RenditionName = z.infer<typeof RenditionNameSchema>;
+
 /** A clean (unencrypted, private) rendition that packaging and image jobs read. */
 export const RenditionInputSchema = z.object({
   name: z.string().min(1),

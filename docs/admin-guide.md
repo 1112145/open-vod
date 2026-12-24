@@ -51,12 +51,25 @@ Drop files on the **Videos** page. Big files go straight to the storage in parts
 - **Repackage:** encrypts the video again with new keys, without encoding. Use it when a key may have leaked, or after changing `KEY_ROTATION_SEGMENTS`.
 - **Delete:** playback stops at once. The files are removed after 7 days, or what `DELETED_VIDEO_RETENTION` says.
 
-open-vod makes 360p, 480p, 720p and 1080p versions, as far as the source is large enough. It never enlarges a video.
+open-vod makes 360p, 480p, 720p and 1080p versions, as far as the source is large enough. It never enlarges a video. Each library can choose [fewer qualities](#settings).
+
+## Libraries
+
+A library keeps the videos of one team, site or customer apart from the others. It has its own videos, collections, API keys, embed secret and settings. A new instance has one, called "Default"; many never need another.
+
+Owners add one with **+** next to the library's name in the menu. Then choose the sites that may embed its videos. Its **short name** is part of every embed code and cannot be changed later; the name can.
+
+Everyone with an account can work in every library, and roles apply to all of them.
+
+To delete a library, delete its videos first, wait until their files are gone from storage (7 days, or what `DELETED_VIDEO_RETENTION` says), and then use **Settings → Delete library**. Its API keys, collections and the record of who watched what go with it.
 
 ## Settings
 
+Each library has its own.
+
 - **Sites that may embed the player:** one address per line, such as `https://learn.example.com`. While the list is empty, no site can show the player. The dashboard's own preview always works.
 - **Show watermarks:** shows the text from each viewer's token over the video.
+- **Qualities:** what new uploads are encoded into. Fewer qualities take less time and storage, but viewers with a slow connection need a small one. A video smaller than every chosen quality keeps its own size.
 - **Embed secret:** for the server that signs [embed tokens](embedding.md).
 
 ## API keys
@@ -66,7 +79,7 @@ open-vod makes 360p, 480p, 720p and 1080p versions, as far as the source is larg
 | `full` | Everything an editor can do | Imports, a CMS that manages videos |
 | `playback` | Only create playback sessions | A backend of a mobile app |
 
-A key is shown once, when it is created. No key can manage people, keys or settings.
+A key belongs to the library it was created in, and works only there. It is shown once. No key can manage people, keys or settings.
 
 ## Command line
 
@@ -96,4 +109,4 @@ Run the same command again after an interruption: finished files are skipped, an
 KEY=$(docker compose exec -T api open-vod create-api-key "LMS backend" --scope playback --expires-in 365d)
 ```
 
-Only the key goes to standard output.
+Only the key goes to standard output. With several libraries, choose one with `--library <short name>`.
