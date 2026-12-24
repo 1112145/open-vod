@@ -89,6 +89,8 @@ jobs:
       - name: Install the simulator of iOS 16
         if: matrix.platform == 'Safari on iOS 16'
         run: |
+          # Waits until the service behind the simulators runs. The download would give up too soon.
+          xcrun simctl list runtimes
           xcodebuild -downloadPlatform iOS -buildVersion 16.4 | tail -1
           xcrun simctl create "iPhone 14" "iPhone 14" com.apple.CoreSimulator.SimRuntime.iOS-16-4
 
