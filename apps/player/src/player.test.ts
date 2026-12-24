@@ -1,10 +1,41 @@
-import { describe, expect, it } from "vitest";
-import { isIos } from "./engine.js";
+import { describe, expect, it, vi } from "vitest";
+import { createEngine, isIos } from "./engine.js";
 import { pickLanguage } from "./i18n.js";
 import { createResumeStore } from "./resume.js";
 import { readEmbedRequest, refreshDelay } from "./session.js";
 import { formatTime } from "./ui.js";
 import { nextPosition } from "./watermark.js";
+
+const hlsListeners = new Map<string, (event: string, data: object) => void>();
+
+vi.mock("hls.js", () => ({
+  default: class {
+    static Events = { ERROR: "error" };
+    static ErrorDetails = { BUFFER_STALLED_ERROR: "stalled" };
+    static isSupported = () => true;
+    on = (event: string, listener: () => void) => hlsListeners.set(event, listener);
+    loadSource = () => undefined;
+    attachMedia = () => undefined;
+  },
+}));
+
+describe("a video that stands still", () => {
+  const video = { canPlayType: () => "", HAVE_FUTURE_DATA: 3, readyState: 3, currentTime: 5 };
+  const onError = vi.fn();
+  createEngine(video as never, "/master.m3u8", { onQualities: () => undefined, onError });
+  const reportStall = () => hlsListeners.get("error")!("error", { details: "stalled", fatal: false });
+
+  it("is moved on when it has what it needs to play", () => {
+    reportStall();
+    expect(video.currentTime).toBeCloseTo(5.1);
+  });
+  it("is left alone while it waits for data", () => {
+    Object.assign(video, { readyState: 2, currentTime: 5 });
+    reportStall();
+    expect(video.currentTime).toBe(5);
+    expect(onError).not.toHaveBeenCalled();
+  });
+});
 
 describe("embed address", () => {
   it("is read from the path and the query", () => {
