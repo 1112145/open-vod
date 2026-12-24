@@ -1,7 +1,6 @@
 import type { BlockList } from "node:net";
 import type {
   AppEnv,
-  AuthDriver,
   AuthSettings,
   CdnClient,
   JobSender,
@@ -9,11 +8,12 @@ import type {
   Principal,
 } from "@open-vod/core";
 import type { Pool } from "pg";
+import type { Providers } from "./providers.js";
 import type { Mailer } from "./mailer.js";
 import type { PlaybackCounters } from "./metrics.js";
 
 /** Everything the API routes need, built once at startup. */
-export interface ApiServices {
+export interface ApiServices extends Providers {
   env: AppEnv;
   pool: Pool;
   boss: JobSender;
@@ -24,7 +24,6 @@ export interface ApiServices {
   cdn: CdnClient;
   masterKey: Buffer;
   auth: AuthSettings;
-  authDrivers: ReadonlyMap<string, AuthDriver>;
   trustedProxies: BlockList;
   /** Null when the operator configured no mail server. */
   mailer: Mailer | null;

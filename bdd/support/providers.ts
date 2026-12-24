@@ -13,8 +13,10 @@ export function addProviderSettings(
   const env = world.apiEnvOverrides;
   const names = new Set((env.AUTH_PROVIDERS ?? "local").split(","));
   env.AUTH_PROVIDERS = [...names.add(name)].join(",");
-  const all = { DRIVER: "openid", CLIENT_ID: "open-vod", CLIENT_SECRET, ...settings };
-  for (const [key, value] of Object.entries(all)) env[`AUTH_${name.toUpperCase()}_${key}`] = value;
+  const prefix = `AUTH_${name.toUpperCase()}_`;
+  const defaults = { DRIVER: "openid", CLIENT_ID: "open-vod", CLIENT_SECRET };
+  for (const [key, value] of Object.entries(defaults)) env[`${prefix}${key}`] ??= value;
+  for (const [key, value] of Object.entries(settings)) env[`${prefix}${key}`] = value;
 }
 
 /** Adds a provider that the scenario controls. */

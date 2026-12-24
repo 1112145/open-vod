@@ -5,7 +5,6 @@ import {
   createCdnClientFromEnv,
   createDbPool,
   createStorageDriver,
-  OpenIdDriver,
   parseAuthSettings,
   parseEnv,
   parseMasterKey,
@@ -15,16 +14,19 @@ import { createApp } from "./app.js";
 import { parseTrustedProxies } from "./client-ip.js";
 import { createMailer } from "./mailer.js";
 import { collectMetrics } from "./metrics.js";
+import { createProviders, type Providers } from "./providers.js";
 import type { ApiServices } from "./services.js";
 import { configureBucketCors, prepareInstance, verifyApiStartup } from "./startup.js";
 
 let env: AppEnv;
 let auth: AuthSettings;
+let providers: Providers;
 let trustedProxies: ApiServices["trustedProxies"];
 try {
   env = parseEnv();
   auth = parseAuthSettings();
   trustedProxies = parseTrustedProxies(env.TRUSTED_PROXIES);
+  providers = createProviders(auth, env.TRUSTED_PROXIES);
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exit(1);
@@ -75,9 +77,7 @@ async function start(): Promise<void> {
       cdn: createCdnClientFromEnv(env),
       masterKey,
       auth,
-      authDrivers: new Map(
-        auth.external.map((settings) => [settings.name, new OpenIdDriver(settings)]),
-      ),
+      ...providers,
       trustedProxies,
       mailer: createMailer(env),
       counters,

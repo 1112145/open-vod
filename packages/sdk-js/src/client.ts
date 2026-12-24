@@ -88,7 +88,9 @@ export class OpenVodClient {
           { body },
         )
       ).recoveryCodes,
-    signOut: () => this.request<void>("POST", "/v1/auth/sign-out"),
+    /** `redirectUrl` is where to send the browser to sign out at the identity provider too. */
+    signOut: () =>
+      this.request<{ redirectUrl: string | null }>("POST", "/v1/auth/sign-out"),
     changePassword: (body: { currentPassword: string; newPassword: string }) =>
       this.request<void>("POST", "/v1/auth/password", { body }),
     inspectLink: (token: string) =>

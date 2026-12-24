@@ -27,8 +27,10 @@ export function loadSession(): Promise<void> {
   return loading;
 }
 
-export async function signOut(): Promise<void> {
-  await api.auth.signOut();
+/** Returns where to go to sign out at the identity provider too. */
+export async function signOut(): Promise<string | null> {
+  const { redirectUrl } = await api.auth.signOut();
   user.value = null;
   libraries.value = [];
+  return redirectUrl;
 }

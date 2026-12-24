@@ -11,7 +11,14 @@ export type Principal =
       libraryRoles: LibraryRoles;
       sessionId: string;
     }
-  | { type: "api_key"; apiKeyId: string; name: string; libraryId: string; scope: ApiKeyScope };
+  | {
+      type: "api_key";
+      /** Null for a program that uses an access token of an identity provider instead. */
+      apiKeyId: string | null;
+      name: string;
+      libraryId: string;
+      scope: ApiKeyScope;
+    };
 
 export type PolicyAction = "read" | "create" | "update" | "delete";
 

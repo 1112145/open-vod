@@ -64,6 +64,9 @@ export interface UserIdentityRow {
 }
 
 export interface UserSessionRow {
+  id_token_wrapped: string | null;
+  refresh_token_wrapped: string | null;
+  provider_checked_at: Date | null;
   id: string;
   user_id: string;
   identity_id: string | null;

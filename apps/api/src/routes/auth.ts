@@ -7,6 +7,8 @@ import {
   createEmailedResetLink,
   createTwoFactorTicket,
   createUserSession,
+  type ExternalIdentity,
+  type ExternalProviderSettings,
   enableTwoFactor,
   findUsableLink,
   findUserById,
@@ -22,16 +24,19 @@ import {
   RESET_MAIL_IP_THROTTLE,
   RESET_MAIL_THROTTLE,
   resetPassword,
+  readIdToken,
   resolveExternalUser,
   resolveTwoFactorTicket,
   revokeSession,
   revokeUserSessions,
+  saveProviderTokens,
   secondStepFor,
   setUserPassword,
   signInWithPassword,
   unwrapKey,
   useOneTimeSignInLink,
   type UserRow,
+  type UserSessionRow,
   verifyPassword,
   verifySecondFactor,
   withTransaction,
@@ -44,6 +49,7 @@ import { z } from "zod";
 import { auditRequest } from "../audit.js";
 import { clientIp } from "../client-ip.js";
 import { ApiError, readBody } from "../http.js";
+import { readHeaderIdentity } from "../providers.js";
 import { clearSessionCookie, requireUser, setSessionCookie } from "../principal.js";
 import { describeAccess, libraryRolesResource, userResource } from "../resources.js";
 import type { ApiHonoEnv, ApiServices } from "../services.js";
@@ -66,7 +72,7 @@ function safeReturnPath(raw: string | undefined): string {
 }
 
 export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
-  const { env, pool, auth, authDrivers, mailer, masterKey, trustedProxies } = services;
+  const { env, pool, auth, authDrivers, headerProviders, mailer, masterKey, trustedProxies } = services;
   const routes = new Hono<ApiHonoEnv>();
 
   const asActor = (user: UserRow): AuditActor => ({ type: "user", id: user.id, name: user.email });
@@ -75,7 +81,16 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
     c: Context<ApiHonoEnv>,
     user: UserRow,
     provider: string,
-    { identityId, twoFactor }: { identityId?: string; twoFactor?: string } = {},
+    {
+      identityId,
+      twoFactor,
+      tokens,
+    }: {
+      identityId?: string;
+      twoFactor?: string;
+      /** Of the provider the person came from. */
+      tokens?: Pick<ExternalIdentity, "idToken" | "refreshToken">;
+    } = {},
   ): Promise<void> => {
     const { token, session } = await createUserSession(pool, {
       userId: user.id,
@@ -85,6 +100,7 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
       userAgent: c.req.header("user-agent"),
       maxAgeSeconds: env.SESSION_MAX_AGE,
     });
+    if (tokens) await saveProviderTokens(pool, session.id, tokens, masterKey);
     await auditRequest(services, c, pool, {
       actor: asActor(user),
       action: "signed_in",
@@ -116,6 +132,29 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
       throw new ApiError(400, "wrong_password", "The current password is not right");
     }
     return user;
+  };
+
+  /** Where to sign out at the provider too. Signing out here works even when that is not known. */
+  const providerSignOutUrl = async (session: UserSessionRow): Promise<string | null> => {
+    const idToken = readIdToken(session, masterKey);
+    const driver = authDrivers.get(session.provider);
+    if (!idToken || !driver?.endSessionUrl) return null;
+    try {
+      return await driver.endSessionUrl({
+        idToken,
+        returnUrl: `${env.PUBLIC_DASHBOARD_URL}/sign-in`,
+      });
+    } catch (error) {
+      console.warn(
+        JSON.stringify({
+          level: "warn",
+          event: "provider_sign_out_failed",
+          provider: session.provider,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+      return null;
+    }
   };
 
   const requireLocalSignIn = (): void => {
@@ -265,11 +304,16 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
 
   routes.post("/sign-out", async (c) => {
     const principal = c.get("principal");
+    let redirectUrl: string | null = null;
     if (principal?.type === "user") {
+      const res = await pool.query<UserSessionRow>("SELECT * FROM user_sessions WHERE id = $1", [
+        principal.sessionId,
+      ]);
       await revokeSession(pool, principal.sessionId);
+      if (res.rows[0]) redirectUrl = await providerSignOutUrl(res.rows[0]);
     }
     clearSessionCookie(c);
-    return c.body(null, 204);
+    return c.json({ redirectUrl });
   });
 
   routes.get("/session", async (c) => {
@@ -432,8 +476,71 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
     );
   };
 
+  /** Finds or creates the account of someone a provider vouches for, and signs them in. */
+  const admit = async (
+    c: Context<ApiHonoEnv>,
+    settings: ExternalProviderSettings,
+    identity: ExternalIdentity,
+  ): Promise<void> => {
+    const { user, identityId } = await withTransaction(pool, async (tx) => {
+      const resolved = await resolveExternalUser(tx, settings, identity);
+      const { user: found, isNew } = resolved;
+      const from = describeAccess(
+        resolved.previousRole,
+        libraryRolesResource(resolved.previousLibraryRoles),
+      );
+      const to = describeAccess(
+        found.role,
+        libraryRolesResource(await listLibraryRoles(tx, found.id)),
+      );
+      if (isNew || from !== to) {
+        await auditRequest(services, c, tx, {
+          actor: asActor(found),
+          action: isNew ? "user_added" : "user_role_changed",
+          target: { id: found.id, name: found.email },
+          details: { role: isNew ? to : { from, to }, provider: settings.name },
+        });
+      }
+      return resolved;
+    });
+    const { idToken, refreshToken } = identity;
+    await startSession(c, user, settings.name, { identityId, tokens: { idToken, refreshToken } });
+  };
+
+  /** Records a refused person and sends the browser back with the reason. */
+  const refuseSignIn = async (
+    c: Context<ApiHonoEnv>,
+    name: string,
+    identity: ExternalIdentity | null,
+    error: unknown,
+  ): Promise<Response> => {
+    logSignInFailure(name, error);
+    const code = error instanceof AuthError ? error.code : "sign_in_failed";
+    // Without an identity the provider vouched for nobody, and anyone can open this address.
+    if (identity) {
+      await auditRequest(services, c, pool, {
+        actor: { type: "unknown", id: null, name: identity.email ?? identity.subject },
+        action: "sign_in_failed",
+        details: { provider: name, reason: code },
+      });
+    }
+    return c.redirect(signInPageUrl(name, code));
+  };
+
   routes.get("/providers/:name/login", async (c) => {
     const name = c.req.param("name");
+    const proxy = headerProviders.get(name);
+    if (proxy) {
+      const identity = readHeaderIdentity(c, proxy, trustedProxies);
+      try {
+        await admit(c, proxy.settings, identity);
+      } catch (error) {
+        return refuseSignIn(c, name, identity, error);
+      }
+      return c.redirect(
+        `${env.PUBLIC_DASHBOARD_URL}${safeReturnPath(c.req.query("returnTo"))}`,
+      );
+    }
     const driver = authDrivers.get(name);
     if (!driver) {
       throw new ApiError(404, "provider_not_found", "This sign-in provider is not configured");
@@ -488,54 +595,18 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
     if (!driver) {
       throw new ApiError(404, "provider_not_found", "This sign-in provider is not configured");
     }
-    let person: string | null = null;
+    let identity: ExternalIdentity | null = null;
     try {
       const saved = readSignInState(c, name);
-      const identity = await driver.completeSignIn({
+      identity = await driver.completeSignIn({
         currentUrl: new URL(c.req.url),
         callbackUrl: callbackUrl(name),
         state: saved.state,
       });
-      person = identity.email ?? identity.subject;
-      const { user, identityId } = await withTransaction(pool, async (tx) => {
-        const resolved = await resolveExternalUser(tx, driver.settings, identity);
-        const { user: found, isNew } = resolved;
-        const from = describeAccess(
-          resolved.previousRole,
-          libraryRolesResource(resolved.previousLibraryRoles),
-        );
-        const to = describeAccess(
-          found.role,
-          libraryRolesResource(await listLibraryRoles(tx, found.id)),
-        );
-        if (isNew || from !== to) {
-          await auditRequest(services, c, tx, {
-            actor: asActor(found),
-            action: isNew ? "user_added" : "user_role_changed",
-            target: { id: found.id, name: found.email },
-            details: { role: isNew ? to : { from, to }, provider: name },
-          });
-        }
-        return resolved;
-      });
-      await startSession(c, user, name, { identityId });
+      await admit(c, driver.settings, identity);
       return c.redirect(`${env.PUBLIC_DASHBOARD_URL}${saved.returnTo}`);
     } catch (error) {
-      logSignInFailure(name, error);
-      // Without an identity the provider vouched for nobody, and anyone can open this address.
-      if (person !== null) {
-        await auditRequest(services, c, pool, {
-          actor: { type: "unknown", id: null, name: person },
-          action: "sign_in_failed",
-          details: {
-            provider: name,
-            reason: error instanceof AuthError ? error.code : "sign_in_failed",
-          },
-        });
-      }
-      return c.redirect(
-        signInPageUrl(name, error instanceof AuthError ? error.code : "sign_in_failed"),
-      );
+      return refuseSignIn(c, name, identity, error);
     }
   });
 

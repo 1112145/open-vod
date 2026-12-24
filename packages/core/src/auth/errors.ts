@@ -6,6 +6,7 @@ export type AuthErrorCode =
   | "no_role"
   | "email_not_verified"
   | "not_invited"
+  | "invalid_api_token"
   | "invalid_code"
   | "two_factor_enabled"
   | "two_factor_not_set_up"

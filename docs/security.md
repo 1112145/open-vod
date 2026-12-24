@@ -54,7 +54,8 @@ If a contract requires DRM, open-vod is not enough today. The clean renditions a
 - Five wrong passwords within 15 minutes lock an account for 15 minutes. One address may fail 50 times.
 - Sessions live on the server and end when someone signs out, changes their password or is removed. The cookie is `HttpOnly`, `Secure` and `SameSite=Lax`.
 - Sensitive actions are written to an [audit log](admin-guide.md#audit-log) that only owners can read and that cannot be changed through open-vod. Someone with full access to the database could still change it.
-- Tokens, API keys and links are stored as hashes only.
+- Tokens, API keys and links are stored as hashes only. Tokens of an identity provider are encrypted with `KEY_ENCRYPTION_KEY`.
+- With the driver [`header`](identity-providers.md#a-reverse-proxy-that-signs-people-in), whoever reaches the API from the address of your proxy can sign in as anyone. Read its section before you use it.
 - People who sign in with a password can turn on [two-factor authentication](admin-guide.md#two-factor-authentication), and owners can require it. Its secrets are encrypted with `KEY_ENCRYPTION_KEY`, recovery codes are stored as hashes, and five wrong codes lock the second step for 15 minutes. People who sign in through an [identity provider](identity-providers.md) use the provider's own.
 
 ## Reporting a problem

@@ -54,6 +54,39 @@ describe("parseAuthSettings", () => {
     expect(() => parseAuthSettings({ ...company, ...override })).toThrow(message);
   });
 
+  it("reads OAuth 2.0 and header providers", () => {
+    const { external } = parseAuthSettings({
+      AUTH_PROVIDERS: "github,proxy",
+      AUTH_GITHUB_DRIVER: "oauth2",
+      AUTH_GITHUB_AUTHORIZE_URL: "https://github.com/login/oauth/authorize",
+      AUTH_GITHUB_ACCESS_URL: "https://github.com/login/oauth/access_token",
+      AUTH_GITHUB_PROFILE_URL: "https://api.github.com/user",
+      AUTH_GITHUB_CLIENT_ID: "abc",
+      AUTH_GITHUB_IDENTIFIER_KEY: "id",
+      AUTH_PROXY_DRIVER: "header",
+      AUTH_PROXY_TRUSTED_PROXIES: "10.0.0.5",
+    });
+    expect(external[0]).toMatchObject({ driver: "oauth2", identifierKey: "id", trustEmail: false });
+    expect(external[1]).toMatchObject({
+      driver: "header",
+      identifierKey: "remote-email",
+      groupClaimName: "remote-groups",
+      trustEmail: true,
+    });
+  });
+
+  it("does not take ID tokens for access tokens", () => {
+    const api = {
+      AUTH_COMPANY_API_SCOPE_MAPPING: '{"playback":"playback"}',
+      AUTH_COMPANY_API_AUDIENCE: "open-vod-api",
+    };
+    expect(parseAuthSettings({ ...company, ...api }).external[0]).toMatchObject({
+      api: { audience: "open-vod-api", scopeClaim: "scope", library: null },
+    });
+    const same = { ...api, AUTH_COMPANY_API_AUDIENCE: company.AUTH_COMPANY_CLIENT_ID };
+    expect(() => parseAuthSettings({ ...company, ...same })).toThrow(/must differ/);
+  });
+
   it("refuses to start without any way to sign in", () => {
     expect(() =>
       parseAuthSettings({ AUTH_PROVIDERS: "local", AUTH_DISABLE_DEFAULT: "true" }),

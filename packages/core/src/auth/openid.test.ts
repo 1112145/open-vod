@@ -43,7 +43,9 @@ function driverFor(issuerUrl: string): OpenIdDriver {
     AUTH_COMPANY_CLIENT_ID: "open-vod",
     AUTH_COMPANY_CLIENT_SECRET: "wrong",
   });
-  return new OpenIdDriver(external[0]!);
+  const settings = external[0];
+  if (settings?.driver !== "openid") throw new Error("Not an OpenID provider");
+  return new OpenIdDriver(settings);
 }
 
 async function comeBackWith(driver: OpenIdDriver, answer: Record<string, string>) {

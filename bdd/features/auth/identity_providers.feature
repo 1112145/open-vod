@@ -101,13 +101,13 @@ Feature: Identity providers
     When a member of "vod-admins" signs in through "company"
     Then they become the first owner, with no CLI step
 
-  @v0.2 @planned
+  @v0.2
   Scenario: OAuth 2.0 providers without OpenID Connect
     Given a provider "github" with the driver "oauth2" and its authorize, access and profile URLs
     When "dana@example.com" signs in through "github"
     Then the account is found by the profile field named in AUTH_GITHUB_IDENTIFIER_KEY
 
-  @v0.2 @planned
+  @v0.2
   Scenario Outline: Sign-in through a trusted reverse proxy
     Given a provider "proxy" with the driver "header" that trusts the header "Remote-Email" from 10.0.0.0/8 only
     When a request from <ip> carries the header "Remote-Email: dana@example.com"
@@ -115,25 +115,32 @@ Feature: Identity providers
 
     Examples:
       | ip          | result                                 |
-      | 10.0.0.5    | "dana@example.com" is signed in        |
+      | 10.0.0.5    | "dana@example.com" gets a session      |
       | 203.0.113.9 | the request is refused with status 401 |
 
-  @v0.2 @planned
+  @v0.2
   Scenario: Signing out also ends the session at the provider
     Given "dana@example.com" signed in through "company"
     When they sign out of the dashboard
     Then they are sent to the provider's end-session endpoint
 
-  @v0.2 @planned
+  @v0.2
   Scenario: Access ends soon after the provider disables someone
     Given "dana@example.com" signed in through "company" and the provider issued a refresh token
     When the provider disables the account of "dana@example.com"
     Then their dashboard session ends within 15 minutes
 
-  @v0.2 @planned
+  @v0.2
+  Scenario: A provider that is down does not sign everyone out
+    Given "dana@example.com" signed in through "company" and the provider issued a refresh token
+    When the provider is down when the next check is due
+    Then they stay signed in
+
+  @v0.2
   Scenario: A backend calls the API with an access token from a provider
     Given the provider "company" is trusted for API calls with the audience "open-vod"
     And its claim "vod_scope" with the value "playback" maps to the API scope "playback"
     When a backend calls the API with an access token from "company" for the audience "open-vod" and "vod_scope" "playback"
     Then it can create playback sessions
     But deleting a video is refused with status 403
+    And an access token for another audience, or an expired one, is refused with status 401

@@ -12,6 +12,8 @@ Send an [API key](admin-guide.md#api-keys):
 curl https://api.vod.example.com/v1/videos -H "Authorization: Bearer ovk_…"
 ```
 
+An [access token of your identity provider](identity-providers.md#access-tokens-for-the-api) works in the same place, if you set that up.
+
 The table says who may call what. **Editor** includes API keys with full access, unless noted otherwise. The dashboard uses a session cookie instead, which only its own address may send with changes.
 
 ### Libraries
@@ -151,7 +153,7 @@ These serve the dashboard. Programs should use API keys.
 | `POST /v1/auth/two-factor/setup` | `{ticket}` or `{currentPassword}` → `{secret, uri}` |
 | `POST /v1/auth/two-factor/enable` | `{ticket?, code}` → `{user, recoveryCodes}` |
 | `POST /v1/auth/two-factor/disable`, `/recovery-codes` | `{currentPassword}` |
-| `POST /v1/auth/sign-out` | → 204 |
+| `POST /v1/auth/sign-out` | → `{redirectUrl}`: where to send the browser to sign out at the identity provider too, or `null` |
 | `GET /v1/auth/session` | `{user}` |
 | `POST /v1/auth/password` | `{currentPassword, newPassword}` |
 | `POST /v1/auth/links/inspect` | `{token}`: what a link is for |
@@ -181,7 +183,7 @@ The player uses these. They need no API key, only the token of a viewer. None of
 | Status | Codes |
 | --- | --- |
 | 400 | `invalid_request`, `invalid_origin`, `invalid_slug`, `wrong_password`, `invalid_code`, `no_library_role`, `password_too_short`, `password_too_long` |
-| 401 | `unauthenticated`, `invalid_api_key`, `invalid_credentials`, `sign_in_failed`, `invalid_token`, `token_expired`, `invalid_session`, `session_expired` |
+| 401 | `unauthenticated`, `invalid_api_key`, `invalid_api_token`, `invalid_credentials`, `sign_in_failed`, `invalid_token`, `token_expired`, `invalid_session`, `session_expired` |
 | 403 | `forbidden`, `origin_not_allowed`, `provider_disabled`, `no_role`, `not_invited`, `email_not_verified`, `video_mismatch`, `viewer_mismatch`, `session_revoked` |
 | 404 | `not_found`, and `<thing>_not_found`, such as `video_not_found` or `upload_not_found` |
 | 405 | `audit_log_read_only` |

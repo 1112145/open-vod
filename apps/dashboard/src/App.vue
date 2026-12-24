@@ -33,7 +33,11 @@ const links = computed(() => [
 ]);
 
 async function leave(): Promise<void> {
-  if (await attempt(signOut)) await router.push("/sign-in");
+  await attempt(async () => {
+    const providerUrl = await signOut();
+    if (providerUrl) window.location.assign(providerUrl);
+    else await router.push("/sign-in");
+  });
 }
 const linkClass =
   "flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground";

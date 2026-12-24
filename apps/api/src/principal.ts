@@ -3,10 +3,13 @@ import {
   type ApiKeyRow,
   canInInstance,
   canInLibrary,
+  findDefaultLibrary,
   findLibrary,
   findLibraryBySlug,
   getLibraryRoles,
   hashToken,
+  recheckProviderSession,
+  revokeSession,
   type LibraryResource,
   type LibraryRow,
   listLibraries,
@@ -57,14 +60,52 @@ async function findApiKey(db: QueryExecutor, key: string): Promise<ApiKeyRow | n
   return row ?? null;
 }
 
+/** A program with an access token of an identity provider counts like an API key. */
+async function identifyByApiToken(
+  { pool, auth, authDrivers }: ApiServices,
+  token: string,
+): Promise<Principal | null> {
+  for (const settings of auth.external) {
+    if (settings.driver !== "openid" || !settings.api) continue;
+    const claims = await authDrivers.get(settings.name)?.verifyApiToken?.(token);
+    if (!claims) continue;
+    const name = `${settings.name}: ${claims.subject}`;
+    if (!claims.scope) {
+      throw new ApiError(
+        403,
+        "forbidden",
+        `The claim "${settings.api.scopeClaim}" of this access token gives no access`,
+      );
+    }
+    const slug = settings.api.library;
+    const library = slug ? await findLibraryBySlug(pool, slug) : await findDefaultLibrary(pool);
+    if (!library) throw libraryNotFound(slug ?? undefined);
+    return { type: "api_key", apiKeyId: null, name, libraryId: library.id, scope: claims.scope };
+  }
+  return null;
+}
+
 /**
- * Works out who is asking: an API key in the Authorization header, or a dashboard session cookie.
+ * Works out who is asking: an API key or a provider's access token in the Authorization header, or a dashboard session cookie.
  * Browsers attach the cookie to requests from any site, so requests that change something are only
  * accepted from the dashboard's own origin.
  */
 export function identifyPrincipal(services: ApiServices): MiddlewareHandler<ApiHonoEnv> {
-  const { env, pool } = services;
+  const { env, pool, authDrivers, masterKey } = services;
   const dashboardOrigin = new URL(env.PUBLIC_DASHBOARD_URL).origin;
+
+  const isStillWelcome = async (session: UserSessionRow): Promise<boolean> => {
+    const driver = authDrivers.get(session.provider);
+    if (!session.refresh_token_wrapped || !driver?.refresh) return true;
+    const isWelcome = await recheckProviderSession(
+      pool,
+      session,
+      (refreshToken) => driver.refresh!(refreshToken),
+      { intervalSeconds: env.AUTH_RECHECK_INTERVAL, masterKey },
+    );
+    if (!isWelcome) await revokeSession(pool, session.id);
+    return isWelcome;
+  };
 
   return async (c, next) => {
     c.set("principal", null);
@@ -72,6 +113,14 @@ export function identifyPrincipal(services: ApiServices): MiddlewareHandler<ApiH
     const authorization = c.req.header("authorization");
     if (authorization !== undefined) {
       const key = /^Bearer\s+(\S+)$/i.exec(authorization)?.[1];
+      if (key && !key.startsWith(API_KEY_PREFIX)) {
+        const principal = await identifyByApiToken(services, key);
+        if (principal) {
+          c.set("principal", principal);
+          await next();
+          return;
+        }
+      }
       const row = key?.startsWith(API_KEY_PREFIX) ? await findApiKey(pool, key) : null;
       if (!row) {
         throw new ApiError(401, "invalid_api_key", "This API key does not exist or was revoked");
@@ -106,7 +155,7 @@ export function identifyPrincipal(services: ApiServices): MiddlewareHandler<ApiH
         idleTimeoutSeconds: env.SESSION_IDLE_TIMEOUT,
         maxAgeSeconds: env.SESSION_MAX_AGE,
       });
-      if (live) {
+      if (live && (await isStillWelcome(live.session))) {
         c.set("principal", {
           type: "user",
           userId: live.user.id,

@@ -48,6 +48,7 @@ See [Storage](storage.md) for the values of common providers.
 | --- | --- | --- |
 | `AUTH_PROVIDERS` | `local` | Comma-separated names of the ways to sign in. Each other name needs its own `AUTH_<NAME>_*` variables: see [Identity providers](identity-providers.md) |
 | `AUTH_DISABLE_DEFAULT` | `false` | `true` turns off sign-in with email and password |
+| `AUTH_RECHECK_INTERVAL` | `15m` | How often to ask a provider that issues refresh tokens whether somebody [may still sign in](identity-providers.md#signing-out-and-losing-access) |
 | `SESSION_IDLE_TIMEOUT` | `24h` | Sign people out after this long without use |
 | `SESSION_MAX_AGE` | `14d` | Sign people out this long after they signed in, whatever they did |
 | `SMTP_URL` | | Mail server for password reset links, such as `smtps://user:password@mail.example.com` (port 465) or `smtp://user:password@mail.example.com:587`. Encode special characters in the password, such as `%40` for `@`. Without it, resets need the [command line](admin-guide.md#people-and-roles) |

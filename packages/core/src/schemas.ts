@@ -89,7 +89,7 @@ export type StorageDriver = z.infer<typeof StorageDriverSchema>;
 export const CdnDriverSchema = z.enum(["none", "cloudflare", "generic"]);
 export type CdnDriver = z.infer<typeof CdnDriverSchema>;
 
-export const AuthProviderDriverSchema = z.enum(["local", "openid"]);
+export const AuthProviderDriverSchema = z.enum(["local", "openid", "oauth2", "header"]);
 export type AuthProviderDriver = z.infer<typeof AuthProviderDriverSchema>;
 
 export const JobQueueNameSchema = z.enum([

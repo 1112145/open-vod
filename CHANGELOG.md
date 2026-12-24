@@ -11,6 +11,9 @@ Notable changes for people who run or embed open-vod.
 - **Roles per library:** people can be limited to some libraries, with a role in each. Provider groups can map to them.
 - **Two-factor authentication** with an authenticator app for people who sign in with a password. Owners can require it.
 - **Forgotten passwords** can be replaced through a link by email, with a mail server configured in `SMTP_URL`.
+- **More identity providers:** OAuth 2.0 without OpenID Connect, such as GitHub, and a reverse proxy that has already signed people in.
+- **Sign out** also ends the session at an OpenID Connect provider. With refresh tokens, people who lose access there lose their open sessions within 15 minutes.
+- **Access tokens** of an OpenID Connect provider can be used instead of API keys.
 - **Audit log:** owners can see who did what, when and from which address.
 - **Watermark:** it comes back within a second when a viewer removes or changes it with the browser's tools.
 
