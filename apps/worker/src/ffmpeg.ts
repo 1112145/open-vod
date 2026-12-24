@@ -432,7 +432,9 @@ export function selectTranscodeLadder(
     // The source falls between two rungs: keep its own size, with a proportional bitrate.
     const pixelShare = (long * short) / (next.longSide * next.shortSide);
     const maxrateKbps = Math.max(300, Math.round((next.maxrateKbps * pixelShare) / 50) * 50);
-    targets.push(target(`${even(short)}p`, 1, maxrateKbps));
+    // Named after the 16:9 box it fills, like every rung. Its shortest side could give the name of
+    // the rung below: a phone screen of 720x1600 is bigger than "720p", which is 576x1280 of it.
+    targets.push(target(`${even(Math.max(short, (long * 9) / 16))}p`, 1, maxrateKbps));
   }
   return targets;
 }

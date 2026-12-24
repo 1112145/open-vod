@@ -4,7 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 import { DEFAULT_LADDER } from "../../../apps/worker/src/ffmpeg.js";
-import { keyframeTimes, makeClip, makeMedia, probe, type StreamInfo } from "../../support/media.js";
+import {
+  decodeErrors,
+  keyframeTimes,
+  makeClip,
+  makeMedia,
+  probe,
+  type StreamInfo,
+} from "../../support/media.js";
 import {
   findVersion,
   listKeys,
@@ -135,6 +142,12 @@ Then(
     assert.deepEqual([video.width, video.height], [Number(width), Number(height)]);
   },
 );
+
+Then("every rendition can be decoded from start to end", async function (this: TranscodeWorld) {
+  for (const { name, path } of await downloadRenditions(this)) {
+    assert.equal((await decodeErrors(path)).split("\n")[0], "", name);
+  }
+});
 
 Then("every rendition has a keyframe every 2 seconds", async function (this: TranscodeWorld) {
   for (const { name, path } of await downloadRenditions(this)) {
