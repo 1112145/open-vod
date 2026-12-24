@@ -67,6 +67,8 @@ pnpm test:bdd -- --tags "@v0.1" features/playback/embed.feature
 docker compose -p open-vod-bdd down -v             # when you are done
 ```
 
+If a page now and then stops loading with `ERR_NETWORK_CHANGED`, look for another container on your computer that keeps restarting. Chromium drops its requests whenever a network interface comes or goes.
+
 ## How the harness works
 
 - `steps/` has the step definitions, in the same folders as the features. `support/` has what they share.

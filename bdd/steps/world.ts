@@ -169,6 +169,8 @@ export class OpenVodWorld extends World {
   context?: BrowserContext;
   page?: Page;
   pageErrors: string[] = [];
+  /** Requests of the page that got no answer, unless the page itself cancelled them. */
+  failedRequests: string[] = [];
 
   buildApiEnv(
     overrides: Record<string, string | undefined> = this.apiEnvOverrides,
@@ -652,6 +654,10 @@ export class OpenVodWorld extends World {
     this.context ??= await this.newBrowserContext();
     this.page = await this.context.newPage();
     this.page.on("pageerror", (error) => this.pageErrors.push(error.message));
+    this.page.on("requestfailed", (request) => {
+      const reason = request.failure()?.errorText ?? "";
+      if (!reason.includes("ERR_ABORTED")) this.failedRequests.push(`${reason} ${request.url()}`);
+    });
     return this.page;
   }
 
