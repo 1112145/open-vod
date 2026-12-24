@@ -39,7 +39,16 @@ Before(function (this: OpenVodWorld) {
 After(async function (this: OpenVodWorld, { result, pickle }) {
   if (result?.status === "FAILED" && this.page) {
     this.attach(await this.page.screenshot().catch(() => Buffer.alloc(0)), "image/png");
-    this.log(`Browser errors in "${pickle.name}": ${this.pageErrors.join("; ") || "none"}`);
+    // On the console, because the progress format shows neither attachments nor logs.
+    const text = await this.page.innerText("body", { timeout: 1000 }).catch(() => "");
+    console.error(
+      [
+        `\n"${pickle.name}" failed at ${this.page.url()}`,
+        text.replace(/\s+/g, " ").slice(0, 500),
+        `Browser errors: ${this.pageErrors.join("; ") || "none"}`,
+        `Failed requests: ${this.failedRequests.slice(0, 3).join("; ") || "none"}`,
+      ].join("\n"),
+    );
   }
   await this.context?.close();
   for (const cleanup of this.cleanups.reverse()) await cleanup();

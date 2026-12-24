@@ -19,9 +19,11 @@ const PORTS = {
   API_PORT: "13000",
   DASHBOARD_PORT: "15173",
   PLAYER_PORT: "15174",
+  KEYCLOAK_PORT: "18080",
+  AUTHENTIK_PORT: "19000",
 } as const;
 
-export interface StackEnv extends NodeJS.ProcessEnv {
+export interface StackEnv extends NodeJS.ProcessEnv, Record<keyof typeof PORTS, string> {
   OPEN_VOD_COMPOSE_PROJECT: string;
   OPEN_VOD_API_URL: string;
   OPEN_VOD_DASHBOARD_URL: string;

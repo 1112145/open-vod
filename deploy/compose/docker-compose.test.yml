@@ -37,3 +37,50 @@ services:
       interval: 2s
       timeout: 2s
       retries: 30
+
+  # Real identity providers. The scenarios that sign in through them start them.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8
+    profiles: ["identity-providers"]
+    command: start-dev
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: test-admin-password
+      JAVA_OPTS_KC_HEAP: -Xms64m -Xmx512m
+    ports:
+      - "127.0.0.1:${KEYCLOAK_PORT:-18080}:8080"
+
+  authentik:
+    image: ghcr.io/goauthentik/server:2026.11
+    profiles: ["identity-providers"]
+    command: allinone
+    environment:
+      AUTHENTIK_SECRET_KEY: test-secret-key-that-is-long-enough-for-authentik
+      AUTHENTIK_POSTGRESQL__HOST: authentik-postgres
+      AUTHENTIK_POSTGRESQL__PASSWORD: authentik
+      AUTHENTIK_BOOTSTRAP_PASSWORD: test-admin-password
+      AUTHENTIK_BOOTSTRAP_TOKEN: test-admin-token
+      AUTHENTIK_WEB__BASE_URL: http://localhost:${AUTHENTIK_PORT:-19000}
+      AUTHENTIK_DISABLE_UPDATE_CHECK: "true"
+      AUTHENTIK_DISABLE_STARTUP_ANALYTICS: "true"
+      AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
+    ports:
+      - "127.0.0.1:${AUTHENTIK_PORT:-19000}:9000"
+    depends_on:
+      authentik-postgres:
+        condition: service_healthy
+
+  authentik-postgres:
+    image: postgres:16-alpine
+    profiles: ["identity-providers"]
+    environment:
+      POSTGRES_USER: authentik
+      POSTGRES_PASSWORD: authentik
+      POSTGRES_DB: authentik
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U authentik -d authentik"]
+      interval: 2s
+      timeout: 2s
+      retries: 15

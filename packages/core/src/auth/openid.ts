@@ -17,6 +17,22 @@ function readString(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
+/**
+ * Adds what an operator needs to find a wrong address or client secret. openid-client keeps the
+ * provider's answer apart from its own message, and only the message is logged.
+ */
+function explain(error: unknown): never {
+  if (!(error instanceof Error)) throw error;
+  const { error: code, error_description: text } = error as Partial<client.ResponseBodyError>;
+  const cause = error.cause as Response | NodeJS.ErrnoException | undefined;
+  let details: string | undefined;
+  if (code) details = text ? `${code}: ${text}` : code;
+  else if (cause instanceof Response) details = `status ${cause.status} from ${cause.url}`;
+  // Several addresses that all refuse the connection leave no message, only a code.
+  else if (cause instanceof Error) details = cause.message.trim() || cause.code;
+  throw details ? new Error(`${error.message}: ${details.slice(0, 500)}`, { cause: error }) : error;
+}
+
 /** OpenID Connect with the authorization code flow and PKCE, on top of openid-client. */
 export class OpenIdDriver implements AuthDriver {
   private configuration: Promise<client.Configuration> | undefined;
@@ -32,13 +48,12 @@ export class OpenIdDriver implements AuthDriver {
       if (issuer.protocol === "http:") {
         execute.push(client.allowInsecureRequests);
       }
-      const discovery = client.discovery(
-        issuer,
-        clientId,
-        undefined,
-        clientSecret ? undefined : client.None(),
-        { execute, timeout: 10 },
-      );
+      const discovery = client
+        .discovery(issuer, clientId, undefined, clientSecret ? undefined : client.None(), {
+          execute,
+          timeout: 10,
+        })
+        .catch(explain);
       this.configuration = discovery.then((config) => {
         if (clientSecret) {
           // Pick the method the provider supports; client_secret_basic is the default of the spec.
@@ -101,12 +116,14 @@ export class OpenIdDriver implements AuthDriver {
 
     // Checks the state, the PKCE verifier and the ID token's signature, issuer, audience,
     // expiry and nonce. Anything wrong throws, and no session starts.
-    const tokens = await client.authorizationCodeGrant(config, currentUrl, {
-      pkceCodeVerifier: codeVerifier,
-      expectedState: state,
-      expectedNonce: nonce,
-      idTokenExpected: true,
-    });
+    const tokens = await client
+      .authorizationCodeGrant(config, currentUrl, {
+        pkceCodeVerifier: codeVerifier,
+        expectedState: state,
+        expectedNonce: nonce,
+        idTokenExpected: true,
+      })
+      .catch(explain);
     const idToken = tokens.claims();
     if (!idToken) {
       throw new AuthError("sign_in_failed", "The provider returned no ID token");
@@ -114,7 +131,9 @@ export class OpenIdDriver implements AuthDriver {
 
     let profile: Record<string, unknown> = { ...idToken };
     if (config.serverMetadata().userinfo_endpoint) {
-      const userInfo = await client.fetchUserInfo(config, tokens.access_token, idToken.sub);
+      const userInfo = await client
+        .fetchUserInfo(config, tokens.access_token, idToken.sub)
+        .catch(explain);
       // The signed ID token wins where both carry a claim.
       profile = { ...userInfo, ...idToken };
     }
