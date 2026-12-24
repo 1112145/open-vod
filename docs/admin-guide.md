@@ -70,7 +70,8 @@ Each library has its own.
 - **Sites that may embed the player:** one address per line, such as `https://learn.example.com`. While the list is empty, no site can show the player. The dashboard's own preview always works.
 - **Show watermarks:** shows the text from each viewer's token over the video.
 - **Qualities:** what new uploads are encoded into. Fewer qualities take less time and storage, but viewers with a slow connection need a small one. A video smaller than every chosen quality keeps its own size.
-- **Embed secret:** for the server that signs [embed tokens](embedding.md).
+- **Players one viewer may have open at a time:** makes it harder to share an account. A viewer is whoever has the same `sub` in the embed token. A closed player makes room at once, or after 90 seconds when the browser crashed. Sessions made for [native apps](embedding.md#native-apps) count until they expire or your server ends them.
+- **Embed secret:** for the server that signs [embed tokens](embedding.md). To replace it, for example after someone left who knew it: add a new one, move your server to it, then retire the old one. Both work in between. If the secret has leaked, retire it at once: sessions that run already go on until they expire.
 
 ## API keys
 

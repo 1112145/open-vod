@@ -71,6 +71,8 @@ export interface Library {
   watermarkEnabled: boolean;
   /** What new uploads are encoded into, never larger than the source. */
   renditions: RenditionName[];
+  /** How many sessions one viewer may have at the same time, or null for no limit. */
+  maxConcurrentSessions: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -82,7 +84,10 @@ export interface NewLibrary {
 }
 
 export type LibraryChanges = Partial<
-  Pick<Library, "name" | "allowedOrigins" | "watermarkEnabled" | "renditions">
+  Pick<
+    Library,
+    "name" | "allowedOrigins" | "watermarkEnabled" | "renditions" | "maxConcurrentSessions"
+  >
 >;
 
 export interface EmbedSecret {

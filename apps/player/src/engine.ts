@@ -19,6 +19,8 @@ export interface Engine {
   start(position: number): void;
   /** Tries again after an error, or after the session was extended. */
   recover(): void;
+  /** Stops for good: nothing can be played after it. */
+  stop(): void;
 }
 
 export interface EngineCallbacks {
@@ -106,6 +108,7 @@ function createHlsJsEngine(
       if (hls.levels.length === 0) hls.loadSource(manifestUrl);
       else if (started) hls.startLoad();
     },
+    stop: () => hls.destroy(),
   };
 
   hls.on(Hls.Events.MANIFEST_PARSED, () => {
@@ -178,6 +181,10 @@ function createNativeEngine(
       video.load();
       seekWhenPossible(position);
       void video.play().catch(() => undefined);
+    },
+    stop: () => {
+      video.removeAttribute("src");
+      video.load();
     },
   };
 }

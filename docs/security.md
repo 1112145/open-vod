@@ -20,6 +20,7 @@ Content keys are stored in the database only, encrypted with the master key. The
 | Opening the storage or CDN address of a segment | It is encrypted |
 | Changing the video, viewer or watermark in the embed address | The token is signed |
 | Sharing an embed address | It stops working when the token expires. Until then it works, so keep tokens short |
+| Sharing an account with many people | A library can limit how many players one viewer has open. Someone who changes the player can still finish a video whose key they already have |
 | Embedding the player on another site | Browsers refuse to show it outside the allowed origins |
 | Stealing the storage bucket or a CDN log | Neither contains keys |
 | Stealing a database backup | Keys in it are encrypted with the master key |
@@ -38,7 +39,7 @@ If a contract requires DRM, open-vod is not enough today. The clean renditions a
 
 ## Your part
 
-- **Embed secret.** Whoever has it can watch everything. Sign on your server, never in a browser or an app.
+- **Embed secret.** Whoever has it can watch everything. Sign on your server, never in a browser or an app. You can [replace it](admin-guide.md#settings) without a pause.
 - **Token lifetime.** The player can ask your page for a new token, so [one hour or less](embedding.md#long-videos) works for long videos too. Check in your own system that the viewer still has access each time you sign one.
 - **API keys.** Give a backend that only plays videos the scope `playback`.
 - **Master key.** Store it [apart from the backups](backup-restore.md).

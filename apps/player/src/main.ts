@@ -10,6 +10,7 @@ import {
   PlayError,
   type PlaySession,
   readEmbedRequest,
+  reportPresence,
 } from "./session.js";
 import { hideMessage, PlayerUi, showMessage } from "./ui.js";
 import { showWatermark } from "./watermark.js";
@@ -21,6 +22,7 @@ declare global {
 }
 
 const PROCESSING_POLL_MS = 10_000;
+const RETRYABLE = new Set(["unavailable", "internal_error", "too_many_sessions"]);
 const MIN_RATE = 0.25;
 const MAX_RATE = 4;
 
@@ -39,6 +41,8 @@ function errorText(code: string, messages: Messages): string {
     token_expired: messages.expired,
     expired: messages.expired,
     revoked: messages.revoked,
+    session_revoked: messages.revoked,
+    too_many_sessions: messages.tooManySessions,
     unsupported: messages.unsupported,
   };
   return texts[code] ?? messages.unavailable;
@@ -126,6 +130,12 @@ function startPlayer(request: EmbedRequest, session: PlaySession, messages: Mess
     },
   });
 
+  reportPresence(apiUrl, session, (code) => {
+    video.pause();
+    engine.stop();
+    reportError(code, messages, code === "too_many_sessions" ? () => location.reload() : undefined);
+  });
+
   const time = () => ({
     seconds: video.currentTime,
     duration: Number.isFinite(video.duration) ? video.duration : duration,
@@ -161,7 +171,7 @@ async function open(request: EmbedRequest, messages: Messages): Promise<void> {
     const code = error instanceof PlayError ? error.code : "unavailable";
     if (!(error instanceof PlayError)) console.error(error);
     const retry = (): void => void open(request, messages);
-    reportError(code, messages, code === "unavailable" || code === "internal_error" ? retry : undefined);
+    reportError(code, messages, RETRYABLE.has(code) ? retry : undefined);
     if (code === "video_not_ready") window.setTimeout(retry, PROCESSING_POLL_MS);
   }
 }

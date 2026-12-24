@@ -107,6 +107,20 @@ export class OpenVodClient {
     embedSecret: async () =>
       (await this.request<{ embedSecret: EmbedSecret }>("GET", "/v1/library/embed-secret"))
         .embedSecret,
+    /** Oldest first. Tokens signed with any of them are accepted. */
+    embedSecrets: async () =>
+      (await this.request<{ embedSecrets: EmbedSecret[] }>("GET", "/v1/library/embed-secrets"))
+        .embedSecrets,
+    /** A library has at most two. */
+    addEmbedSecret: async (body: { kid?: string | undefined } = {}) =>
+      (
+        await this.request<{ embedSecret: EmbedSecret }>("POST", "/v1/library/embed-secrets", {
+          body,
+        })
+      ).embedSecret,
+    /** Tokens signed with it are refused from now on. */
+    retireEmbedSecret: (kid: string) =>
+      this.request<void>("DELETE", `/v1/library/embed-secrets/${encodeURIComponent(kid)}`),
   };
 
   /** All libraries of the instance. */

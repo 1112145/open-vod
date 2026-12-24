@@ -17,7 +17,8 @@ const name = ref("");
 const origins = ref("");
 const watermark = ref(true);
 const renditions = ref<RenditionName[]>([]);
-const secret = ref<EmbedSecret | null>(null);
+const sessionLimit = ref<number | "">("");
+const secrets = ref<EmbedSecret[]>([]);
 
 function show(next: Library): void {
   library.value = next;
@@ -25,6 +26,7 @@ function show(next: Library): void {
   origins.value = next.allowedOrigins.join("\n");
   watermark.value = next.watermarkEnabled;
   renditions.value = next.renditions;
+  sessionLimit.value = next.maxConcurrentSessions ?? "";
   libraries.value = libraries.value.map((entry) => (entry.id === next.id ? next : entry));
 }
 onMounted(() => attempt(async () => show(await api.library.get())));
@@ -38,14 +40,33 @@ const save = () =>
           allowedOrigins: origins.value.split(/[\s,]+/).filter(Boolean),
           watermarkEnabled: watermark.value,
           renditions: renditions.value,
+          maxConcurrentSessions: sessionLimit.value || null,
         }),
       ),
     "Settings saved",
   );
 const reveal = () =>
   attempt(async () => {
-    secret.value = await api.library.embedSecret();
+    secrets.value = await api.library.embedSecrets();
   });
+const addSecret = () =>
+  attempt(async () => {
+    await api.library.addEmbedSecret();
+    secrets.value = await api.library.embedSecrets();
+  }, "Embed secret added");
+
+async function retireSecret(kid: string): Promise<void> {
+  const confirmed = await confirmAction({
+    title: "Retire this embed secret?",
+    text: `Tokens signed with ${kid} stop working at once. Make sure that your site already signs with the other one. This cannot be undone.`,
+    action: "Retire secret",
+  });
+  if (!confirmed) return;
+  await attempt(async () => {
+    await api.library.retireEmbedSecret(kid);
+    secrets.value = await api.library.embedSecrets();
+  }, "Embed secret retired");
+}
 
 async function remove(): Promise<void> {
   const confirmed = await confirmAction({
@@ -80,6 +101,11 @@ async function remove(): Promise<void> {
         <input v-model="watermark" type="checkbox" class="mt-0.5 size-4" />
         <span><span class="font-medium">Show watermarks</span><span class="hint !mt-0.5 block">The text comes from the token of each viewer, such as their email address.</span></span>
       </label>
+      <div>
+        <label class="label" for="session-limit">Players one viewer may have open at a time</label>
+        <input id="session-limit" v-model.number="sessionLimit" class="field !w-32" type="number" min="1" max="1000" placeholder="No limit" />
+        <p class="hint">Stops people from sharing an account. Leave it empty for no limit.</p>
+      </div>
       <fieldset>
         <legend class="label">Qualities</legend>
         <div class="flex flex-wrap gap-x-5 gap-y-2">
@@ -97,10 +123,20 @@ async function remove(): Promise<void> {
       <p class="hint !mt-1">
         Your server signs embed tokens with it. Whoever has it can watch every video, so never send it to a browser.
       </p>
-      <div v-if="secret" class="mt-4 space-y-3">
-        <div><p class="label">Key ID (kid)</p><SecretValue :value="secret.kid" label="Key ID" /></div>
-        <div><p class="label">Secret</p><SecretValue :value="secret.secret" label="Embed secret" /></div>
+      <div v-if="secrets.length > 0" class="mt-4 space-y-5">
+        <div v-for="(secret, index) in secrets" :key="secret.kid" class="space-y-3" data-testid="embed-secret">
+          <p v-if="secrets.length > 1" class="flex items-center justify-between text-sm font-medium">
+            {{ index === 0 ? "Old secret" : "New secret" }}
+            <Button variant="outline" size="sm" :aria-label="`Retire ${secret.kid}`" @click="retireSecret(secret.kid)">Retire</Button>
+          </p>
+          <div><p class="label">Key ID (kid)</p><SecretValue :value="secret.kid" label="Key ID" /></div>
+          <div><p class="label">Secret</p><SecretValue :value="secret.secret" label="Embed secret" /></div>
+        </div>
         <div><p class="label">Library</p><SecretValue :value="library.slug" label="Library" /></div>
+        <div v-if="secrets.length === 1">
+          <Button variant="outline" @click="addSecret">Add a new secret</Button>
+          <p class="hint">To replace this one without a pause: add a new one, move your site to it, then retire the old one. Both work until then.</p>
+        </div>
       </div>
       <Button v-else class="mt-3" variant="outline" @click="reveal">Show secret</Button>
     </section>

@@ -225,6 +225,9 @@ export interface PlaybackSessionRow {
   session_key_wrapped: string | null;
   ip_address: string | null;
   user_agent: string | null;
+  /** Whether the player reports that it is still open. */
+  heartbeat: boolean;
+  last_seen_at: Date;
   key_window_started_at: Date;
   key_window_count: number;
   expires_at: Date;

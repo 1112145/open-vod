@@ -293,6 +293,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
       watermark: body.watermark ?? null,
       expiresAt: new Date(Date.now() + ttlSeconds * 1000),
       origin: null,
+      heartbeat: false,
       ipAddress: null,
       userAgent: null,
     });

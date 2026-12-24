@@ -26,6 +26,8 @@ export interface PlaySession {
   expiresAt: string;
   viewerId: string;
   watermark: string | null;
+  /** How often to report that the player is still open, or null when nobody counts. */
+  heartbeatSeconds: number | null;
   video: {
     id: string;
     title: string;
@@ -83,6 +85,37 @@ export function refreshPlaySession(
     sessionToken: session.sessionToken,
     video: session.video.id,
     token,
+  });
+}
+
+/**
+ * Tells the server that the player is still open, and when it closes, so that a library can limit
+ * how many places one viewer watches in. `onRefused` gets the reason once the session has to stop.
+ */
+export function reportPresence(
+  apiUrl: string,
+  session: PlaySession,
+  onRefused: (code: string) => void,
+): void {
+  if (!session.heartbeatSeconds) return;
+  const { sessionToken, video } = session;
+  const report = async (): Promise<void> => {
+    try {
+      await post(`${apiUrl}/play/sessions/heartbeat`, { sessionToken, video: video.id });
+    } catch (error) {
+      const code = error instanceof PlayError ? error.code : "";
+      if (code !== "too_many_sessions" && code !== "session_revoked") return;
+      window.clearInterval(timer);
+      onRefused(code);
+    }
+  };
+  const timer = window.setInterval(() => void report(), session.heartbeatSeconds * 1000);
+  window.addEventListener("pagehide", () => {
+    navigator.sendBeacon(`${apiUrl}/play/sessions/end`, JSON.stringify({ sessionToken }));
+  });
+  // The browser can bring the page back as it was.
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) void report();
   });
 }
 

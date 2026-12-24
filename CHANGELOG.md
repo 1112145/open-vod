@@ -6,6 +6,8 @@ Notable changes for people who run or embed open-vod.
 
 - **Several libraries** in one instance, each with its own videos, collections, API keys, embed secret and settings. The dashboard switches between them, and API keys only work in their own. Nothing changes for an instance with one library.
 - **Qualities:** each library chooses which of 360p, 480p, 720p and 1080p it makes.
+- **Session limit:** a library can limit how many players one viewer has open at the same time.
+- **Embed secrets can be replaced** without a pause: a library may have two at a time.
 - **Watermark:** it comes back within a second when a viewer removes or changes it with the browser's tools.
 
 ## 0.1.0 (unreleased)

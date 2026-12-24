@@ -1,4 +1,5 @@
 import {
+  addEmbedSecret,
   createLibrary,
   deleteLibrary,
   findLibraryBySlug,
@@ -7,6 +8,7 @@ import {
   normalizeOrigin,
   type RenditionName,
   RenditionNameSchema,
+  retireEmbedSecret,
   slugify,
   unwrapEmbedSecrets,
 } from "@open-vod/core";
@@ -43,6 +45,7 @@ export function createLibraryRoutes({ pool, masterKey }: ApiServices): Hono<ApiH
         allowedOrigins: z.array(z.string().max(300)).max(100).optional(),
         watermarkEnabled: z.boolean().optional(),
         renditions: z.array(RenditionNameSchema).min(1).optional(),
+        maxConcurrentSessions: z.number().int().min(1).max(1000).nullable().optional(),
       }),
     );
     const allowedOrigins = body.allowedOrigins?.map((raw) => {
@@ -61,7 +64,8 @@ export function createLibraryRoutes({ pool, masterKey }: ApiServices): Hono<ApiH
          name = COALESCE($2, name),
          allowed_origins = COALESCE($3::text[], allowed_origins),
          watermark_enabled = COALESCE($4, watermark_enabled),
-         encoding_ladder = CASE WHEN $5 THEN $6::jsonb ELSE encoding_ladder END
+         encoding_ladder = CASE WHEN $5 THEN $6::jsonb ELSE encoding_ladder END,
+         max_concurrent_sessions = CASE WHEN $7 THEN $8 ELSE max_concurrent_sessions END
        WHERE id = $1
        RETURNING *`,
       [
@@ -71,6 +75,8 @@ export function createLibraryRoutes({ pool, masterKey }: ApiServices): Hono<ApiH
         body.watermarkEnabled ?? null,
         body.renditions !== undefined,
         JSON.stringify(body.renditions ? storedRenditions(body.renditions) : null),
+        body.maxConcurrentSessions !== undefined,
+        body.maxConcurrentSessions ?? null,
       ],
     );
     if (!res.rows[0]) throw notFound("library");
@@ -85,6 +91,36 @@ export function createLibraryRoutes({ pool, masterKey }: ApiServices): Hono<ApiH
       throw new ApiError(404, "embed_secret_not_found", "This library has no embed secret");
     }
     return c.json({ embedSecret: current }, 200, { "Cache-Control": "no-store" });
+  });
+
+  routes.get("/embed-secrets", async (c) => {
+    const library = await requireLibrary(c, pool, "read", "embed_secret");
+    const embedSecrets = unwrapEmbedSecrets(library, masterKey);
+    return c.json({ embedSecrets }, 200, { "Cache-Control": "no-store" });
+  });
+
+  routes.post("/embed-secrets", async (c) => {
+    const library = await requireLibrary(c, pool, "create", "embed_secret");
+    const { kid } = await readBody(
+      c,
+      z.object({
+        kid: z
+          .string()
+          .regex(/^[A-Za-z0-9_-]{1,64}$/, "Use at most 64 letters, digits, _ and -")
+          .optional(),
+      }),
+    );
+    const embedSecret = await addEmbedSecret(pool, { libraryId: library.id, masterKey, kid });
+    if (!embedSecret) throw notFound("library");
+    return c.json({ embedSecret }, 201, { "Cache-Control": "no-store" });
+  });
+
+  routes.delete("/embed-secrets/:kid", async (c) => {
+    const library = await requireLibrary(c, pool, "delete", "embed_secret");
+    if (!(await retireEmbedSecret(pool, library.id, c.req.param("kid")))) {
+      throw notFound("embed secret");
+    }
+    return c.body(null, 204);
   });
 
   return routes;

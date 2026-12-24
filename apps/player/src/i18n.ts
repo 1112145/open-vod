@@ -19,6 +19,7 @@ const en = {
   notAllowed: "This link does not give access to the video. Reload the page and try again.",
   expired: "Your access has expired. Reload the page to continue.",
   revoked: "Your access to this video has ended.",
+  tooManySessions: "You are already watching in other places. Close one of them and try again.",
   unavailable: "The video cannot be loaded right now. Check your connection and try again.",
   unsupported: "This browser cannot play this video. Please use a newer browser.",
 };
@@ -45,6 +46,7 @@ const vi: Messages = {
   notAllowed: "Liên kết này không có quyền xem video. Hãy tải lại trang và thử lại.",
   expired: "Quyền xem đã hết hạn. Hãy tải lại trang để xem tiếp.",
   revoked: "Quyền xem video này của bạn đã kết thúc.",
+  tooManySessions: "Bạn đang xem ở nơi khác. Hãy đóng bớt một nơi rồi thử lại.",
   unavailable: "Hiện không tải được video. Hãy kiểm tra kết nối mạng rồi thử lại.",
   unsupported: "Trình duyệt này không phát được video. Hãy dùng trình duyệt mới hơn.",
 };

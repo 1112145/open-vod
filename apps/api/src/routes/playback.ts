@@ -23,8 +23,11 @@ import { ApiError, notFound, readBody, readIdParam } from "../http.js";
 import {
   countKeyRequest,
   createPlaybackSession,
+  HEARTBEAT_SECONDS,
   masterPlaylistUrl,
+  releasePlaybackSession,
   requirePlaybackSession,
+  touchPlaybackSession,
 } from "../playback.js";
 import { requireLibrary } from "../principal.js";
 import { posterUrls } from "../resources.js";
@@ -137,6 +140,7 @@ export function createPlayRoutes(services: ApiServices): {
       watermark: claims.wm ?? null,
       expiresAt: sessionExpiry(claims),
       origin: body.embedOrigin ? normalizeOrigin(body.embedOrigin) : null,
+      heartbeat: true,
       ipAddress: clientIp(c, trustedProxies),
       userAgent: c.req.header("user-agent") ?? null,
     });
@@ -148,6 +152,8 @@ export function createPlayRoutes(services: ApiServices): {
         expiresAt: session.row.expires_at.toISOString(),
         viewerId: session.row.viewer_id,
         watermark: session.row.watermark_text,
+        /** How often to report that the player is still open, or null when nobody counts. */
+        heartbeatSeconds: library.max_concurrent_sessions ? HEARTBEAT_SECONDS : null,
         video: {
           id: session.video.id,
           title: session.video.title,
@@ -188,6 +194,29 @@ export function createPlayRoutes(services: ApiServices): {
     return c.json({ expiresAt: expiresAt.toISOString() });
   });
 
+  play.post("/sessions/heartbeat", async (c) => {
+    const body = await readBody(
+      c,
+      z.object({ sessionToken: z.string().min(1).max(200), video: z.uuid() }),
+    );
+    // A new embed token may still extend an expired session, which must not lose its place.
+    const session = await requirePlaybackSession(pool, body.sessionToken, body.video, {
+      allowExpired: true,
+    });
+    await touchPlaybackSession(pool, session);
+    return c.json({ status: "ok" });
+  });
+
+  // Sent while the page closes, as text, because browsers send no preflight request by then.
+  play.post("/sessions/end", async (c) => {
+    const { sessionToken } = await readBody(
+      c,
+      z.object({ sessionToken: z.string().min(1).max(200) }),
+    );
+    await releasePlaybackSession(pool, sessionToken);
+    return c.body(null, 204);
+  });
+
   // Asked by the web server in front of the player before it serves an embed page. The answer
   // becomes the page's frame-ancestors policy, which browsers enforce.
   play.get("/embed-policy", async (c) => {
@@ -212,6 +241,7 @@ export function createPlayRoutes(services: ApiServices): {
     let session;
     try {
       session = await requirePlaybackSession(pool, token, readIdParam(c, "video", "videoId"));
+      await touchPlaybackSession(pool, session);
     } catch (error) {
       counters.rejectedTokens += 1;
       throw error;
@@ -277,6 +307,7 @@ export function createPlayRoutes(services: ApiServices): {
     try {
       const session = await requirePlaybackSession(pool, c.req.query("token"), videoId);
       sessionId = session.id;
+      await touchPlaybackSession(pool, session);
       if (!(await countKeyRequest(pool, session.id, env.KEY_REQUESTS_PER_MINUTE))) {
         c.header("Retry-After", "60");
         throw new ApiError(429, "too_many_key_requests", "Too many key requests in one minute");

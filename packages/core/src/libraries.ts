@@ -12,13 +12,19 @@ const DEFAULT_LIBRARY_LOCK_KEY = 1_869_506_111;
 
 const MAX_SLUG_LENGTH = 60;
 
+/** Also a rule of the database: one in use, and one that replaces it. */
+const MAX_EMBED_SECRETS = 2;
+
 export type LibraryErrorCode =
   | "invalid_slug"
   | "slug_taken"
   | "library_not_empty"
-  | "last_library";
+  | "last_library"
+  | "too_many_embed_secrets"
+  | "embed_secret_id_taken"
+  | "last_embed_secret";
 
-/** A library cannot be added or deleted. The message is written for the person who tried. */
+/** A library or one of its embed secrets cannot be added or deleted. The message is written for the person who tried. */
 export class LibraryError extends Error {
   constructor(
     readonly code: LibraryErrorCode,
@@ -39,8 +45,11 @@ function embedSecretAad(libraryId: string, kid: string): string {
   return `library:${libraryId}:embed_secret:${kid}`;
 }
 
-function createEmbedSecretEntry(libraryId: string, masterKey: Buffer): EmbedSecretEntry {
-  const kid = `k_${randomBytes(6).toString("hex")}`;
+function createEmbedSecretEntry(
+  libraryId: string,
+  masterKey: Buffer,
+  kid = `k_${randomBytes(6).toString("hex")}`,
+): EmbedSecretEntry {
   const secret = randomBytes(32).toString("base64url");
   return {
     kid,
@@ -63,6 +72,82 @@ export function unwrapEmbedSecrets(
     ).toString("utf8"),
     createdAt: entry.createdAt,
   }));
+}
+
+async function lockEmbedSecrets(
+  tx: QueryExecutor,
+  libraryId: string,
+): Promise<EmbedSecretEntry[] | null> {
+  const res = await tx.query<Pick<LibraryRow, "embed_secrets">>(
+    "SELECT embed_secrets FROM libraries WHERE id = $1 FOR UPDATE",
+    [libraryId],
+  );
+  return res.rows[0]?.embed_secrets ?? null;
+}
+
+async function saveEmbedSecrets(
+  tx: QueryExecutor,
+  libraryId: string,
+  entries: readonly EmbedSecretEntry[],
+): Promise<LibraryRow> {
+  const res = await tx.query<LibraryRow>(
+    "UPDATE libraries SET embed_secrets = $2::jsonb WHERE id = $1 RETURNING *",
+    [libraryId, JSON.stringify(entries)],
+  );
+  return res.rows[0]!;
+}
+
+/**
+ * Adds an embed secret next to the one in use, so a site can move to it without a pause. Returns
+ * null when the library does not exist.
+ */
+export async function addEmbedSecret(
+  pool: Pick<Pool, "connect">,
+  params: { libraryId: string; masterKey: Buffer; kid?: string | undefined },
+): Promise<EmbedSecret | null> {
+  return withTransaction(pool, async (tx) => {
+    const entries = await lockEmbedSecrets(tx, params.libraryId);
+    if (!entries) return null;
+    if (entries.length >= MAX_EMBED_SECRETS) {
+      throw new LibraryError(
+        "too_many_embed_secrets",
+        `A library has at most ${MAX_EMBED_SECRETS} embed secrets. Retire the old one first`,
+      );
+    }
+    if (entries.some((entry) => entry.kid === params.kid)) {
+      throw new LibraryError(
+        "embed_secret_id_taken",
+        `This library already has an embed secret with the key ID "${params.kid}"`,
+      );
+    }
+    const added = createEmbedSecretEntry(params.libraryId, params.masterKey, params.kid);
+    const library = await saveEmbedSecrets(tx, params.libraryId, [...entries, added]);
+    return unwrapEmbedSecrets(library, params.masterKey).at(-1)!;
+  });
+}
+
+/**
+ * Retires an embed secret: tokens signed with it are refused from now on. The last one stays,
+ * because nobody could watch without it. Returns false when the library has no such secret.
+ */
+export async function retireEmbedSecret(
+  pool: Pick<Pool, "connect">,
+  libraryId: string,
+  kid: string,
+): Promise<boolean> {
+  return withTransaction(pool, async (tx) => {
+    const entries = (await lockEmbedSecrets(tx, libraryId)) ?? [];
+    const left = entries.filter((entry) => entry.kid !== kid);
+    if (left.length === entries.length) return false;
+    if (left.length === 0) {
+      throw new LibraryError(
+        "last_embed_secret",
+        "This is the only embed secret. Add a new one first, and move your site to it",
+      );
+    }
+    await saveEmbedSecrets(tx, libraryId, left);
+    return true;
+  });
 }
 
 /**

@@ -118,8 +118,11 @@ API keys may read their library. Everything else here needs a signed-in owner.
 | Request | Who | |
 | --- | --- | --- |
 | `GET /v1/library` | Editor | `{library}` |
-| `PATCH /v1/library` | Owner | `{name?, allowedOrigins?, watermarkEnabled?, renditions?}`. `renditions` is a list of `360p`, `480p`, `720p` and `1080p`, for new uploads |
-| `GET /v1/library/embed-secret` | Owner | `{embedSecret: {kid, secret}}` |
+| `PATCH /v1/library` | Owner | `{name?, allowedOrigins?, watermarkEnabled?, renditions?, maxConcurrentSessions?}`. `renditions` is a list of `360p`, `480p`, `720p` and `1080p`, for new uploads. `maxConcurrentSessions` is `null` for no limit |
+| `GET /v1/library/embed-secret` | Owner | `{embedSecret: {kid, secret}}`, the newest |
+| `GET /v1/library/embed-secrets` | Owner | `{embedSecrets}`, oldest first. Tokens signed with any of them work |
+| `POST /v1/library/embed-secrets` | Owner | `{kid?}` → 201 `{embedSecret}`. A library has at most two |
+| `DELETE /v1/library/embed-secrets/:kid` | Owner | Its tokens stop working at once. Never the last one → 204 |
 | `GET /v1/libraries` | Editor | `{libraries}`, oldest first. An API key sees only its own |
 | `POST /v1/libraries` | Owner | `{name, slug?}` → 201 `{library}`. `slug` is the short name in embed codes: a-z, 0-9 and hyphens, made from the name when left out. It never changes |
 | `DELETE /v1/libraries/:slug` | Owner | Only without videos, and never the last one → 204 |
@@ -156,6 +159,8 @@ The player uses these. They need no API key, only the token of a viewer. None of
 | --- | --- |
 | `POST /play/sessions` | `{library, video, token}` → 201: exchange an embed token for a session |
 | `POST /play/sessions/refresh` | `{sessionToken, video, token}` → `{expiresAt}` |
+| `POST /play/sessions/heartbeat` | `{sessionToken, video}`: the player is still open. Every `heartbeatSeconds`, when the session has that |
+| `POST /play/sessions/end` | `{sessionToken}`: the player was closed → 204 |
 | `GET /play/:videoId/master.m3u8?token=` | Master playlist |
 | `GET /play/:videoId/:rendition/index.m3u8?token=` | Playlist of one quality |
 | `GET /keys/:videoId/:index?token=` | Content key, 16 bytes |
@@ -170,8 +175,8 @@ The player uses these. They need no API key, only the token of a viewer. None of
 | 401 | `unauthenticated`, `invalid_api_key`, `invalid_credentials`, `sign_in_failed`, `invalid_token`, `token_expired`, `invalid_session`, `session_expired` |
 | 403 | `forbidden`, `origin_not_allowed`, `provider_disabled`, `no_role`, `not_invited`, `email_not_verified`, `video_mismatch`, `viewer_mismatch`, `session_revoked` |
 | 404 | `not_found`, and `<thing>_not_found`, such as `video_not_found` or `upload_not_found` |
-| 409 | `external_id_taken`, `video_processing`, `video_not_ready`, `video_failed`, `upload_in_progress`, `upload_not_open`, `upload_incomplete`, `nothing_to_retry`, `nothing_to_repackage`, `name_taken`, `invalid_parent`, `collection_not_empty`, `slug_taken`, `library_not_empty`, `last_library`, `email_taken`, `last_owner`, `role_managed_by_provider`, `no_password` |
+| 409 | `external_id_taken`, `video_processing`, `video_not_ready`, `video_failed`, `upload_in_progress`, `upload_not_open`, `upload_incomplete`, `nothing_to_retry`, `nothing_to_repackage`, `name_taken`, `invalid_parent`, `collection_not_empty`, `slug_taken`, `library_not_empty`, `last_library`, `too_many_embed_secrets`, `embed_secret_id_taken`, `last_embed_secret`, `email_taken`, `last_owner`, `role_managed_by_provider`, `no_password` |
 | 410 | `invalid_link` |
 | 413 | `request_too_large`, `file_too_large` |
-| 429 | `too_many_attempts`, `too_many_key_requests` |
+| 429 | `too_many_attempts`, `too_many_key_requests`, `too_many_sessions` |
 | 500 | `internal_error` |

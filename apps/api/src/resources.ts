@@ -70,6 +70,7 @@ export function libraryResource(library: LibraryRow): Library {
     slug: library.slug,
     allowedOrigins: library.allowed_origins,
     watermarkEnabled: library.watermark_enabled,
+    maxConcurrentSessions: library.max_concurrent_sessions,
     renditions: library.encoding_ladder ?? [...RenditionNameSchema.options],
     createdAt: library.created_at.toISOString(),
     updatedAt: library.updated_at.toISOString(),
