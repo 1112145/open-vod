@@ -2,6 +2,8 @@
 
 A tag such as `v0.1.0` starts [`release.yml`](../.github/workflows/release.yml). It publishes the images `open-vod-api`, `-worker`, `-dashboard` and `-player` for amd64 and arm64 on GHCR, with an SBOM, and signs them with cosign.
 
+Pull requests that change a Dockerfile, the dependencies or the workflow build the same images without publishing them. To rehearse the rest, tag `v0.1.0-rc.1` first: a version with a suffix never moves the tags `0.1` and `latest`.
+
 ## Before the tag
 
 1. CI is green on `main`.
