@@ -1,5 +1,7 @@
 import {
+  announceVideoEvent,
   type AppEnv,
+  type JobSender,
   lockVideo,
   type ObjectStorage,
   type StorageBucket,
@@ -12,10 +14,12 @@ const BATCH_SIZE = 100;
 /** Playback sessions say who watched what, so a leaked recording can be traced for a while. */
 const PLAYBACK_SESSION_RETENTION = "90 days";
 const USER_SESSION_RETENTION = "30 days";
+const WEBHOOK_DELIVERY_RETENTION = "30 days";
 
 export interface MaintenanceDeps {
   env: Pick<AppEnv, "UPLOAD_EXPIRES_AFTER" | "DELETED_VIDEO_RETENTION" | "AUDIT_LOG_RETENTION">;
   pool: Pool;
+  boss: JobSender;
   storage: ObjectStorage;
 }
 
@@ -48,7 +52,7 @@ function isMissing(error: unknown): boolean {
   );
 }
 
-async function expireUploads({ env, pool, storage }: MaintenanceDeps): Promise<number> {
+async function expireUploads({ env, pool, boss, storage }: MaintenanceDeps): Promise<number> {
   const res = await pool.query<UploadRow>(
     `SELECT * FROM uploads
      WHERE status = 'open' AND last_activity_at <= now() - make_interval(secs => $1)
@@ -68,12 +72,15 @@ async function expireUploads({ env, pool, storage }: MaintenanceDeps): Promise<n
         [upload.id],
       );
       if (updated.rowCount === 0) return;
-      await tx.query(
+      const failed = await tx.query(
         `UPDATE videos SET status = 'failed', error_code = 'upload_expired',
            error_message = 'The upload was not finished in time. Upload the file again'
          WHERE id = $1 AND deleted_at IS NULL AND current_version_id IS NULL`,
         [upload.video_id],
       );
+      if (failed.rowCount) {
+        await announceVideoEvent(tx, boss, "video.failed", { videoId: upload.video_id });
+      }
     });
   });
 }
@@ -121,6 +128,9 @@ async function deleteOldRows({ env, pool }: MaintenanceDeps): Promise<void> {
     "DELETE FROM audit_log WHERE created_at < now() - make_interval(secs => $1)",
     [env.AUDIT_LOG_RETENTION],
   );
+  await pool.query("DELETE FROM webhook_deliveries WHERE created_at < now() - $1::interval", [
+    WEBHOOK_DELIVERY_RETENTION,
+  ]);
   await pool.query(
     `DELETE FROM sign_in_throttles
      WHERE window_started_at < now() - interval '1 day' AND COALESCE(locked_until, now()) <= now()`,

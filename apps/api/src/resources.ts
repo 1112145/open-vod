@@ -14,6 +14,7 @@ import {
   type UserRow,
   type VideoRow,
   type VideoVersionRow,
+  type WebhookDeliveryRow,
 } from "@open-vod/core";
 import type {
   ApiKey,
@@ -25,6 +26,7 @@ import type {
   Upload,
   User,
   Video,
+  WebhookDelivery,
 } from "@open-vod/sdk";
 
 // The return types come from the SDK, so the client and the server cannot drift apart.
@@ -92,6 +94,20 @@ export function auditEntryResource(entry: AuditLogRow): AuditEntry {
     details: entry.details,
     ipAddress: entry.ip_address,
     createdAt: entry.created_at.toISOString(),
+  };
+}
+
+export function webhookDeliveryResource(delivery: WebhookDeliveryRow): WebhookDelivery {
+  return {
+    id: delivery.webhook_id,
+    event: delivery.event,
+    videoId: delivery.video_id,
+    status: delivery.status,
+    attempts: delivery.attempt_count,
+    lastStatusCode: delivery.last_status_code,
+    lastError: delivery.last_error,
+    createdAt: delivery.created_at.toISOString(),
+    lastAttemptAt: delivery.last_attempt_at?.toISOString() ?? null,
   };
 }
 

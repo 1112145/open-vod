@@ -14,6 +14,7 @@
 
 - [Admin guide](admin-guide.md): the first owner, people and roles, API keys, videos, the command line
 - [Embedding](embedding.md): put a video on your site and control the player
+- [Webhooks](webhooks.md): tell your server when a video is ready
 - [API reference](api.md)
 - [Browsers and devices](compatibility.md)
 

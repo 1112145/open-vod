@@ -32,7 +32,7 @@ describe("job queue configuration and helpers", () => {
     }
 
     const webhook = getQueueConfig("webhook");
-    expect(webhook.retryLimit).toBe(8);
+    expect(webhook.retryLimit).toBe(100);
     expect(webhook.retryDelayMax).toBe(3600);
     expect(WORKER_QUEUES).toHaveLength(5);
   });

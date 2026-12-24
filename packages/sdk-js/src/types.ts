@@ -110,6 +110,9 @@ export type AuditAction =
   | "embed_secret_shown"
   | "embed_secret_added"
   | "embed_secret_retired"
+  | "webhook_changed"
+  | "webhook_secret_shown"
+  | "webhook_secret_replaced"
   | "video_deleted";
 
 export interface AuditEntry {
@@ -173,6 +176,54 @@ export type LibraryChanges = Partial<
     "name" | "allowedOrigins" | "watermarkEnabled" | "renditions" | "maxConcurrentSessions"
   >
 >;
+
+export interface Webhook {
+  /** Where events are sent, or null while the webhook is off. */
+  url: string | null;
+}
+
+export type WebhookEventType =
+  | "video.created"
+  | "video.uploaded"
+  | "video.processing"
+  | "video.ready"
+  | "video.failed"
+  | "video.deleted";
+
+/** The body of a webhook. */
+export interface WebhookEvent {
+  type: WebhookEventType;
+  timestamp: string;
+  data: {
+    /** Short name of the library. */
+    library: string;
+    video: {
+      id: string;
+      externalId: string | null;
+      title: string;
+      /** Stays "ready" while a new version of a video that already plays is made. */
+      status: VideoStatus;
+      /** The version this is about, or null when it is about the video as a whole. */
+      version: number | null;
+      durationSeconds: number | null;
+      error: ErrorInfo | null;
+    };
+  };
+}
+
+export interface WebhookDelivery {
+  /** The same as in the header `webhook-id`. */
+  id: string;
+  event: WebhookEventType;
+  videoId: string | null;
+  /** "failed" is tried again, "exhausted" is not. */
+  status: "pending" | "delivered" | "failed" | "exhausted";
+  attempts: number;
+  lastStatusCode: number | null;
+  lastError: string | null;
+  createdAt: string;
+  lastAttemptAt: string | null;
+}
 
 export interface EmbedSecret {
   kid: string;

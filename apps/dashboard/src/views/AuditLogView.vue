@@ -30,6 +30,9 @@ const ACTIONS: Record<AuditAction, string> = {
   embed_secret_shown: "Looked at embed secrets",
   embed_secret_added: "Added an embed secret",
   embed_secret_retired: "Retired an embed secret",
+  webhook_changed: "Changed the webhook",
+  webhook_secret_shown: "Looked at the webhook secret",
+  webhook_secret_replaced: "Replaced the webhook secret",
   video_deleted: "Deleted a video",
 };
 

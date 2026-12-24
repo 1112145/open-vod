@@ -1,4 +1,5 @@
 import {
+  announceVideoEvent,
   enqueueJob,
   type EnqueueOptions,
   enqueuePackaging,
@@ -32,7 +33,10 @@ export interface VersionRef {
 
 /** Reads and writes jobs, attempts, videos and queue warnings in Postgres. */
 export class JobRepository {
-  constructor(private readonly pool: Pool) {}
+  constructor(
+    private readonly pool: Pool,
+    private readonly boss: JobSender,
+  ) {}
 
   /** The version a job works on, or null when it or its video was deleted in the meantime. */
   async findVersion({ videoId, version }: VersionRef): Promise<VideoVersionRow | null> {
@@ -95,16 +99,25 @@ export class JobRepository {
       );
 
       if (STAGE_PROGRESS[params.queue]) {
-        await tx.query(
-          `UPDATE video_versions SET status = 'processing', error_code = NULL, error_message = NULL
-           WHERE video_id = $1 AND version = $2 AND status <> 'ready'`,
-          [params.videoId, params.version],
+        const { videoId, version } = params;
+        const started = await tx.query<{ old_status: string }>(
+          `UPDATE video_versions ver
+           SET status = 'processing', error_code = NULL, error_message = NULL
+           FROM (SELECT id, status FROM video_versions
+                 WHERE video_id = $1 AND version = $2 FOR UPDATE) old
+           WHERE ver.id = old.id AND old.status <> 'ready'
+           RETURNING old.status AS old_status`,
+          [videoId, version],
         );
         await tx.query(
           `UPDATE videos SET status = 'processing', error_code = NULL, error_message = NULL
            WHERE id = $1 AND deleted_at IS NULL AND current_version_id IS NULL`,
-          [params.videoId],
+          [videoId],
         );
+        // Every stage and attempt comes through here, but processing starts only once.
+        if (started.rows[0] && started.rows[0].old_status !== "processing") {
+          await announceVideoEvent(tx, this.boss, "video.processing", { videoId, version });
+        }
       }
 
       if (params.attemptNumber > 1 && params.startAfter) {
@@ -297,6 +310,7 @@ export class JobRepository {
          WHERE id = $1`,
         [videoId, row.id, row.duration_seconds, row.width, row.height],
       );
+      await announceVideoEvent(tx, this.boss, "video.ready", { videoId, version });
       return true;
     });
   }
@@ -328,9 +342,9 @@ export class JobRepository {
       if (jobs.rows[0]?.is_latest === false) return;
 
       const failure = [params.errorCode, params.errorMessage];
-      await tx.query(
+      const failed = await tx.query(
         `UPDATE video_versions SET status = 'failed', error_code = $3, error_message = $4
-         WHERE video_id = $1 AND version = $2 AND status <> 'ready'`,
+         WHERE video_id = $1 AND version = $2 AND status NOT IN ('ready', 'failed')`,
         [params.videoId, params.version, ...failure],
       );
       await tx.query(
@@ -338,6 +352,7 @@ export class JobRepository {
          WHERE id = $1 AND deleted_at IS NULL AND current_version_id IS NULL`,
         [params.videoId, ...failure],
       );
+      if (failed.rowCount) await announceVideoEvent(tx, this.boss, "video.failed", params);
     });
   }
 
@@ -361,19 +376,15 @@ export class JobRepository {
   }
 
   enqueueProcessingJob(
-    boss: JobSender,
     queue: JobQueueName,
     data: Record<string, unknown>,
     options: EnqueueOptions = {},
   ): Promise<EnqueueResult> {
-    return withTransaction(this.pool, (tx) => enqueueJob(tx, boss, queue, data, options));
+    return withTransaction(this.pool, (tx) => enqueueJob(tx, this.boss, queue, data, options));
   }
 
   /** Queues the package and image jobs of a version, both or neither. */
-  async enqueuePackaging(
-    boss: JobSender,
-    params: Parameters<typeof enqueuePackaging>[2],
-  ): Promise<void> {
-    await withTransaction(this.pool, (tx) => enqueuePackaging(tx, boss, params));
+  async enqueuePackaging(params: Parameters<typeof enqueuePackaging>[2]): Promise<void> {
+    await withTransaction(this.pool, (tx) => enqueuePackaging(tx, this.boss, params));
   }
 }

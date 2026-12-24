@@ -30,6 +30,7 @@ export type LibraryResource =
   | "playback_session"
   | "library"
   | "embed_secret"
+  | "webhook"
   | "api_key";
 
 /** What belongs to the whole instance. `libraries` is about adding and deleting them. */

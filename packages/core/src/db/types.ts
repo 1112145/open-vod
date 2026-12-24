@@ -16,6 +16,7 @@ import type {
   VideoStatus,
   VideoVersionStatus,
   WebhookDeliveryStatus,
+  WebhookEvent,
 } from "../schemas.js";
 
 export interface SchemaMigrationRow {
@@ -284,7 +285,7 @@ export interface WebhookDeliveryRow {
   library_id: string;
   video_id: string | null;
   webhook_id: string;
-  event: string;
+  event: WebhookEvent;
   target_url: string;
   payload: Record<string, unknown>;
   status: WebhookDeliveryStatus;

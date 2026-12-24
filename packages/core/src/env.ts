@@ -125,6 +125,12 @@ export const EnvSchema = z
     PUBLIC_DASHBOARD_URL: publicUrl("http://localhost:5173"),
     PUBLIC_PLAYER_URL: publicUrl("http://localhost:5174"),
     TRUSTED_PROXIES: withDefault("private"),
+    ALLOWED_PRIVATE_HOSTS: withDefault("").transform((value) =>
+      value
+        .split(",")
+        .map((host) => host.trim().toLowerCase())
+        .filter(Boolean),
+    ),
     MAX_UPLOAD_SIZE: byteSize("500GiB"),
     UPLOAD_EXPIRES_AFTER: duration("7d"),
     DELETED_VIDEO_RETENTION: duration("7d"),

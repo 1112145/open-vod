@@ -5,6 +5,7 @@ Notable changes for people who run or embed open-vod.
 ## 0.2.0 (unreleased)
 
 - **Several libraries** in one instance, each with its own videos, collections, API keys, embed secret and settings. The dashboard switches between them, and API keys only work in their own. Nothing changes for an instance with one library.
+- **Webhooks:** a library can tell your server when a video is created, uploaded, processed, ready, failed or deleted. Signed as in Standard Webhooks and tried again for 24 hours.
 - **Qualities:** each library chooses which of 360p, 480p, 720p and 1080p it makes.
 - **Session limit:** a library can limit how many players one viewer has open at the same time.
 - **Embed secrets can be replaced** without a pause: a library may have two at a time.

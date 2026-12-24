@@ -77,7 +77,8 @@ export const WORKER_QUEUES: readonly QueueConfig[] = [
     name: "webhook",
     deadLetter: "webhook.dlq",
     policy: "standard",
-    retryLimit: 8,
+    // More than fit into the 24 hours after which a delivery is given up.
+    retryLimit: 100,
     retryDelay: 30,
     retryBackoff: true,
     retryDelayMax: 3600,

@@ -3,6 +3,7 @@ import type { EmbedSecret, Library, RenditionName } from "@open-vod/sdk";
 import { onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import SecretValue from "@/components/SecretValue.vue";
+import WebhookPanel from "@/components/WebhookPanel.vue";
 import { Button } from "@/components/ui/button";
 import { api as instanceApi } from "@/lib/api";
 import { attempt, confirmAction } from "@/lib/feedback";
@@ -140,6 +141,8 @@ async function remove(): Promise<void> {
       </div>
       <Button v-else class="mt-3" variant="outline" @click="reveal">Show secret</Button>
     </section>
+
+    <WebhookPanel />
 
     <section v-if="libraries.length > 1" class="panel p-5">
       <h2 class="font-medium">Delete this library</h2>

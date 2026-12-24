@@ -4,6 +4,7 @@ import { uuidv7 } from "./id.js";
 import { JOB_PRIORITIES, renditionsTargetPrefix } from "./jobs.js";
 import { enqueueJob, type JobSender } from "./queue.js";
 import type { RenditionInput } from "./schemas.js";
+import { announceVideoEvent } from "./webhooks.js";
 
 export type ProcessingStateErrorCode =
   | "video_processing"
@@ -74,6 +75,7 @@ export async function assertVideoIdle(tx: QueryExecutor, video: VideoRow): Promi
 
 async function insertVersion(
   tx: QueryExecutor,
+  boss: JobSender,
   video: VideoRow,
   values: Partial<
     Pick<
@@ -127,6 +129,7 @@ async function insertVersion(
      WHERE id = $1`,
     [video.id, version, values.status],
   );
+  await announceVideoEvent(tx, boss, `video.${values.status}`, { videoId: video.id, version });
   return res.rows[0]!;
 }
 
@@ -138,7 +141,7 @@ export async function startVersionFromUpload(
 ): Promise<VideoVersionRow> {
   const { video, upload } = params;
   const priority = params.priority ?? JOB_PRIORITIES.normal;
-  const version = await insertVersion(tx, video, {
+  const version = await insertVersion(tx, boss, video, {
     status: "uploaded",
     source_key: upload.object_key,
     source_size_bytes: upload.file_size_bytes,
@@ -219,7 +222,7 @@ export async function repackageVideo(
       "This video has no clean renditions yet. Upload a source file first",
     );
   }
-  const version = await insertVersion(tx, video, {
+  const version = await insertVersion(tx, boss, video, {
     status: "processing",
     source_key: source.source_key,
     source_size_bytes: source.source_size_bytes,
@@ -283,6 +286,10 @@ export async function retryProcessing(
      WHERE id = $1`,
     [video.id],
   );
+  await announceVideoEvent(tx, boss, "video.processing", {
+    videoId: video.id,
+    version: version.version,
+  });
 
   if (stage === "package" && version.clean_renditions.length > 0) {
     await enqueuePackaging(tx, boss, {

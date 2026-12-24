@@ -30,6 +30,9 @@ import { removeStaleWorkDirs } from "./workdir.js";
 /** How long running jobs may finish after a stop signal. The rest is retried by another worker. */
 const STOP_TIMEOUT_MS = 20_000;
 
+/** They mostly wait, so one slow receiver should not hold up the others. */
+const WEBHOOK_CONCURRENCY = 8;
+
 export interface WorkerRuntimeOptions {
   env: AppEnv;
   pool: Pool;
@@ -157,7 +160,6 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
   const { env, pool, storage, store } = options;
   const workerId =
     options.workerId ?? `${hostname()}-${process.pid}-${randomUUID().slice(0, 8)}`;
-  const repo = new JobRepository(pool);
   const boss =
     options.boss ??
     new PgBoss({
@@ -165,6 +167,7 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
       useListenNotify: true,
       persistWarnings: true,
     });
+  const repo = new JobRepository(pool, boss);
 
   const handlers: Record<QueueConfig["name"], JobHandler> = {
     ...DEFAULT_HANDLERS,
@@ -198,7 +201,7 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
 
   const ctx: HandlerContext = {
     env,
-    boss,
+    pool,
     repo,
     storage,
     store,
@@ -223,7 +226,7 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
         const workOpts = {
           includeMetadata: true,
           perJobResults: true,
-          localConcurrency: queue.name === "webhook" ? 2 : env.WORKER_CONCURRENCY,
+          localConcurrency: queue.name === "webhook" ? WEBHOOK_CONCURRENCY : env.WORKER_CONCURRENCY,
           ...polling,
         } as const;
         await boss.work(
@@ -254,7 +257,7 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
         );
       }
 
-      await boss.work(MAINTENANCE_QUEUE, polling, () => runMaintenance({ env, pool, storage }));
+      await boss.work(MAINTENANCE_QUEUE, polling, () => runMaintenance({ env, pool, boss, storage }));
       await boss.schedule(MAINTENANCE_QUEUE, MAINTENANCE_CRON);
     },
     async stop(): Promise<void> {

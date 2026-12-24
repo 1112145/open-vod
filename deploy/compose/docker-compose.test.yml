@@ -28,7 +28,10 @@ services:
       retries: 15
 
   worker:
+    # For the webhooks that scenarios receive.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     environment:
+      ALLOWED_PRIVATE_HOSTS: host.docker.internal
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-1}
       WORKER_POLL_INTERVAL_SECONDS: ${WORKER_POLL_INTERVAL_SECONDS:-0.5}
       KEY_ROTATION_SEGMENTS: ${KEY_ROTATION_SEGMENTS:-0}

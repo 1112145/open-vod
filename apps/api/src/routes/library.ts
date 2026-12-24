@@ -1,23 +1,28 @@
 import {
   addEmbedSecret,
   createLibrary,
+  createWebhookSecret,
   deleteLibrary,
   findLibraryBySlug,
   type LibraryRow,
+  listDeliveries,
   normalizeOrigin,
+  OutboundError,
+  parseOutboundUrl,
   type RenditionName,
   RenditionNameSchema,
   retireEmbedSecret,
   slugify,
   unwrapEmbedSecrets,
+  unwrapWebhookSecret,
   withTransaction,
 } from "@open-vod/core";
 import { Hono } from "hono";
 import { z } from "zod";
 import { auditRequest, changedFields } from "../audit.js";
-import { ApiError, notFound, readBody } from "../http.js";
+import { ApiError, notFound, readBody, readQuery } from "../http.js";
 import { requireInstanceOwner, requireLibrary, visibleLibraries } from "../principal.js";
-import { libraryResource } from "../resources.js";
+import { libraryResource, webhookDeliveryResource } from "../resources.js";
 import type { ApiHonoEnv, ApiServices } from "../services.js";
 
 const NameSchema = z.string().trim().min(1).max(200);
@@ -160,6 +165,76 @@ export function createLibraryRoutes(services: ApiServices): Hono<ApiHonoEnv> {
       target: { name: kid },
     });
     return c.body(null, 204);
+  });
+
+  // The address can hold a password of the receiver, so only owners see it.
+  routes.get("/webhook", async (c) => {
+    const library = await requireLibrary(c, pool, "read", "webhook");
+    return c.json({ webhook: { url: library.webhook_url } });
+  });
+
+  routes.put("/webhook", async (c) => {
+    const library = await requireLibrary(c, pool, "update", "webhook");
+    const body = await readBody(c, z.object({ url: z.string().trim().max(2000).nullable() }));
+    let url: string | null = null;
+    try {
+      if (body.url) url = parseOutboundUrl(body.url).href;
+    } catch (error) {
+      if (error instanceof OutboundError) throw new ApiError(400, error.code, error.message);
+      throw error;
+    }
+    await withTransaction(pool, async (tx) => {
+      await tx.query(
+        `UPDATE libraries SET webhook_url = $2,
+           webhook_secret_wrapped = COALESCE(webhook_secret_wrapped, $3)
+         WHERE id = $1`,
+        [library.id, url, createWebhookSecret(library.id, masterKey)],
+      );
+      if (url === library.webhook_url) return;
+      // Without the path and query, which may hold a secret.
+      const site = (address: string | null): string | null => address && new URL(address).origin;
+      await auditRequest(services, c, tx, {
+        action: "webhook_changed",
+        library,
+        details: { url: { from: site(library.webhook_url), to: site(url) } },
+      });
+    });
+    return c.json({ webhook: { url } });
+  });
+
+  routes.get("/webhook/secret", async (c) => {
+    const library = await requireLibrary(c, pool, "read", "webhook");
+    const secret = unwrapWebhookSecret(library, masterKey);
+    if (!secret) throw new ApiError(404, "webhook_not_found", "This library has no webhook yet");
+    await auditRequest(services, c, pool, { action: "webhook_secret_shown", library });
+    return c.json({ secret }, 200, { "Cache-Control": "no-store" });
+  });
+
+  routes.post("/webhook/secret", async (c) => {
+    const library = await requireLibrary(c, pool, "update", "webhook");
+    const wrapped = createWebhookSecret(library.id, masterKey);
+    await withTransaction(pool, async (tx) => {
+      await tx.query("UPDATE libraries SET webhook_secret_wrapped = $2 WHERE id = $1", [
+        library.id,
+        wrapped,
+      ]);
+      await auditRequest(services, c, tx, { action: "webhook_secret_replaced", library });
+    });
+    const secret = unwrapWebhookSecret(
+      { id: library.id, webhook_secret_wrapped: wrapped },
+      masterKey,
+    );
+    return c.json({ secret }, 200, { "Cache-Control": "no-store" });
+  });
+
+  routes.get("/webhook/deliveries", async (c) => {
+    const library = await requireLibrary(c, pool, "read", "webhook");
+    const { limit } = readQuery(
+      c,
+      z.object({ limit: z.coerce.number().int().min(1).max(100).default(20) }),
+    );
+    const deliveries = await listDeliveries(pool, library.id, limit);
+    return c.json({ deliveries: deliveries.map(webhookDeliveryResource) });
   });
 
   return routes;

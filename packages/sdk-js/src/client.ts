@@ -30,6 +30,8 @@ import type {
   VideoChanges,
   VideoFilter,
   VideoPage,
+  Webhook,
+  WebhookDelivery,
 } from "./types.js";
 
 export interface OpenVodClientOptions {
@@ -174,6 +176,25 @@ export class OpenVodClient {
     /** Tokens signed with it are refused from now on. */
     retireEmbedSecret: (kid: string) =>
       this.request<void>("DELETE", `/v1/library/embed-secrets/${encodeURIComponent(kid)}`),
+    webhook: async () =>
+      (await this.request<{ webhook: Webhook }>("GET", "/v1/library/webhook")).webhook,
+    /** Null turns the webhook off. The secret stays the same. */
+    setWebhook: async (body: Webhook) =>
+      (await this.request<{ webhook: Webhook }>("PUT", "/v1/library/webhook", { body })).webhook,
+    webhookSecret: async () =>
+      (await this.request<{ secret: string }>("GET", "/v1/library/webhook/secret")).secret,
+    /** The old secret stops being used at once. */
+    replaceWebhookSecret: async () =>
+      (await this.request<{ secret: string }>("POST", "/v1/library/webhook/secret")).secret,
+    /** Newest first. */
+    webhookDeliveries: async (query: { limit?: number | undefined } = {}) =>
+      (
+        await this.request<{ deliveries: WebhookDelivery[] }>(
+          "GET",
+          "/v1/library/webhook/deliveries",
+          { query },
+        )
+      ).deliveries,
   };
 
   /** All libraries of the instance. */

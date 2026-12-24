@@ -27,7 +27,7 @@ const key = (scope: "full" | "playback"): Principal => ({
 
 const actions: PolicyAction[] = ["read", "create", "update", "delete"];
 const content: LibraryResource[] = ["video", "upload", "collection", "playback_session"];
-const ownerOnly: LibraryResource[] = ["embed_secret", "api_key"];
+const ownerOnly: LibraryResource[] = ["embed_secret", "webhook", "api_key"];
 const all: LibraryResource[] = [...content, ...ownerOnly, "library"];
 
 const expectEverything = (principal: Principal, allowed: boolean, library = "l"): void => {

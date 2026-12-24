@@ -58,12 +58,25 @@ export const AuditActionSchema = z.enum([
   "embed_secret_shown",
   "embed_secret_added",
   "embed_secret_retired",
+  "webhook_changed",
+  "webhook_secret_shown",
+  "webhook_secret_replaced",
   "video_deleted",
 ]);
 export type AuditAction = z.infer<typeof AuditActionSchema>;
 
 export const UploadStatusSchema = z.enum(["open", "completed", "aborted", "expired"]);
 export type UploadStatus = z.infer<typeof UploadStatusSchema>;
+
+export const WebhookEventSchema = z.enum([
+  "video.created",
+  "video.uploaded",
+  "video.processing",
+  "video.ready",
+  "video.failed",
+  "video.deleted",
+]);
+export type WebhookEvent = z.infer<typeof WebhookEventSchema>;
 
 export const WebhookDeliveryStatusSchema = z.enum([
   "pending",
@@ -188,10 +201,7 @@ export type ImageJobData = z.infer<typeof ImageJobDataSchema>;
 
 export const WebhookJobDataSchema = z.object({
   jobId: z.string().uuid().optional(),
-  libraryId: z.string().uuid().optional(),
-  videoId: z.string().uuid().optional(),
+  deliveryId: z.string().uuid().optional(),
   event: z.string().min(1),
-  payload: z.record(z.string(), z.unknown()).default({}),
-  webhookUrl: z.string().url().optional(),
 });
 export type WebhookJobData = z.infer<typeof WebhookJobDataSchema>;

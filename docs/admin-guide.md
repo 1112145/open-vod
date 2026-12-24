@@ -75,6 +75,7 @@ Each library has its own.
 - **Qualities:** what new uploads are encoded into. Fewer qualities take less time and storage, but viewers with a slow connection need a small one. A video smaller than every chosen quality keeps its own size.
 - **Players one viewer may have open at a time:** makes it harder to share an account. A viewer is whoever has the same `sub` in the embed token. A closed player makes room at once, or after 90 seconds when the browser crashed. Sessions made for [native apps](embedding.md#native-apps) count until they expire or your server ends them.
 - **Embed secret:** for the server that signs [embed tokens](embedding.md). To replace it, for example after someone left who knew it: add a new one, move your server to it, then retire the old one. Both work in between. If the secret has leaked, retire it at once: sessions that run already go on until they expire.
+- **Webhook:** tells your server when a video is ready. See [Webhooks](webhooks.md).
 
 ## Two-factor authentication
 
@@ -92,7 +93,7 @@ A one-time link from `open-vod sign-in-link` does not ask for a code.
 
 ## Audit log
 
-**Audit log** lists who did what, when and from which IP address: sign-ins and failed ones, people and roles, API keys, library settings, embed secrets and deleted videos, including what was done with the command line on the server. Filter it by person, action and day.
+**Audit log** lists who did what, when and from which IP address: sign-ins and failed ones, people and roles, API keys, library settings, embed and webhook secrets and deleted videos, including what was done with the command line on the server. Filter it by person, action and day.
 
 Nobody can change entries in open-vod. They are deleted after a year, or what `AUDIT_LOG_RETENTION` says. The IP address is only right when `TRUSTED_PROXIES` fits your setup.
 

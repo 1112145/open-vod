@@ -59,7 +59,7 @@ Programs should look at `code`; messages may change. [All codes](#error-codes) a
 | `ready` | Can be played |
 | `failed` | `error` has a code and a message |
 
-While a new file replaces that of a playing video, `status` stays `ready`, and `latestVersion` shows how the new one is doing. There are no webhooks yet, so ask again every few seconds.
+While a new file replaces that of a playing video, `status` stays `ready`, and `latestVersion` shows how the new one is doing. [Webhooks](webhooks.md) tell your server about each step, so it does not have to ask again and again.
 
 | `video.error.code` | What to do |
 | --- | --- |
@@ -125,6 +125,11 @@ API keys may read their library. Everything else here needs a signed-in owner. T
 | `GET /v1/library/embed-secrets` | Owner | `{embedSecrets}`, oldest first. Tokens signed with any of them work |
 | `POST /v1/library/embed-secrets` | Owner | `{kid?}` → 201 `{embedSecret}`. A library has at most two |
 | `DELETE /v1/library/embed-secrets/:kid` | Owner | Its tokens stop working at once. Never the last one → 204 |
+| `GET /v1/library/webhook` | Owner | `{webhook: {url}}`, `null` while [webhooks](webhooks.md) are off |
+| `PUT /v1/library/webhook` | Owner | `{url}`, or `null` to turn it off |
+| `GET /v1/library/webhook/secret` | Owner | `{secret}` |
+| `POST /v1/library/webhook/secret` | Owner | Replace the secret at once → `{secret}` |
+| `GET /v1/library/webhook/deliveries` | Owner | `?limit` → `{deliveries}`, newest first, kept for 30 days |
 | `GET /v1/libraries` | Editor | `{libraries}` that you may work in, oldest first. An API key sees only its own |
 | `POST /v1/libraries` | Owner | `{name, slug?}` → 201 `{library}`. `slug` is the short name in embed codes: a-z, 0-9 and hyphens, made from the name when left out. It never changes |
 | `DELETE /v1/libraries/:slug` | Owner | Only without videos, and never the last one → 204 |
@@ -182,7 +187,7 @@ The player uses these. They need no API key, only the token of a viewer. None of
 
 | Status | Codes |
 | --- | --- |
-| 400 | `invalid_request`, `invalid_origin`, `invalid_slug`, `wrong_password`, `invalid_code`, `no_library_role`, `password_too_short`, `password_too_long` |
+| 400 | `invalid_request`, `invalid_origin`, `invalid_url`, `invalid_slug`, `wrong_password`, `invalid_code`, `no_library_role`, `password_too_short`, `password_too_long` |
 | 401 | `unauthenticated`, `invalid_api_key`, `invalid_api_token`, `invalid_credentials`, `sign_in_failed`, `invalid_token`, `token_expired`, `invalid_session`, `session_expired` |
 | 403 | `forbidden`, `origin_not_allowed`, `provider_disabled`, `no_role`, `not_invited`, `email_not_verified`, `video_mismatch`, `viewer_mismatch`, `session_revoked` |
 | 404 | `not_found`, and `<thing>_not_found`, such as `video_not_found` or `upload_not_found` |

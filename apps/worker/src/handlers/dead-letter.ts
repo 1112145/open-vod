@@ -1,4 +1,4 @@
-import { type JobQueueName, JobQueueNameSchema, stagingBasePrefix } from "@open-vod/core";
+import { giveUpDelivery, type JobQueueName, JobQueueNameSchema, stagingBasePrefix } from "@open-vod/core";
 import type { JobWithMetadata } from "pg-boss";
 import type { HandlerContext } from "./context.js";
 
@@ -39,6 +39,11 @@ export async function handleDeadLetterJob(
   const videoId = typeof data.videoId === "string" ? data.videoId : undefined;
   const version = typeof data.version === "number" ? data.version : 1;
 
+  if (sourceQueue === "webhook") {
+    if (typeof data.deliveryId === "string") await giveUpDelivery(ctx.pool, data.deliveryId);
+    return;
+  }
+
   const { errorCode, errorMessage } = extractDeadLetterError(job.sourceOutput);
 
   if (!videoId) {
@@ -47,7 +52,7 @@ export async function handleDeadLetterJob(
   }
 
   const parsedQueue = JobQueueNameSchema.safeParse(sourceQueue);
-  if (parsedQueue.success && parsedQueue.data !== "probe" && parsedQueue.data !== "webhook") {
+  if (parsedQueue.success && parsedQueue.data !== "probe") {
     const prefix = stagingBasePrefix(parsedQueue.data, videoId, version);
     await Promise.all([
       ctx.store.deletePrefix({ bucket: ctx.env.S3_BUCKET_PRIVATE, prefix }).catch(() => 0),
@@ -63,17 +68,4 @@ export async function handleDeadLetterJob(
     errorCode,
     errorMessage,
   });
-
-  // A video without a poster still plays, so a failed image job is not a failed video.
-  if (sourceQueue !== "webhook" && sourceQueue !== "image") {
-    await ctx.boss
-      .send("webhook", {
-        videoId,
-        event: "video.failed",
-        payload: { videoId, version, queue: sourceQueue, errorCode, errorMessage },
-      })
-      .catch((err: unknown) => {
-        console.error("Failed to enqueue video.failed webhook:", err);
-      });
-  }
 }

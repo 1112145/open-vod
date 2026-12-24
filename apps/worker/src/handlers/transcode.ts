@@ -78,7 +78,7 @@ export const handleTranscodeJob: JobHandler = async (job, attempt, ctx) => {
   }
 
   if (data.chainPackage) {
-    await ctx.repo.enqueuePackaging(ctx.boss, {
+    await ctx.repo.enqueuePackaging({
       videoId: data.videoId,
       version: data.version,
       renditions,

@@ -1,4 +1,5 @@
 import {
+  announceVideoEvent,
   assertVideoIdle,
   isUniqueViolation,
   JOB_PRIORITIES,
@@ -98,8 +99,8 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
       }),
     );
     const id = uuidv7();
-    await pool
-      .query(
+    await withTransaction(pool, async (tx) => {
+      await tx.query(
         `INSERT INTO videos (id, library_id, title, collection_id, external_id, metadata)
          VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
         [
@@ -110,8 +111,9 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
           body.externalId ?? null,
           JSON.stringify(body.metadata ?? {}),
         ],
-      )
-      .catch(explainVideoError);
+      );
+      await announceVideoEvent(tx, boss, "video.created", { videoId: id });
+    }).catch(explainVideoError);
     return c.json({ video: await readVideo(library.id, id) }, 201);
   });
 
@@ -178,6 +180,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
          RETURNING *`,
         [id],
       );
+      await announceVideoEvent(tx, boss, "video.deleted", { videoId: id });
       await auditRequest(services, c, tx, {
         action: "video_deleted",
         library,
