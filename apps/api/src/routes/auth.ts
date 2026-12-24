@@ -1,5 +1,6 @@
 import {
   acceptInvitation,
+  type AuditActor,
   AuthError,
   createUserSession,
   findUsableLink,
@@ -21,6 +22,7 @@ import {
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
+import { auditRequest } from "../audit.js";
 import { clientIp } from "../client-ip.js";
 import { ApiError, readBody } from "../http.js";
 import { clearSessionCookie, requireUser, setSessionCookie } from "../principal.js";
@@ -48,6 +50,8 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   const { env, pool, auth, authDrivers, masterKey, trustedProxies } = services;
   const routes = new Hono<ApiHonoEnv>();
 
+  const asActor = (user: UserRow): AuditActor => ({ type: "user", id: user.id, name: user.email });
+
   const startSession = async (
     c: Context<ApiHonoEnv>,
     user: UserRow,
@@ -61,6 +65,11 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
       ipAddress: clientIp(c, trustedProxies),
       userAgent: c.req.header("user-agent"),
       maxAgeSeconds: env.SESSION_MAX_AGE,
+    });
+    await auditRequest(services, c, pool, {
+      actor: asActor(user),
+      action: "signed_in",
+      details: { provider },
     });
     setSessionCookie(c, token, session);
   };
@@ -100,6 +109,16 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
     const user = await signInWithPassword(pool, {
       ...body,
       ipAddress: clientIp(c, trustedProxies),
+    }).catch(async (error: unknown) => {
+      // Attempts beyond the limit are refused unseen, so nobody can flood the log with them.
+      if (error instanceof AuthError && error.code === "invalid_credentials") {
+        await auditRequest(services, c, pool, {
+          actor: { type: "unknown", id: null, name: body.email.trim() || "Unknown" },
+          action: "sign_in_failed",
+          details: { provider: LOCAL_PROVIDER, reason: error.code },
+        });
+      }
+      throw error;
     });
     await startSession(c, user, LOCAL_PROVIDER);
     return c.json({ user: userResource(user) });
@@ -138,6 +157,7 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
       throw new ApiError(400, "wrong_password", "The current password is not right");
     }
     await setUserPassword(pool, user.id, body.newPassword, principal.sessionId);
+    await auditRequest(services, c, pool, { action: "password_changed" });
     return c.body(null, 204);
   });
 
@@ -166,7 +186,16 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
         name: z.string().trim().max(200).optional(),
       }),
     );
-    const user = await withTransaction(pool, (tx) => acceptInvitation(tx, body));
+    const user = await withTransaction(pool, async (tx) => {
+      const added = await acceptInvitation(tx, body);
+      await auditRequest(services, c, tx, {
+        actor: asActor(added),
+        action: "user_added",
+        target: { id: added.id, name: added.email },
+        details: { role: added.role },
+      });
+      return added;
+    });
     await startSession(c, user, LOCAL_PROVIDER);
     return c.json({ user: userResource(user) }, 201);
   });
@@ -177,7 +206,14 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
       c,
       z.object({ token: z.string().min(1).max(200), password: z.string().max(1000) }),
     );
-    const user = await withTransaction(pool, (tx) => resetPassword(tx, body));
+    const user = await withTransaction(pool, async (tx) => {
+      const changed = await resetPassword(tx, body);
+      await auditRequest(services, c, tx, {
+        actor: asActor(changed),
+        action: "password_changed",
+      });
+      return changed;
+    });
     await startSession(c, user, LOCAL_PROVIDER);
     return c.json({ user: userResource(user) });
   });
@@ -264,6 +300,7 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
     if (!driver) {
       throw new ApiError(404, "provider_not_found", "This sign-in provider is not configured");
     }
+    let person: string | null = null;
     try {
       const saved = readSignInState(c, name);
       const identity = await driver.completeSignIn({
@@ -271,13 +308,44 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
         callbackUrl: callbackUrl(name),
         state: saved.state,
       });
-      const { user, identityId } = await withTransaction(pool, (tx) =>
-        resolveExternalUser(tx, driver.settings, identity),
-      );
+      person = identity.email ?? identity.subject;
+      const { user, identityId } = await withTransaction(pool, async (tx) => {
+        const resolved = await resolveExternalUser(tx, driver.settings, identity);
+        if (resolved.isNew) {
+          await auditRequest(services, c, tx, {
+            actor: asActor(resolved.user),
+            action: "user_added",
+            target: { id: resolved.user.id, name: resolved.user.email },
+            details: { role: resolved.user.role, provider: name },
+          });
+        } else if (resolved.previousRole !== resolved.user.role) {
+          await auditRequest(services, c, tx, {
+            actor: asActor(resolved.user),
+            action: "user_role_changed",
+            target: { id: resolved.user.id, name: resolved.user.email },
+            details: {
+              role: { from: resolved.previousRole, to: resolved.user.role },
+              provider: name,
+            },
+          });
+        }
+        return resolved;
+      });
       await startSession(c, user, name, identityId);
       return c.redirect(`${env.PUBLIC_DASHBOARD_URL}${saved.returnTo}`);
     } catch (error) {
       logSignInFailure(name, error);
+      // Without an identity the provider vouched for nobody, and anyone can open this address.
+      if (person !== null) {
+        await auditRequest(services, c, pool, {
+          actor: { type: "unknown", id: null, name: person },
+          action: "sign_in_failed",
+          details: {
+            provider: name,
+            reason: error instanceof AuthError ? error.code : "sign_in_failed",
+          },
+        });
+      }
       return c.redirect(
         signInPageUrl(name, error instanceof AuthError ? error.code : "sign_in_failed"),
       );

@@ -55,7 +55,7 @@ async function admitNewIdentity(
   provider: ExternalProviderSettings,
   identity: ExternalIdentity,
   mappedRole: Role | null,
-): Promise<UserRow> {
+): Promise<{ user: UserRow; isNew: boolean }> {
   const existing = identity.email ? await findUserByEmail(tx, identity.email) : null;
   if (existing) {
     // Linking hands over an existing account, so the provider must vouch for the address.
@@ -73,7 +73,7 @@ async function admitNewIdentity(
         "An account from another provider uses this email address without having verified it",
       );
     }
-    return existing;
+    return { user: existing, isNew: false };
   }
 
   if (mappedRole) {
@@ -81,7 +81,7 @@ async function admitNewIdentity(
     if (identity.emailVerified) {
       await claimInvitationByEmail(tx, user.email);
     }
-    return user;
+    return { user, isNew: true };
   }
 
   if (identity.email && (await hasOpenInvitation(tx, identity.email))) {
@@ -93,14 +93,25 @@ async function admitNewIdentity(
     }
     const invitation = await claimInvitationByEmail(tx, identity.email);
     if (invitation) {
-      return createLinkedUser(tx, provider, identity, invitation.role, null);
+      const user = await createLinkedUser(tx, provider, identity, invitation.role, null);
+      return { user, isNew: true };
     }
   }
 
   if (provider.allowPublicRegistration) {
-    return createLinkedUser(tx, provider, identity, provider.defaultRole, null);
+    const user = await createLinkedUser(tx, provider, identity, provider.defaultRole, null);
+    return { user, isNew: true };
   }
   throw new AuthError("not_invited", "Ask an owner to invite you, then sign in again");
+}
+
+export interface ResolvedUser {
+  user: UserRow;
+  identityId: string;
+  /** Whether this sign-in made the account. */
+  isNew: boolean;
+  /** The role before the provider's groups were applied. */
+  previousRole: Role;
 }
 
 /**
@@ -112,7 +123,7 @@ export async function resolveExternalUser(
   tx: QueryExecutor,
   provider: ExternalProviderSettings,
   identity: ExternalIdentity,
-): Promise<{ user: UserRow; identityId: string }> {
+): Promise<ResolvedUser> {
   // Two first sign-ins of one person at the same moment must not create two accounts.
   await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
     `identity:${provider.name}:${identity.subject}`,
@@ -133,6 +144,7 @@ export async function resolveExternalUser(
 
   let user: UserRow;
   let identityId: string;
+  let isNew = false;
   const profile = JSON.stringify(identity.profile);
   if (link) {
     user = (await findUserById(tx, link.user_id))!;
@@ -143,7 +155,7 @@ export async function resolveExternalUser(
       [link.id, identity.email, profile],
     );
   } else {
-    user = await admitNewIdentity(tx, provider, identity, mappedRole);
+    ({ user, isNew } = await admitNewIdentity(tx, provider, identity, mappedRole));
     const created = await tx.query<{ id: string }>(
       `INSERT INTO user_identities (user_id, provider, subject, email, raw_profile, last_checked_at)
        VALUES ($1, $2, $3, $4, $5::jsonb, now())
@@ -153,6 +165,7 @@ export async function resolveExternalUser(
     identityId = created.rows[0]!.id;
   }
 
+  const previousRole = user.role;
   if (user.disabled_at) {
     throw new AuthError("not_invited", "This account is disabled");
   }
@@ -203,5 +216,5 @@ export async function resolveExternalUser(
     user = res.rows[0]!;
   }
 
-  return { user, identityId };
+  return { user, identityId, isNew, previousRole };
 }

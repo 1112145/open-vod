@@ -134,6 +134,7 @@ API keys may read their library. Everything else here needs a signed-in owner.
 | `PATCH /v1/users/:id` | Owner | `{role}` |
 | `DELETE /v1/users/:id` | Owner | → 204 |
 | `DELETE /v1/users/invitations/:id` | Owner | Withdraw an invitation → 204 |
+| `GET /v1/audit-log` | Owner | `?person&action&from&to&limit&cursor` → `{entries, nextCursor}`, newest first. `person` is part of the name of who did it or what it was done to; `from` and `to` are ISO 8601 times. Entries cannot be changed: other methods get 405 |
 
 ## Dashboard sign-in
 
@@ -175,6 +176,7 @@ The player uses these. They need no API key, only the token of a viewer. None of
 | 401 | `unauthenticated`, `invalid_api_key`, `invalid_credentials`, `sign_in_failed`, `invalid_token`, `token_expired`, `invalid_session`, `session_expired` |
 | 403 | `forbidden`, `origin_not_allowed`, `provider_disabled`, `no_role`, `not_invited`, `email_not_verified`, `video_mismatch`, `viewer_mismatch`, `session_revoked` |
 | 404 | `not_found`, and `<thing>_not_found`, such as `video_not_found` or `upload_not_found` |
+| 405 | `audit_log_read_only` |
 | 409 | `external_id_taken`, `video_processing`, `video_not_ready`, `video_failed`, `upload_in_progress`, `upload_not_open`, `upload_incomplete`, `nothing_to_retry`, `nothing_to_repackage`, `name_taken`, `invalid_parent`, `collection_not_empty`, `slug_taken`, `library_not_empty`, `last_library`, `too_many_embed_secrets`, `embed_secret_id_taken`, `last_embed_secret`, `email_taken`, `last_owner`, `role_managed_by_provider`, `no_password` |
 | 410 | `invalid_link` |
 | 413 | `request_too_large`, `file_too_large` |

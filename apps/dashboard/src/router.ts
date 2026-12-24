@@ -59,6 +59,11 @@ export const router = createRouter({
       meta: { ownerOnly: true, title: "Users" },
     },
     {
+      path: "/audit-log",
+      component: () => import("./views/AuditLogView.vue"),
+      meta: { ownerOnly: true, title: "Audit log" },
+    },
+    {
       path: "/account",
       component: () => import("./views/AccountView.vue"),
       meta: { title: "Your account" },

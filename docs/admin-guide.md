@@ -19,6 +19,7 @@ It prints a link that works once, within 24 hours, to choose a password. Without
 | Library settings and the embed secret | | ✓ |
 | API keys | | ✓ |
 | People and their roles | | ✓ |
+| Audit log | | ✓ |
 
 **Invite someone:** open **Users → Add user**, enter the email address and the role, and send them the link yourself; open-vod sends no email. The link works once, within 48 hours. Instead of using it, they can also sign in through an identity provider with the same, verified address.
 
@@ -72,6 +73,12 @@ Each library has its own.
 - **Qualities:** what new uploads are encoded into. Fewer qualities take less time and storage, but viewers with a slow connection need a small one. A video smaller than every chosen quality keeps its own size.
 - **Players one viewer may have open at a time:** makes it harder to share an account. A viewer is whoever has the same `sub` in the embed token. A closed player makes room at once, or after 90 seconds when the browser crashed. Sessions made for [native apps](embedding.md#native-apps) count until they expire or your server ends them.
 - **Embed secret:** for the server that signs [embed tokens](embedding.md). To replace it, for example after someone left who knew it: add a new one, move your server to it, then retire the old one. Both work in between. If the secret has leaked, retire it at once: sessions that run already go on until they expire.
+
+## Audit log
+
+**Audit log** lists who did what, when and from which IP address: sign-ins and failed ones, people and roles, API keys, library settings, embed secrets and deleted videos, including what was done with the command line on the server. Filter it by person, action and day.
+
+Nobody can change entries in open-vod. They are deleted after a year, or what `AUDIT_LOG_RETENTION` says. The IP address is only right when `TRUSTED_PROXIES` fits your setup.
 
 ## API keys
 

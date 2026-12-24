@@ -2,6 +2,8 @@ import { OpenVodError, readError } from "./errors.js";
 import type {
   ApiKey,
   ApiKeyScope,
+  AuditFilter,
+  AuditPage,
   Collection,
   EmbedSecret,
   Invitation,
@@ -97,6 +99,12 @@ export class OpenVodClient {
     create: (body: { name: string; scope: ApiKeyScope; expiresAt?: string | null | undefined }) =>
       this.request<{ apiKey: ApiKey; key: string }>("POST", "/v1/api-keys", { body }),
     revoke: (id: string) => this.request<void>("DELETE", `/v1/api-keys/${id}`),
+  };
+
+  readonly auditLog = {
+    /** Newest first. Only for owners. */
+    list: (filter: AuditFilter = {}) =>
+      this.request<AuditPage>("GET", "/v1/audit-log", { query: { ...filter } }),
   };
 
   /** The library this client works in. */

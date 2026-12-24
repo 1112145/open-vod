@@ -3,7 +3,7 @@ import type { ApiKeyScope, Role } from "./schemas.js";
 /** Who is making a request: a person with a dashboard session, or a machine with an API key. */
 export type Principal =
   | { type: "user"; userId: string; email: string; role: Role; sessionId: string }
-  | { type: "api_key"; apiKeyId: string; libraryId: string; scope: ApiKeyScope };
+  | { type: "api_key"; apiKeyId: string; name: string; libraryId: string; scope: ApiKeyScope };
 
 export type PolicyAction = "read" | "create" | "update" | "delete";
 
@@ -15,7 +15,8 @@ export type PolicyResource =
   | "library"
   | "embed_secret"
   | "api_key"
-  | "user";
+  | "user"
+  | "audit_log";
 
 const CONTENT: ReadonlySet<PolicyResource> = new Set([
   "video",

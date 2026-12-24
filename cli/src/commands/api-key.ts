@@ -4,8 +4,10 @@ import {
   createApiKey as insertApiKey,
   type LibraryRow,
   listLibraries,
+  OPERATOR,
   parseDurationSeconds,
   type QueryExecutor,
+  recordAudit,
 } from "@open-vod/core";
 import { withDatabase } from "../database.js";
 import { formatDate, print, say } from "../output.js";
@@ -55,7 +57,14 @@ export async function createApiKey(args: string[]): Promise<void> {
 
   await withDatabase(async (pool) => {
     const library = await requireLibrary(pool, values.library);
-    const { key } = await insertApiKey(pool, { libraryId: library.id, name, scope, expiresAt });
+    const { key, apiKey } = await insertApiKey(pool, { libraryId: library.id, name, scope, expiresAt });
+    await recordAudit(pool, {
+      actor: OPERATOR,
+      action: "api_key_created",
+      library: { id: library.id, name: library.name },
+      target: { id: apiKey.id, name },
+      details: { scope },
+    });
     say(
       `Created the API key "${name}" (${scope}) of the library "${library.name}"${expiresAt ? `, valid until ${formatDate(expiresAt)}` : ""}. ` +
         "It is shown only now:",

@@ -8,8 +8,10 @@ import {
   findUserByEmail,
   hashPassword,
   type InvitationRow,
+  OPERATOR,
   parseAuthSettings,
   type QueryExecutor,
+  recordAudit,
   type UserRow,
   withTransaction,
 } from "@open-vod/core";
@@ -79,10 +81,22 @@ export async function createOwner(args: string[]): Promise<void> {
           );
         }
         await changeUserRole(tx, existing, "owner");
+        await recordAudit(tx, {
+          actor: OPERATOR,
+          action: "user_role_changed",
+          target: { id: existing.id, name: existing.email },
+          details: { role: { from: existing.role, to: "owner" } },
+        });
         say(`${email} already had an account and is now an owner. Their password did not change.`);
         return;
       }
       const user = await createUser(tx, { email, role: "owner", name: values.name, passwordHash });
+      await recordAudit(tx, {
+        actor: OPERATOR,
+        action: "user_added",
+        target: { id: user.id, name: user.email },
+        details: { role: "owner" },
+      });
       say(`Created the owner ${user.email}.`);
       if (!passwordHash) await printAccessLink(tx, user);
     }),
@@ -101,6 +115,11 @@ export async function resetPassword(args: string[]): Promise<void> {
     withTransaction(pool, async (tx) => {
       const user = await requireUser(tx, email);
       const link = await createPasswordResetLink(tx, user);
+      await recordAudit(tx, {
+        actor: OPERATOR,
+        action: "password_link_created",
+        target: { id: user.id, name: user.email },
+      });
       say(`Signed ${user.email} out everywhere.`);
       printLink(`Open this link to choose a new password for ${user.email}.`, link);
     }),
@@ -113,6 +132,11 @@ export async function signInLink(args: string[]): Promise<void> {
   await withDatabase((pool) =>
     withTransaction(pool, async (tx) => {
       const user = await requireUser(tx, email);
+      await recordAudit(tx, {
+        actor: OPERATOR,
+        action: "sign_in_link_created",
+        target: { id: user.id, name: user.email },
+      });
       printLink(
         `Open this link to sign in as ${user.email}.`,
         await createOneTimeSignInLink(tx, user),

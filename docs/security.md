@@ -53,6 +53,7 @@ If a contract requires DRM, open-vod is not enough today. The clean renditions a
 - Passwords have at least 12 characters and are stored with Argon2id.
 - Five wrong passwords within 15 minutes lock an account for 15 minutes. One address may fail 50 times.
 - Sessions live on the server and end when someone signs out, changes their password or is removed. The cookie is `HttpOnly`, `Secure` and `SameSite=Lax`.
+- Sensitive actions are written to an [audit log](admin-guide.md#audit-log) that only owners can read and that cannot be changed through open-vod. Someone with full access to the database could still change it.
 - Tokens, API keys and links are stored as hashes only.
 - There is no two-factor sign-in for passwords yet; it is planned for v0.2. Use an [identity provider](identity-providers.md) that has it.
 

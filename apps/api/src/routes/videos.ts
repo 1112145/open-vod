@@ -15,6 +15,7 @@ import {
 } from "@open-vod/core";
 import { Hono } from "hono";
 import { z } from "zod";
+import { auditRequest } from "../audit.js";
 import { ApiError, notFound, readBody, readIdParam, readQuery } from "../http.js";
 import { createPlaybackSession, playbackSessionResource } from "../playback.js";
 import { requireLibrary, requireUser } from "../principal.js";
@@ -177,6 +178,11 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
          RETURNING *`,
         [id],
       );
+      await auditRequest(services, c, tx, {
+        action: "video_deleted",
+        library,
+        target: { id, name: video.title },
+      });
       return upload.rows[0];
     });
     if (openUpload) {

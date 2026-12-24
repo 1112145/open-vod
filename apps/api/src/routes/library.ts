@@ -11,9 +11,11 @@ import {
   retireEmbedSecret,
   slugify,
   unwrapEmbedSecrets,
+  withTransaction,
 } from "@open-vod/core";
 import { Hono } from "hono";
 import { z } from "zod";
+import { auditRequest, changedFields } from "../audit.js";
 import { ApiError, notFound, readBody } from "../http.js";
 import { requireCan, requireLibrary } from "../principal.js";
 import { libraryResource } from "../resources.js";
@@ -28,7 +30,8 @@ function storedRenditions(chosen: readonly RenditionName[]): RenditionName[] | n
 }
 
 /** The library a request works in: its settings and its embed secret. */
-export function createLibraryRoutes({ pool, masterKey }: ApiServices): Hono<ApiHonoEnv> {
+export function createLibraryRoutes(services: ApiServices): Hono<ApiHonoEnv> {
+  const { pool, masterKey } = services;
   const routes = new Hono<ApiHonoEnv>();
 
   routes.get("/", async (c) => {
@@ -59,28 +62,46 @@ export function createLibraryRoutes({ pool, masterKey }: ApiServices): Hono<ApiH
       }
       return origin;
     });
-    const res = await pool.query<LibraryRow>(
-      `UPDATE libraries SET
-         name = COALESCE($2, name),
-         allowed_origins = COALESCE($3::text[], allowed_origins),
-         watermark_enabled = COALESCE($4, watermark_enabled),
-         encoding_ladder = CASE WHEN $5 THEN $6::jsonb ELSE encoding_ladder END,
-         max_concurrent_sessions = CASE WHEN $7 THEN $8 ELSE max_concurrent_sessions END
-       WHERE id = $1
-       RETURNING *`,
-      [
-        library.id,
-        body.name ?? null,
-        allowedOrigins ? [...new Set(allowedOrigins)] : null,
-        body.watermarkEnabled ?? null,
-        body.renditions !== undefined,
-        JSON.stringify(body.renditions ? storedRenditions(body.renditions) : null),
-        body.maxConcurrentSessions !== undefined,
-        body.maxConcurrentSessions ?? null,
-      ],
-    );
-    if (!res.rows[0]) throw notFound("library");
-    return c.json({ library: libraryResource(res.rows[0]) });
+    const updated = await withTransaction(pool, async (tx) => {
+      const before = await tx.query<LibraryRow>(
+        "SELECT * FROM libraries WHERE id = $1 FOR UPDATE",
+        [library.id],
+      );
+      if (!before.rows[0]) throw notFound("library");
+      const res = await tx.query<LibraryRow>(
+        `UPDATE libraries SET
+           name = COALESCE($2, name),
+           allowed_origins = COALESCE($3::text[], allowed_origins),
+           watermark_enabled = COALESCE($4, watermark_enabled),
+           encoding_ladder = CASE WHEN $5 THEN $6::jsonb ELSE encoding_ladder END,
+           max_concurrent_sessions = CASE WHEN $7 THEN $8 ELSE max_concurrent_sessions END
+         WHERE id = $1
+         RETURNING *`,
+        [
+          library.id,
+          body.name ?? null,
+          allowedOrigins ? [...new Set(allowedOrigins)] : null,
+          body.watermarkEnabled ?? null,
+          body.renditions !== undefined,
+          JSON.stringify(body.renditions ? storedRenditions(body.renditions) : null),
+          body.maxConcurrentSessions !== undefined,
+          body.maxConcurrentSessions ?? null,
+        ],
+      );
+      const after = res.rows[0]!;
+      const { updatedAt: _before, ...old } = libraryResource(before.rows[0]);
+      const { updatedAt: _after, ...current } = libraryResource(after);
+      const changes = changedFields(old, current);
+      if (Object.keys(changes).length > 0) {
+        await auditRequest(services, c, tx, {
+          action: "library_changed",
+          library: after,
+          details: changes,
+        });
+      }
+      return after;
+    });
+    return c.json({ library: libraryResource(updated) });
   });
 
   // Whoever has this secret can give anyone access to any video, so only owners may read it.
@@ -90,12 +111,22 @@ export function createLibraryRoutes({ pool, masterKey }: ApiServices): Hono<ApiH
     if (!current) {
       throw new ApiError(404, "embed_secret_not_found", "This library has no embed secret");
     }
+    await auditRequest(services, c, pool, {
+      action: "embed_secret_shown",
+      library,
+      target: { name: current.kid },
+    });
     return c.json({ embedSecret: current }, 200, { "Cache-Control": "no-store" });
   });
 
   routes.get("/embed-secrets", async (c) => {
     const library = await requireLibrary(c, pool, "read", "embed_secret");
     const embedSecrets = unwrapEmbedSecrets(library, masterKey);
+    await auditRequest(services, c, pool, {
+      action: "embed_secret_shown",
+      library,
+      target: { name: embedSecrets.map((secret) => secret.kid).join(", ") },
+    });
     return c.json({ embedSecrets }, 200, { "Cache-Control": "no-store" });
   });
 
@@ -112,14 +143,23 @@ export function createLibraryRoutes({ pool, masterKey }: ApiServices): Hono<ApiH
     );
     const embedSecret = await addEmbedSecret(pool, { libraryId: library.id, masterKey, kid });
     if (!embedSecret) throw notFound("library");
+    await auditRequest(services, c, pool, {
+      action: "embed_secret_added",
+      library,
+      target: { name: embedSecret.kid },
+    });
     return c.json({ embedSecret }, 201, { "Cache-Control": "no-store" });
   });
 
   routes.delete("/embed-secrets/:kid", async (c) => {
     const library = await requireLibrary(c, pool, "delete", "embed_secret");
-    if (!(await retireEmbedSecret(pool, library.id, c.req.param("kid")))) {
-      throw notFound("embed secret");
-    }
+    const kid = c.req.param("kid");
+    if (!(await retireEmbedSecret(pool, library.id, kid))) throw notFound("embed secret");
+    await auditRequest(services, c, pool, {
+      action: "embed_secret_retired",
+      library,
+      target: { name: kid },
+    });
     return c.body(null, 204);
   });
 
@@ -127,7 +167,8 @@ export function createLibraryRoutes({ pool, masterKey }: ApiServices): Hono<ApiH
 }
 
 /** Every library of the instance: list, add and delete. */
-export function createLibrariesRoutes({ pool, masterKey }: ApiServices): Hono<ApiHonoEnv> {
+export function createLibrariesRoutes(services: ApiServices): Hono<ApiHonoEnv> {
+  const { pool, masterKey } = services;
   const routes = new Hono<ApiHonoEnv>();
 
   routes.get("/", async (c) => {
@@ -151,6 +192,7 @@ export function createLibrariesRoutes({ pool, masterKey }: ApiServices): Hono<Ap
       slug: body.slug ?? slugify(body.name),
       masterKey,
     });
+    await auditRequest(services, c, pool, { action: "library_created", library });
     return c.json({ library: libraryResource(library) }, 201);
   });
 
@@ -158,6 +200,7 @@ export function createLibrariesRoutes({ pool, masterKey }: ApiServices): Hono<Ap
     requireCan(c, "delete", "library");
     const library = await findLibraryBySlug(pool, c.req.param("slug"));
     if (!library || !(await deleteLibrary(pool, library.id))) throw notFound("library");
+    await auditRequest(services, c, pool, { action: "library_deleted", library });
     return c.body(null, 204);
   });
 

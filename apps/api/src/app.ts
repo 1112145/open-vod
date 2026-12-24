@@ -8,6 +8,7 @@ import {
 } from "./metrics.js";
 import { identifyPrincipal } from "./principal.js";
 import { createApiKeyRoutes } from "./routes/api-keys.js";
+import { createAuditLogRoutes } from "./routes/audit-log.js";
 import { createAuthRoutes } from "./routes/auth.js";
 import { createCollectionRoutes } from "./routes/collections.js";
 import { createLibrariesRoutes, createLibraryRoutes } from "./routes/library.js";
@@ -68,6 +69,7 @@ export function createApp(deps: AppDependencies): Hono<ApiHonoEnv> {
     app.use("/v1/*", limitBody, identifyPrincipal(services));
     app.route("/v1/auth", createAuthRoutes(services));
     app.route("/v1/users", createUserRoutes(services));
+    app.route("/v1/audit-log", createAuditLogRoutes(services));
     app.route("/v1/api-keys", createApiKeyRoutes(services));
     app.route("/v1/library", createLibraryRoutes(services));
     app.route("/v1/libraries", createLibrariesRoutes(services));

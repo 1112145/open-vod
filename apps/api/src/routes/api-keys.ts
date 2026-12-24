@@ -1,12 +1,14 @@
-import { type ApiKeyRow, ApiKeyScopeSchema, createApiKey } from "@open-vod/core";
+import { type ApiKeyRow, ApiKeyScopeSchema, createApiKey, withTransaction } from "@open-vod/core";
 import { Hono } from "hono";
 import { z } from "zod";
+import { auditRequest } from "../audit.js";
 import { notFound, readBody, readIdParam } from "../http.js";
 import { requireLibrary, requirePrincipal } from "../principal.js";
 import { apiKeyResource } from "../resources.js";
 import type { ApiHonoEnv, ApiServices } from "../services.js";
 
-export function createApiKeyRoutes({ pool }: ApiServices): Hono<ApiHonoEnv> {
+export function createApiKeyRoutes(services: ApiServices): Hono<ApiHonoEnv> {
+  const { pool } = services;
   const routes = new Hono<ApiHonoEnv>();
 
   routes.get("/", async (c) => {
@@ -29,12 +31,21 @@ export function createApiKeyRoutes({ pool }: ApiServices): Hono<ApiHonoEnv> {
       }),
     );
     const principal = requirePrincipal(c);
-    const { key, apiKey } = await createApiKey(pool, {
-      libraryId: library.id,
-      name: body.name,
-      scope: body.scope,
-      expiresAt: body.expiresAt ? new Date(body.expiresAt) : null,
-      createdBy: principal.type === "user" ? principal.userId : null,
+    const { key, apiKey } = await withTransaction(pool, async (tx) => {
+      const created = await createApiKey(tx, {
+        libraryId: library.id,
+        name: body.name,
+        scope: body.scope,
+        expiresAt: body.expiresAt ? new Date(body.expiresAt) : null,
+        createdBy: principal.type === "user" ? principal.userId : null,
+      });
+      await auditRequest(services, c, tx, {
+        action: "api_key_created",
+        library,
+        target: { id: created.apiKey.id, name: body.name },
+        details: { scope: body.scope },
+      });
+      return created;
     });
     // The only time the key itself leaves the server.
     return c.json({ apiKey: apiKeyResource(apiKey), key }, 201);
@@ -42,12 +53,22 @@ export function createApiKeyRoutes({ pool }: ApiServices): Hono<ApiHonoEnv> {
 
   routes.delete("/:id", async (c) => {
     const library = await requireLibrary(c, pool, "delete", "api_key");
-    const res = await pool.query(
-      `UPDATE api_keys SET revoked_at = COALESCE(revoked_at, now())
-       WHERE id = $1 AND library_id = $2`,
-      [readIdParam(c, "API key"), library.id],
-    );
-    if (res.rowCount === 0) throw notFound("API key");
+    const id = readIdParam(c, "API key");
+    await withTransaction(pool, async (tx) => {
+      const res = await tx.query<ApiKeyRow>(
+        "SELECT * FROM api_keys WHERE id = $1 AND library_id = $2 FOR UPDATE",
+        [id, library.id],
+      );
+      const key = res.rows[0];
+      if (!key) throw notFound("API key");
+      if (key.revoked_at) return;
+      await tx.query("UPDATE api_keys SET revoked_at = now() WHERE id = $1", [id]);
+      await auditRequest(services, c, tx, {
+        action: "api_key_revoked",
+        library,
+        target: { id, name: key.name },
+      });
+    });
     return c.body(null, 204);
   });
 

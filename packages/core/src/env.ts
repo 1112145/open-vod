@@ -128,6 +128,7 @@ export const EnvSchema = z
     MAX_UPLOAD_SIZE: byteSize("500GiB"),
     UPLOAD_EXPIRES_AFTER: duration("7d"),
     DELETED_VIDEO_RETENTION: duration("7d"),
+    AUDIT_LOG_RETENTION: duration("365d"),
     SESSION_IDLE_TIMEOUT: duration("24h"),
     SESSION_MAX_AGE: duration("14d"),
     PLAYBACK_SESSION_MAX_TTL: duration("24h"),

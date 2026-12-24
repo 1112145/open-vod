@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CircleUser, Film, KeyRound, LogOut, Settings, Users } from "@lucide/vue";
+import { CircleUser, Film, KeyRound, LogOut, ScrollText, Settings, Users } from "@lucide/vue";
 import { computed } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
 import FeedbackLayer from "@/components/FeedbackLayer.vue";
@@ -21,6 +21,7 @@ const links = computed(() => [
         { to: libraryPath(library.value, "api-keys"), label: "API keys", icon: KeyRound },
         { to: libraryPath(library.value, "settings"), label: "Settings", icon: Settings },
         { to: "/users", label: "Users", icon: Users },
+        { to: "/audit-log", label: "Audit log", icon: ScrollText },
       ]
     : []),
 ]);

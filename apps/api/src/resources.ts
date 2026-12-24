@@ -1,6 +1,7 @@
 import {
   type ApiKeyRow,
   type AppEnv,
+  type AuditLogRow,
   type CdnClient,
   type CollectionRow,
   type InvitationRow,
@@ -14,6 +15,7 @@ import {
 } from "@open-vod/core";
 import type {
   ApiKey,
+  AuditEntry,
   Collection,
   Invitation,
   Library,
@@ -60,6 +62,20 @@ export function apiKeyResource(key: ApiKeyRow): ApiKey {
     expiresAt: iso(key.expires_at),
     revokedAt: iso(key.revoked_at),
     createdAt: key.created_at.toISOString(),
+  };
+}
+
+export function auditEntryResource(entry: AuditLogRow): AuditEntry {
+  return {
+    id: entry.id,
+    actor: { type: entry.actor_type, id: entry.actor_id, name: entry.actor_name },
+    action: entry.action,
+    library: entry.library_id ? { id: entry.library_id, name: entry.library_name ?? "" } : null,
+    target:
+      entry.target_name !== null ? { id: entry.target_id, name: entry.target_name } : null,
+    details: entry.details,
+    ipAddress: entry.ip_address,
+    createdAt: entry.created_at.toISOString(),
   };
 }
 

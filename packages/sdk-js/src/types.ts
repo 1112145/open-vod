@@ -58,6 +58,57 @@ export interface ApiKey {
   createdAt: string;
 }
 
+export type AuditAction =
+  | "signed_in"
+  | "sign_in_failed"
+  | "password_changed"
+  | "password_link_created"
+  | "sign_in_link_created"
+  | "user_invited"
+  | "invitation_withdrawn"
+  | "user_added"
+  | "user_role_changed"
+  | "user_removed"
+  | "api_key_created"
+  | "api_key_revoked"
+  | "library_created"
+  | "library_changed"
+  | "library_deleted"
+  | "embed_secret_shown"
+  | "embed_secret_added"
+  | "embed_secret_retired"
+  | "video_deleted";
+
+export interface AuditEntry {
+  id: string;
+  /** `operator` is someone on the server, `unknown` someone who did not get in. */
+  actor: { type: "user" | "api_key" | "operator" | "unknown"; id: string | null; name: string };
+  action: AuditAction;
+  library: { id: string; name: string } | null;
+  /** What it was done to. */
+  target: { id: string | null; name: string } | null;
+  details: Record<string, unknown>;
+  ipAddress: string | null;
+  createdAt: string;
+}
+
+export interface AuditFilter {
+  /** Part of the name of who did it, or of what it was done to. */
+  person?: string | undefined;
+  action?: AuditAction | undefined;
+  from?: string | undefined;
+  /** Exclusive. */
+  to?: string | undefined;
+  /** 1 to 100, 50 by default. */
+  limit?: number | undefined;
+  cursor?: string | undefined;
+}
+
+export interface AuditPage {
+  entries: AuditEntry[];
+  nextCursor: string | null;
+}
+
 /** The renditions a library can choose from. */
 export type RenditionName = "360p" | "480p" | "720p" | "1080p";
 

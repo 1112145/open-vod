@@ -14,7 +14,7 @@ const PLAYBACK_SESSION_RETENTION = "90 days";
 const USER_SESSION_RETENTION = "30 days";
 
 export interface MaintenanceDeps {
-  env: Pick<AppEnv, "UPLOAD_EXPIRES_AFTER" | "DELETED_VIDEO_RETENTION">;
+  env: Pick<AppEnv, "UPLOAD_EXPIRES_AFTER" | "DELETED_VIDEO_RETENTION" | "AUDIT_LOG_RETENTION">;
   pool: Pool;
   storage: ObjectStorage;
 }
@@ -107,7 +107,7 @@ async function purgeDeletedVideos({ env, pool, storage }: MaintenanceDeps): Prom
   });
 }
 
-async function deleteOldRows({ pool }: MaintenanceDeps): Promise<void> {
+async function deleteOldRows({ env, pool }: MaintenanceDeps): Promise<void> {
   await pool.query(
     "DELETE FROM playback_sessions WHERE expires_at < now() - $1::interval",
     [PLAYBACK_SESSION_RETENTION],
@@ -116,6 +116,10 @@ async function deleteOldRows({ pool }: MaintenanceDeps): Promise<void> {
     `DELETE FROM user_sessions
      WHERE expires_at < now() - $1::interval OR revoked_at < now() - $1::interval`,
     [USER_SESSION_RETENTION],
+  );
+  await pool.query(
+    "DELETE FROM audit_log WHERE created_at < now() - make_interval(secs => $1)",
+    [env.AUDIT_LOG_RETENTION],
   );
   await pool.query(
     `DELETE FROM sign_in_throttles

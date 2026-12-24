@@ -11,12 +11,14 @@ import {
 } from "@open-vod/core";
 import { Hono } from "hono";
 import { z } from "zod";
+import { auditRequest } from "../audit.js";
 import { notFound, readBody, readIdParam } from "../http.js";
 import { requireCan } from "../principal.js";
 import { invitationResource, userResource } from "../resources.js";
 import type { ApiHonoEnv, ApiServices } from "../services.js";
 
-export function createUserRoutes({ env, pool }: ApiServices): Hono<ApiHonoEnv> {
+export function createUserRoutes(services: ApiServices): Hono<ApiHonoEnv> {
+  const { env, pool } = services;
   const routes = new Hono<ApiHonoEnv>();
 
   routes.get("/", async (c) => {
@@ -38,12 +40,18 @@ export function createUserRoutes({ env, pool }: ApiServices): Hono<ApiHonoEnv> {
   routes.post("/", async (c) => {
     const principal = requireCan(c, "create", "user");
     const body = await readBody(c, z.object({ email: z.email().max(320), role: RoleSchema }));
-    const { token, invitation } = await withTransaction(pool, (tx) =>
-      inviteUser(tx, {
+    const { token, invitation } = await withTransaction(pool, async (tx) => {
+      const invited = await inviteUser(tx, {
         ...body,
         invitedBy: principal.type === "user" ? principal.userId : undefined,
-      }),
-    );
+      });
+      await auditRequest(services, c, tx, {
+        action: "user_invited",
+        target: { name: invited.invitation.email },
+        details: { role: body.role },
+      });
+      return invited;
+    });
     return c.json(
       {
         invitation: invitationResource(invitation),
@@ -56,11 +64,18 @@ export function createUserRoutes({ env, pool }: ApiServices): Hono<ApiHonoEnv> {
 
   routes.delete("/invitations/:id", async (c) => {
     requireCan(c, "delete", "user");
-    const res = await pool.query(
-      "DELETE FROM invitations WHERE id = $1 AND kind = 'invite' AND used_at IS NULL",
-      [readIdParam(c, "invitation")],
-    );
-    if (res.rowCount === 0) throw notFound("invitation");
+    const id = readIdParam(c, "invitation");
+    await withTransaction(pool, async (tx) => {
+      const res = await tx.query<InvitationRow>(
+        "DELETE FROM invitations WHERE id = $1 AND kind = 'invite' AND used_at IS NULL RETURNING *",
+        [id],
+      );
+      if (!res.rows[0]) throw notFound("invitation");
+      await auditRequest(services, c, tx, {
+        action: "invitation_withdrawn",
+        target: { name: res.rows[0].email },
+      });
+    });
     return c.body(null, 204);
   });
 
@@ -71,7 +86,15 @@ export function createUserRoutes({ env, pool }: ApiServices): Hono<ApiHonoEnv> {
     const updated = await withTransaction(pool, async (tx) => {
       const user = await findUserById(tx, id);
       if (!user) throw notFound("user");
-      return changeUserRole(tx, user, role);
+      const changed = await changeUserRole(tx, user, role);
+      if (user.role !== role) {
+        await auditRequest(services, c, tx, {
+          action: "user_role_changed",
+          target: { id, name: user.email },
+          details: { role: { from: user.role, to: role } },
+        });
+      }
+      return changed;
     });
     return c.json({ user: userResource(updated) });
   });
@@ -83,6 +106,10 @@ export function createUserRoutes({ env, pool }: ApiServices): Hono<ApiHonoEnv> {
       const user = await findUserById(tx, id);
       if (!user) throw notFound("user");
       await removeUser(tx, user);
+      await auditRequest(services, c, tx, {
+        action: "user_removed",
+        target: { id, name: user.email },
+      });
     });
     return c.body(null, 204);
   });

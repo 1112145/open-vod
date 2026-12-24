@@ -1,5 +1,7 @@
 import type {
   ApiKeyScope,
+  AuditAction,
+  AuditActorType,
   ContentKeyAlgorithm,
   EmbedSecretEntry,
   InvitationKind,
@@ -232,6 +234,21 @@ export interface PlaybackSessionRow {
   key_window_count: number;
   expires_at: Date;
   revoked_at: Date | null;
+  created_at: Date;
+}
+
+export interface AuditLogRow {
+  id: string;
+  actor_type: AuditActorType;
+  actor_id: string | null;
+  actor_name: string;
+  action: AuditAction;
+  library_id: string | null;
+  library_name: string | null;
+  target_id: string | null;
+  target_name: string | null;
+  details: Record<string, unknown>;
+  ip_address: string | null;
   created_at: Date;
 }
 

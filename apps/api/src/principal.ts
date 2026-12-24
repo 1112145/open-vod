@@ -76,6 +76,7 @@ export function identifyPrincipal(services: ApiServices): MiddlewareHandler<ApiH
       c.set("principal", {
         type: "api_key",
         apiKeyId: row.id,
+        name: row.name,
         libraryId: row.library_id,
         scope: row.scope,
       });

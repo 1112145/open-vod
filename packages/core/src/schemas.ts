@@ -26,6 +26,32 @@ export type ApiKeyScope = z.infer<typeof ApiKeyScopeSchema>;
 export const InvitationKindSchema = z.enum(["invite", "password_reset", "one_time_sign_in"]);
 export type InvitationKind = z.infer<typeof InvitationKindSchema>;
 
+export type AuditActorType = "user" | "api_key" | "operator" | "unknown";
+
+/** What the audit log records. */
+export const AuditActionSchema = z.enum([
+  "signed_in",
+  "sign_in_failed",
+  "password_changed",
+  "password_link_created",
+  "sign_in_link_created",
+  "user_invited",
+  "invitation_withdrawn",
+  "user_added",
+  "user_role_changed",
+  "user_removed",
+  "api_key_created",
+  "api_key_revoked",
+  "library_created",
+  "library_changed",
+  "library_deleted",
+  "embed_secret_shown",
+  "embed_secret_added",
+  "embed_secret_retired",
+  "video_deleted",
+]);
+export type AuditAction = z.infer<typeof AuditActionSchema>;
+
 export const UploadStatusSchema = z.enum(["open", "completed", "aborted", "expired"]);
 export type UploadStatus = z.infer<typeof UploadStatusSchema>;
 

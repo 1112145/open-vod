@@ -10,6 +10,7 @@ const user = (role: "owner" | "editor"): Principal => ({
 });
 const key = (scope: "full" | "playback"): Principal => ({
   type: "api_key",
+  name: "LMS",
   apiKeyId: "k",
   libraryId: "l",
   scope,
@@ -17,7 +18,7 @@ const key = (scope: "full" | "playback"): Principal => ({
 
 const actions: PolicyAction[] = ["read", "create", "update", "delete"];
 const content: PolicyResource[] = ["video", "upload", "collection", "playback_session"];
-const ownerOnly: PolicyResource[] = ["embed_secret", "api_key", "user"];
+const ownerOnly: PolicyResource[] = ["embed_secret", "api_key", "user", "audit_log"];
 
 describe("can", () => {
   it("lets owners do everything", () => {
