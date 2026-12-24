@@ -1,0 +1,18 @@
+# Uses the published images instead of building them. Set OPEN_VOD_VERSION, for example 0.1.0:
+#   docker compose -f docker-compose.yml -f docker-compose.release.yml up -d
+services:
+  migrate:
+    image: ghcr.io/1112145/open-vod-api:${OPEN_VOD_VERSION:?Set it to a release, for example 0.1.0}
+    build: !reset null
+  api:
+    image: ghcr.io/1112145/open-vod-api:${OPEN_VOD_VERSION}
+    build: !reset null
+  worker:
+    image: ghcr.io/1112145/open-vod-worker:${OPEN_VOD_VERSION}
+    build: !reset null
+  dashboard:
+    image: ghcr.io/1112145/open-vod-dashboard:${OPEN_VOD_VERSION}
+    build: !reset null
+  player:
+    image: ghcr.io/1112145/open-vod-player:${OPEN_VOD_VERSION}
+    build: !reset null
