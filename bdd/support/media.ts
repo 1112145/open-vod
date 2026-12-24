@@ -95,6 +95,16 @@ export async function keyframeTimes(input: string): Promise<number[]> {
     .map((line) => Number(line.split(",")[0]));
 }
 
+/** Decodes a whole file and returns what FFmpeg says about it: nothing when it is intact. */
+export async function decodeErrors(input: string): Promise<string> {
+  const { stderr } = await run(
+    "ffmpeg",
+    ["-v", "error", "-nostdin", "-i", input, "-f", "null", "-"],
+    { maxBuffer: 64 * 1024 * 1024 },
+  );
+  return stderr.trim();
+}
+
 /** The average colour of a part of one frame, as [red, green, blue]. */
 export async function averageColour(
   input: string,
