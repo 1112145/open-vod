@@ -85,6 +85,11 @@ media.vod.example.com {
 
 With Garage, also set `S3_PUBLIC_ENDPOINT=https://s3.vod.example.com` and `CDN_BASE_URL=https://media.vod.example.com`.
 
+Browsers upload straight to Garage, in parts of 16 MiB or more. The proxy must accept requests of that size, and must not end one that takes longer than a minute, as it does on a slow connection. Caddy needs no setting for this, but others do:
+
+- **nginx:** `client_max_body_size 0;`
+- **Traefik:** `--entryPoints.<name>.transport.respondingTimeouts.readTimeout=0`. The default of 60 seconds ends slow uploads with status 504.
+
 Docker publishes ports past most host firewalls. Let the services listen on this machine only:
 
 ```sh

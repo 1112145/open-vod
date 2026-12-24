@@ -22,7 +22,7 @@ git push origin v0.1.0
 
 ## After it
 
-1. Make the four packages public on GHCR; that is needed once.
+1. Check that the four images can be pulled without signing in to GHCR.
 2. Check a signature:
 
    ```sh
