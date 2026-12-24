@@ -17,6 +17,8 @@ const PROVIDER_ERRORS: Record<string, string> = {
   no_role: "Your account has no access to this dashboard. Ask an administrator for a role.",
   not_invited: "Nobody has invited this account yet. Ask an owner to invite you.",
   email_not_verified: "Your sign-in provider has not verified your email address.",
+  email_taken:
+    "An account from another sign-in provider already uses your email address. Ask an owner to remove it, then sign in again.",
   provider_unavailable: "The sign-in provider cannot be reached. Try again later.",
 };
 const code = typeof route.query.error === "string" ? route.query.error : null;

@@ -44,6 +44,11 @@ async function createLinkedUser(
   });
 }
 
+async function hasIdentity(db: QueryExecutor, userId: string): Promise<boolean> {
+  const res = await db.query("SELECT 1 FROM user_identities WHERE user_id = $1 LIMIT 1", [userId]);
+  return res.rows.length > 0;
+}
+
 /** Decides which account a first-time identity belongs to, creating one when the rules allow it. */
 async function admitNewIdentity(
   tx: QueryExecutor,
@@ -58,6 +63,14 @@ async function admitNewIdentity(
       throw new AuthError(
         "email_not_verified",
         `"${provider.name}" has not verified this email address`,
+      );
+    }
+    // The account must have come by its address honestly too. Whoever registered at another
+    // provider with an address that is not theirs would otherwise share the account from now on.
+    if (!existing.email_verified && (await hasIdentity(tx, existing.id))) {
+      throw new AuthError(
+        "email_taken",
+        "An account from another provider uses this email address without having verified it",
       );
     }
     return existing;
@@ -173,6 +186,19 @@ export async function resolveExternalUser(
        WHERE id = $1
        RETURNING *`,
       [user.id, identity.name, newEmail ? normalizeEmail(newEmail) : null],
+    );
+    user = res.rows[0]!;
+  }
+
+  if (
+    !user.email_verified &&
+    identity.emailVerified &&
+    identity.email &&
+    normalizeEmail(identity.email) === normalizeEmail(user.email)
+  ) {
+    const res = await tx.query<UserRow>(
+      "UPDATE users SET email_verified = true WHERE id = $1 RETURNING *",
+      [user.id],
     );
     user = res.rows[0]!;
   }

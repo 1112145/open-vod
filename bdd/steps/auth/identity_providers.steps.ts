@@ -17,12 +17,15 @@ import type { OpenVodWorld } from "../world.js";
 interface ProviderWorld extends OpenVodWorld {
   outcome: { session: HttpSession; error: string | null };
   accountId: string;
+  /** Who had an account before the latest sign-in. */
+  usersBefore: Awaited<ReturnType<typeof users>>;
 }
 
 const dana: ProviderPerson = { sub: "u-123", email: "dana@example.com", email_verified: true };
 
 async function signInThrough(world: ProviderWorld, name: string, person: ProviderPerson) {
   await ensureInstance(world);
+  world.usersBefore = await users(world);
   world.provider!.person = person;
   world.outcome = await completeProviderSignIn(world, name);
 }
@@ -194,7 +197,7 @@ Then(
   async function (this: ProviderWorld, code: string) {
     assert.equal(this.outcome.error, code);
     assert.equal(await isSignedIn(this, this.outcome.session), false);
-    assert.deepEqual(await users(this), []);
+    assert.deepEqual(await users(this), this.usersBefore);
   },
 );
 
@@ -248,6 +251,34 @@ Given(
     await inviteUser(this.getPool(), { email, role: "editor" });
     await signInThrough(this, name, { sub, email, email_verified: true });
     assert.equal(this.outcome.error, null);
+    this.accountId = (await users(this))[0]!.id;
+  },
+);
+
+Given(
+  "{string} has an account with a password",
+  async function (this: ProviderWorld, email: string) {
+    await ensureInstance(this);
+    await addUser(this, email, "editor");
+    this.accountId = (await users(this))[0]!.id;
+  },
+);
+
+Given(
+  /^"([^"]+)" has an account through "([^"]+)", which (verified|did not verify) the address( later on)?$/,
+  async function (
+    this: ProviderWorld,
+    email: string,
+    name: string,
+    verified: string,
+    later: string | null,
+  ) {
+    await configureProvider(this, name, { ALLOW_PUBLIC_REGISTRATION: "true" });
+    const isVerified = verified === "verified";
+    for (const email_verified of later ? [false, isVerified] : [isVerified]) {
+      await signInThrough(this, name, { ...dana, email, email_verified });
+      assert.equal(this.outcome.error, null);
+    }
     this.accountId = (await users(this))[0]!.id;
   },
 );

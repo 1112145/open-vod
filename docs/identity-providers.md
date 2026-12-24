@@ -36,6 +36,8 @@ To let people in **only** through the provider, set `AUTH_DISABLE_DEFAULT=true` 
 
 An account stays linked to the person's ID at the provider, so a new email address does not matter.
 
+Someone who already has an account can also use another provider, if that provider has verified the same email address. An account from a provider that has not verified the address is not shared until it has, because people could register there with somebody else's address.
+
 ## Variables
 
 Each starts with `AUTH_<NAME>_`.
@@ -49,7 +51,7 @@ Each starts with `AUTH_<NAME>_`.
 | `SCOPE` | `openid profile email` | | Same |
 | `IDENTIFIER_KEY` | `sub` | Claim that identifies a person. Never use one that people can change | Same |
 | `ALLOW_PUBLIC_REGISTRATION` | `false` | See above | Same |
-| `REQUIRE_VERIFIED_EMAIL` | `false` | Refuse everyone whose address the provider has not verified | Same |
+| `REQUIRE_VERIFIED_EMAIL` | `false` | Refuse everyone whose address the provider has not verified. Turn it on with `ALLOW_PUBLIC_REGISTRATION` if people choose their own address at the provider | Same |
 | `DEFAULT_ROLE` | `editor` | Role name for open registration | `DEFAULT_ROLE_ID`, a role ID |
 | `ROLE_MAPPING` | | JSON from group name to `owner` or `editor` | Same name, with role IDs |
 | `GROUP_CLAIM_NAME` | `groups` | Claim with the list of groups | Same |
@@ -97,7 +99,7 @@ AUTH_COMPANY_GROUP_CLAIM_NAME=roles
 AUTH_COMPANY_ROLE_MAPPING={"vod-admin":"owner","vod-editor":"editor"}
 ```
 
-Use the ID of your tenant, never `common`. Define **App roles** with these values in the app registration and assign them to people or groups. Entra ID does not send `email_verified`, so invitations by email address do not work: map roles.
+Use the ID of your tenant, never `common`. Define **App roles** with these values in the app registration and assign them to people or groups. Entra ID does not send `email_verified`, so invitations by email address do not work, and nobody can use Entra ID and another provider for one account: map roles.
 
 ### Google
 
@@ -114,5 +116,6 @@ Google sends no groups, so invite people. Do not turn on `ALLOW_PUBLIC_REGISTRAT
 | "…has no access to this dashboard" | The person is in no mapped group, or the claim has another name |
 | "Nobody has invited this account yet" | Invite this exact address, or set a mapping |
 | "…has not verified your email address" | The provider sent no `email_verified: true` |
+| "An account from another sign-in provider already uses…" | That provider never verified the address of the account. If it belongs to the same person, let them verify the address there and sign in with it once. If not, remove the account in **Users** |
 | "…cannot be reached" | `ISSUER_URL`, and that the API container reaches it |
 | "The sign-in did not work" | The redirect address and the client secret. The API's log has the details |
