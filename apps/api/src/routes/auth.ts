@@ -204,8 +204,6 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
         provider,
         code: error instanceof AuthError ? error.code : "sign_in_failed",
         error: error instanceof Error ? error.message : String(error),
-        cause:
-          error instanceof Error && error.cause instanceof Error ? error.cause.message : undefined,
       }),
     );
   };

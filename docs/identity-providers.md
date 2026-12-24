@@ -111,6 +111,12 @@ Google sends no groups, so invite people. Do not turn on `ALLOW_PUBLIC_REGISTRAT
 
 ## When it does not work
 
+The API logs why a sign-in failed, with the provider's answer:
+
+```sh
+docker compose logs api | grep provider_sign_in_failed
+```
+
 | Message on the sign-in page | Check |
 | --- | --- |
 | "…has no access to this dashboard" | The person is in no mapped group, or the claim has another name |
@@ -118,4 +124,4 @@ Google sends no groups, so invite people. Do not turn on `ALLOW_PUBLIC_REGISTRAT
 | "…has not verified your email address" | The provider sent no `email_verified: true` |
 | "An account from another sign-in provider already uses…" | That provider never verified the address of the account. If it belongs to the same person, let them verify the address there and sign in with it once. If not, remove the account in **Users** |
 | "…cannot be reached" | `ISSUER_URL`, and that the API container reaches it |
-| "The sign-in did not work" | The redirect address and the client secret. The API's log has the details |
+| "The sign-in did not work" | The redirect address and the client secret |
