@@ -2,7 +2,22 @@ import type { OpenVodWorld } from "../steps/world.js";
 import { HttpSession } from "./http-session.js";
 import { MockOidcProvider } from "./oidc-provider.js";
 
+export const CLIENT_SECRET = "a-client-secret";
+
 /** Adds an OpenID provider to the settings of the instance the scenario is going to start. */
+export function addProviderSettings(
+  world: OpenVodWorld,
+  name: string,
+  settings: Record<string, string>,
+): void {
+  const env = world.apiEnvOverrides;
+  const names = new Set((env.AUTH_PROVIDERS ?? "local").split(","));
+  env.AUTH_PROVIDERS = [...names.add(name)].join(",");
+  const all = { DRIVER: "openid", CLIENT_ID: "open-vod", CLIENT_SECRET, ...settings };
+  for (const [key, value] of Object.entries(all)) env[`AUTH_${name.toUpperCase()}_${key}`] = value;
+}
+
+/** Adds a provider that the scenario controls. */
 export async function configureProvider(
   world: OpenVodWorld,
   name: string,
@@ -12,15 +27,7 @@ export async function configureProvider(
     world.provider = new MockOidcProvider();
     await world.provider.start();
   }
-  const env = world.apiEnvOverrides;
-  const names = new Set((env.AUTH_PROVIDERS ?? "local").split(","));
-  env.AUTH_PROVIDERS = [...names.add(name)].join(",");
-  const prefix = `AUTH_${name.toUpperCase()}`;
-  env[`${prefix}_DRIVER`] = "openid";
-  env[`${prefix}_ISSUER_URL`] = world.provider.issuer;
-  env[`${prefix}_CLIENT_ID`] = "open-vod";
-  env[`${prefix}_CLIENT_SECRET`] = "a-client-secret";
-  for (const [key, value] of Object.entries(settings)) env[`${prefix}_${key}`] = value;
+  addProviderSettings(world, name, { ISSUER_URL: world.provider.issuer, ...settings });
 }
 
 /** Goes through the whole sign-in, from the button of the dashboard back to the dashboard. */

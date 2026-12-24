@@ -65,7 +65,7 @@ Directus itself is a client, not a provider. To use the same accounts in both, c
 
 ## Common providers
 
-The automated tests use a small provider of their own. The settings below follow each product's documentation and have not been tested here yet; please report what you find.
+The automated tests sign in through **Keycloak** and **authentik**, set up as below. The other settings follow each product's documentation and have not been tested yet; please report what you find.
 
 ### Keycloak
 
@@ -75,6 +75,8 @@ AUTH_COMPANY_ISSUER_URL=https://id.example.com/realms/<realm>
 
 Create an OpenID Connect client with **Client authentication** on. For groups, add a **Group Membership** mapper with the token claim name `groups` to the client's dedicated scope, and turn **Full group path** off. Otherwise names start with `/`.
 
+To invite people by email address, their accounts need **Email verified**.
+
 ### authentik
 
 ```sh
@@ -82,6 +84,8 @@ AUTH_COMPANY_ISSUER_URL=https://id.example.com/application/o/<application>/
 ```
 
 Keep the slash at the end. Choose a signing key for the provider. The default `profile` scope already contains `groups`.
+
+Since version 2025.10, authentik says about every email address that it is not verified, so invitations do not work. Map roles, or [replace the default `email` scope mapping](https://docs.goauthentik.io/add-secure-apps/providers/oauth2/verify-email-address/) with one that knows which addresses are verified.
 
 ### Zitadel
 

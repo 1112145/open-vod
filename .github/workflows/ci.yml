@@ -67,8 +67,10 @@ jobs:
             features: features/processing features/upload
           - name: playback
             features: features/playback features/protection features/dashboard
+          - name: sign-in
+            features: features/auth
           - name: operation
-            features: features/api features/auth features/delivery features/library features/operations
+            features: features/api features/delivery features/library features/operations
     steps:
       - uses: actions/checkout@v4
 

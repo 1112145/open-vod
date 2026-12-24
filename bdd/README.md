@@ -72,6 +72,7 @@ docker compose -p open-vod-bdd down -v             # when you are done
 - `steps/` has the step definitions, in the same folders as the features. `support/` has what they share.
 - The stack is the production Compose file with other ports (`support/stack.ts`), Postgres in memory, and the real images. **After a change in the worker, player or dashboard, build its image again.**
 - Scenarios that need their own settings start the API from source, with a database copied from a template.
+- Keycloak and authentik only start when a scenario signs in through them, and then keep running. authentik needs a few minutes for its first start.
 - Browsers are driven with Playwright. Pages of other sites, such as `learn.example.com`, are answered by the test itself.
 - FFmpeg makes the test videos, and keeps them in `/tmp/open-vod-bdd-media`.
 

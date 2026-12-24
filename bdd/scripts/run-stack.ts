@@ -6,14 +6,10 @@ const env = stackEnv();
 const rawArgs = process.argv.slice(2);
 const cucumberArgs = rawArgs[0] === "--" ? rawArgs.slice(1) : rawArgs;
 
-function runCompose(args: string[]): void {
-  const result = spawnSync("docker", [...composeArgs(env.OPEN_VOD_COMPOSE_PROJECT), ...args], {
-    cwd: repoRoot,
-    env,
-    stdio: "inherit",
-  });
+function runDocker(args: string[]): void {
+  const result = spawnSync("docker", args, { cwd: repoRoot, env, stdio: "inherit" });
   if (result.status !== 0) {
-    throw new Error(`docker compose ${args.join(" ")} failed with status ${result.status}`);
+    throw new Error(`docker ${args.join(" ")} failed with status ${result.status}`);
   }
 }
 
@@ -55,7 +51,7 @@ function runCucumber(args: string[]): Promise<number> {
 
 let exitCode = 1;
 try {
-  runCompose(["up", "-d", "--build"]);
+  runDocker([...composeArgs(env.OPEN_VOD_COMPOSE_PROJECT), "up", "-d", "--build"]);
   await Promise.all([
     waitForHttp(`${env.OPEN_VOD_API_URL}/readyz`),
     waitForHttp(`${env.OPEN_VOD_DASHBOARD_URL}/health`),
@@ -67,7 +63,8 @@ try {
 } finally {
   if (process.env.BDD_KEEP_STACK !== "1") {
     try {
-      runCompose(["down", "-v"]);
+      // By name, to include the identity providers that a scenario has started.
+      runDocker(["compose", "-p", env.OPEN_VOD_COMPOSE_PROJECT, "down", "-v"]);
     } catch (error) {
       console.error("Failed to tear down the test stack:", error);
     }

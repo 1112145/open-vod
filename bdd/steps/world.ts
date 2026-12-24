@@ -145,7 +145,7 @@ export class OpenVodWorld extends World {
   private boss?: PgBoss | undefined;
 
   apiEnvOverrides: Record<string, string | undefined> = {};
-  /** Everything the spawned API printed to standard output. */
+  /** Everything the spawned API printed. */
   apiOutput = "";
   apiProcess?: ChildProcess | undefined;
   spawnedApiUrl?: string | undefined;
@@ -247,6 +247,7 @@ export class OpenVodWorld extends World {
     });
     child.stderr?.on("data", (chunk: Buffer | string) => {
       stderr += chunk.toString();
+      this.apiOutput += chunk.toString();
     });
 
     const exitPromise = new Promise<number | null>((resolveExit) => {
