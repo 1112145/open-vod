@@ -15,7 +15,8 @@
     "test": "turbo run test",
     "migrate": "pnpm --filter @open-vod/cli exec tsx --conditions=development src/index.ts migrate",
     "test:bdd": "pnpm --filter @open-vod/bdd test:bdd",
-    "test:bdd:stack": "pnpm --filter @open-vod/bdd test:bdd:stack"
+    "test:bdd:stack": "pnpm --filter @open-vod/bdd test:bdd:stack",
+    "test:bdd:native": "pnpm --filter @open-vod/bdd test:bdd:native"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

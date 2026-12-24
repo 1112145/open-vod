@@ -1,0 +1,164 @@
+name: Devices
+
+# Runs bdd/features/playback/compatibility.feature in real Safari and in Chrome on Android. Not one
+# of the required checks, because GitHub does not always have a Mac to spare.
+on:
+  pull_request:
+    paths: &paths
+      - .github/workflows/devices.yml
+      - apps/player/**
+      - apps/api/src/playback.ts
+      - apps/api/src/routes/playback.ts
+      - apps/worker/src/ffmpeg.ts
+      - packages/core/src/playlist.ts
+      - bdd/features/playback/compatibility.feature
+      - bdd/steps/playback/compatibility.steps.ts
+      - bdd/support/site.ts
+      - bdd/support/viewers.ts
+      - bdd/support/webdriver.ts
+      - bdd/scripts/run-native-stack.ts
+  push:
+    branches: [main]
+    paths: *paths
+  schedule:
+    # New versions of Safari and Chrome come without a change in this repository.
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  apple:
+    name: ${{ matrix.platform }}
+    # The Macs with an Apple chip are often all in use, and Safari is the same on this one.
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - Safari on macOS
+          - Safari on iOS 17.1 or later
+          - Safari on iPadOS
+          - Safari on iOS 16
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+
+      # Homebrew would compile them, because it has no packages for Intel Macs any more.
+      - name: Install Postgres, SeaweedFS and FFmpeg
+        run: |
+          mkdir "$RUNNER_TEMP/tools" && cd "$RUNNER_TEMP/tools"
+          gh release download 4.59 --repo seaweedfs/seaweedfs --pattern darwin_amd64.tar.gz
+          gh release download b6.1.1 --repo eugeneware/ffmpeg-static --pattern "ff*-darwin-x64.gz"
+          shasum -a 256 -c <<SUMS
+          3cfc0e8a0bf0e7e3062cc178827a6ce99d1395780457c3679cd18d447030597a  darwin_amd64.tar.gz
+          929b375c1182d956c51f7ac25e0b2b0411fb01f6f407aa15c9758efeb4242106  ffmpeg-darwin-x64.gz
+          d4da574d6e2e197bd259b47d69cf262df9e312af24ad960444f6d806d3d4c186  ffprobe-darwin-x64.gz
+          SUMS
+          tar -xzf darwin_amd64.tar.gz
+          for tool in ffmpeg ffprobe; do
+            gunzip -c $tool-darwin-x64.gz > $tool
+            chmod +x $tool
+          done
+          npm install --no-audit --no-fund @embedded-postgres/darwin-x64@17.12.0-beta.19
+          echo "$PWD" >> "$GITHUB_PATH"
+          echo "$PWD/node_modules/@embedded-postgres/darwin-x64/native/bin" >> "$GITHUB_PATH"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # Without one, the clock of every video in Safari stands still.
+      - name: Install a virtual sound card
+        run: |
+          brew install --quiet blackhole-2ch
+          sudo killall coreaudiod
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+
+      - name: Install the simulator of iOS 16
+        if: matrix.platform == 'Safari on iOS 16'
+        run: |
+          xcodebuild -downloadPlatform iOS -buildVersion 16.4 | tail -1
+          xcrun simctl create "iPhone 14" "iPhone 14" com.apple.CoreSimulator.SimRuntime.iOS-16-4
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm turbo run build --filter=@open-vod/api --filter=@open-vod/worker --filter=@open-vod/player
+
+      - name: Allow the automation of Safari
+        run: sudo safaridriver --enable
+
+      - name: Run the scenarios
+        run: pnpm test:bdd:native -- --name "on ${{ matrix.platform }}$" --format html:report.html features/playback/compatibility.feature
+
+      - name: Keep the report with screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: bdd/report.html
+
+  android:
+    name: Chrome on Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Start the stack
+        run: pnpm test:bdd:stack
+        env:
+          BDD_KEEP_STACK: "1"
+
+      - name: Let the emulator use the virtualization of the processor
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run the scenarios in Android 16
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: pnpm test:bdd -- --name "on Chrome on Android$" --format html:report.html features/playback/compatibility.feature
+        env:
+          ANDROID_SERIAL: emulator-5554
+
+      - name: Keep the report with screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Chrome on Android
+          path: bdd/report.html

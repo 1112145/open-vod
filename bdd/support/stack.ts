@@ -65,6 +65,29 @@ export function stackEnv(source: NodeJS.ProcessEnv = process.env): StackEnv {
   };
 }
 
+/** Settings of an API or worker that runs outside Compose and uses the services of this stack. */
+export function appEnv(stack: StackEnv) {
+  return {
+    DATABASE_URL: stack.OPEN_VOD_DATABASE_URL,
+    KEY_ENCRYPTION_KEY: TEST_MASTER_KEY,
+    STORAGE_DRIVER: "s3",
+    S3_ENDPOINT: stack.OPEN_VOD_S3_ENDPOINT,
+    S3_REGION: "garage",
+    S3_ACCESS_KEY_ID: TEST_S3_ACCESS_KEY_ID,
+    S3_SECRET_ACCESS_KEY: TEST_S3_SECRET_ACCESS_KEY,
+    S3_BUCKET_PRIVATE: "open-vod-private",
+    S3_BUCKET_MEDIA: "open-vod-media",
+    S3_FORCE_PATH_STYLE: "true",
+    CDN_DRIVER: "generic",
+    CDN_BASE_URL: stack.OPEN_VOD_MEDIA_URL,
+    PUBLIC_API_URL: stack.OPEN_VOD_API_URL,
+    PUBLIC_DASHBOARD_URL: stack.OPEN_VOD_DASHBOARD_URL,
+    PUBLIC_PLAYER_URL: stack.OPEN_VOD_PLAYER_URL,
+    AUTH_PROVIDERS: "local",
+    AUTH_DISABLE_DEFAULT: "false",
+  };
+}
+
 /** Arguments that select the test stack of `docker compose`. */
 export function composeArgs(project: string): string[] {
   return [

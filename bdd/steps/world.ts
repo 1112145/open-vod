@@ -25,6 +25,7 @@ import { createDatabase, dropDatabase } from "../support/databases.js";
 import type { HttpSession } from "../support/http-session.js";
 import type { MockOidcProvider } from "../support/oidc-provider.js";
 import {
+  appEnv,
   composeArgs,
   repoRoot,
   runDocker,
@@ -176,27 +177,13 @@ export class OpenVodWorld extends World {
     overrides: Record<string, string | undefined> = this.apiEnvOverrides,
   ): Record<string, string | undefined> {
     const base: Record<string, string | undefined> = {
+      ...appEnv(stack),
       NODE_ENV: "test",
       PORT: "3000",
       DATABASE_URL: this.databaseUrl,
-      KEY_ENCRYPTION_KEY: TEST_MASTER_KEY,
-      STORAGE_DRIVER: "s3",
       S3_ENDPOINT: this.s3Endpoint,
-      S3_REGION: "garage",
-      S3_ACCESS_KEY_ID: TEST_S3_ACCESS_KEY_ID,
-      S3_SECRET_ACCESS_KEY: TEST_S3_SECRET_ACCESS_KEY,
-      S3_BUCKET_PRIVATE: "open-vod-private",
-      S3_BUCKET_MEDIA: "open-vod-media",
-      S3_FORCE_PATH_STYLE: "true",
-      CDN_DRIVER: "generic",
-      CDN_BASE_URL: stack.OPEN_VOD_MEDIA_URL,
       // The containers set the rules; this process must not replace them with its own.
       S3_MANAGE_CORS: "false",
-      PUBLIC_API_URL: stack.OPEN_VOD_API_URL,
-      PUBLIC_DASHBOARD_URL: stack.OPEN_VOD_DASHBOARD_URL,
-      PUBLIC_PLAYER_URL: stack.OPEN_VOD_PLAYER_URL,
-      AUTH_PROVIDERS: "local",
-      AUTH_DISABLE_DEFAULT: "false",
     };
 
     for (const [key, value] of Object.entries(overrides)) {
@@ -688,16 +675,7 @@ export class OpenVodWorld extends World {
   }
 
   playbackState(): Promise<PlaybackState> {
-    return this.player.locator("video").evaluate((element) => {
-      const video = element as HTMLVideoElement;
-      return {
-        time: video.currentTime,
-        paused: video.paused,
-        ended: video.ended,
-        rate: video.playbackRate,
-        width: video.videoWidth,
-      };
-    });
+    return this.player.locator("video").evaluate(readPlaybackState);
   }
 }
 
@@ -707,6 +685,18 @@ export interface PlaybackState {
   ended: boolean;
   rate: number;
   width: number;
+}
+
+/** Runs inside the player. */
+export function readPlaybackState(): PlaybackState {
+  const video = document.querySelector("video")!;
+  return {
+    time: video.currentTime,
+    paused: video.paused,
+    ended: video.ended,
+    rate: video.playbackRate,
+    width: video.videoWidth,
+  };
 }
 
 setWorldConstructor(OpenVodWorld);
