@@ -75,6 +75,8 @@ svg {
   background: rgb(0 0 0 / 60%);
   display: grid;
   place-items: center;
+  /* In a small iframe the controls reach this far up. */
+  z-index: 1;
 }
 .big-play:hover {
   background: var(--accent);

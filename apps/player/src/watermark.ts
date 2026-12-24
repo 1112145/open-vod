@@ -12,17 +12,23 @@ const POSITIONS = [
   [75, 70],
 ] as const;
 
+/** A random place other than the last two, so the watermark never just swaps between two. */
+export function nextPosition(recent: readonly number[], random: () => number = Math.random): number {
+  const choices = POSITIONS.map((_, index) => index).filter((index) => !recent.includes(index));
+  return choices[Math.floor(random() * choices.length)]!;
+}
+
 /** Shows the viewer's own text over the video and keeps moving it to another place. */
 export function showWatermark(container: HTMLElement, text: string): void {
   const element = document.createElement("div");
   element.className = "watermark";
   element.dataset.testid = "watermark";
   element.textContent = text;
-  let current = -1;
+  let recent: number[] = [];
   const move = (): void => {
-    const step = 1 + Math.floor(Math.random() * (POSITIONS.length - 1));
-    current = current < 0 ? step : (current + step) % POSITIONS.length;
-    const [left, top] = POSITIONS[current]!;
+    const next = nextPosition(recent);
+    recent = [next, ...recent].slice(0, 2);
+    const [left, top] = POSITIONS[next]!;
     element.style.left = `${left}%`;
     element.style.top = `${top}%`;
   };

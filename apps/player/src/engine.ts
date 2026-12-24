@@ -79,6 +79,7 @@ function createHlsJsEngine(
     fragLoadPolicy: loadPolicy(120_000),
   });
   let started = false;
+  let startPosition = 0;
   let mediaRecoveries = 0;
 
   const engine: Engine = {
@@ -91,7 +92,9 @@ function createHlsJsEngine(
     start: (position) => {
       if (started) return;
       started = true;
-      hls.startLoad(position);
+      startPosition = position;
+      // Without a manifest there is nothing to load yet; MANIFEST_PARSED starts it then.
+      if (hls.levels.length > 0) hls.startLoad(position);
     },
     recover: () => {
       if (hls.levels.length === 0) hls.loadSource(manifestUrl);
@@ -104,7 +107,7 @@ function createHlsJsEngine(
       .map((level, index) => ({ index, name: level.name || `${level.height}p`, height: level.height }))
       .sort((a, b) => b.height - a.height);
     callbacks.onQualities(engine.qualities);
-    if (started) hls.startLoad(video.currentTime || -1);
+    if (started) hls.startLoad(video.currentTime || startPosition);
   });
   hls.on(Hls.Events.FRAG_BUFFERED, () => {
     mediaRecoveries = 0;

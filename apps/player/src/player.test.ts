@@ -4,6 +4,7 @@ import { pickLanguage } from "./i18n.js";
 import { createResumeStore } from "./resume.js";
 import { readEmbedRequest, refreshDelay } from "./session.js";
 import { formatTime } from "./ui.js";
+import { nextPosition } from "./watermark.js";
 
 describe("embed address", () => {
   it("is read from the path and the query", () => {
@@ -59,5 +60,15 @@ describe("helpers", () => {
     const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)";
     expect(isIos({ userAgent: mac, maxTouchPoints: 5 })).toBe(true);
     expect(isIos({ userAgent: mac, maxTouchPoints: 0 })).toBe(false);
+  });
+});
+
+describe("watermark", () => {
+  it("never returns to one of its last two places", () => {
+    for (const random of [0, 0.3, 0.6, 0.999]) {
+      expect([2, 5]).not.toContain(nextPosition([2, 5], () => random));
+    }
+    expect(nextPosition([0, 1], () => 0)).toBe(2);
+    expect(nextPosition([], () => 0.999)).toBe(7);
   });
 });
