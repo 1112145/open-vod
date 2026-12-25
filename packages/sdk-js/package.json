@@ -1,6 +1,6 @@
 {
   "name": "@open-vod/sdk",
-  "version": "0.1.0",
+  "version": "1.0.0-rc.1",
   "description": "Typed client for the API of open-vod, a self-hosted video platform",
   "license": "MIT",
   "repository": {

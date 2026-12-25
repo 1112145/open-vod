@@ -51,7 +51,7 @@ You bring:
 3. Install a release, or the chart of a checkout with `deploy/helm/open-vod` as its address:
 
    ```sh
-   helm install open-vod oci://ghcr.io/1112145/charts/open-vod --version 0.3.0 \
+   helm install open-vod oci://ghcr.io/1112145/charts/open-vod --version 1.0.0 \
      --namespace open-vod --values values.yaml
    ```
 

@@ -1,2 +1,2 @@
 /** The version of open-vod. */
-export const API_VERSION = "0.1.0";
+export const API_VERSION = "1.0.0-rc.1";
