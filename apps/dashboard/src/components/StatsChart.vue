@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import type { DailyStats, WatchStats } from "@open-vod/sdk";
 import { computed, ref } from "vue";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { axisTop, type Measure, MEASURES, toBars } from "@/lib/analytics";
 
 const props = defineProps<{ totals: WatchStats; days: DailyStats[] }>();
@@ -63,7 +71,7 @@ const middle = (index: number): number => ((index + 0.5) / bars.value.length) * 
         </div>
         <div
           v-if="hovered !== null && bars[hovered]"
-          class="pointer-events-none absolute bottom-full z-10 mb-1 rounded-md border bg-card px-3 py-2 text-foreground shadow-md"
+          class="pointer-events-none absolute bottom-full z-10 mb-1 rounded-md border bg-popover px-3 py-2 text-popover-foreground shadow-md"
           :style="{ left: `${middle(hovered)}%`, transform: `translateX(-${middle(hovered)}%)` }"
         >
           <p class="whitespace-nowrap text-muted-foreground">{{ bars[hovered]!.label }}</p>
@@ -79,15 +87,20 @@ const middle = (index: number): number => ((index + 0.5) / bars.value.length) * 
   <details class="mt-3 text-sm">
     <summary class="cursor-pointer text-muted-foreground hover:text-foreground">Show as a table</summary>
     <div class="mt-2 max-h-80 overflow-auto">
-      <table class="table-list">
-        <thead><tr><th>Time (UTC)</th><th v-for="item in MEASURES" :key="item.name" class="text-right">{{ item.label }}</th></tr></thead>
-        <tbody>
-          <tr v-for="(bar, index) in bars" :key="index">
-            <td class="whitespace-nowrap">{{ bar.label }}</td>
-            <td v-for="item in MEASURES" :key="item.name" class="whitespace-nowrap text-right tabular-nums">{{ item.format(bar.stats[item.name]) }}</td>
-          </tr>
-        </tbody>
-      </table>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Time (UTC)</TableHead>
+            <TableHead v-for="item in MEASURES" :key="item.name" class="text-right">{{ item.label }}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow v-for="(bar, index) in bars" :key="index">
+            <TableCell>{{ bar.label }}</TableCell>
+            <TableCell v-for="item in MEASURES" :key="item.name" class="text-right tabular-nums">{{ item.format(bar.stats[item.name]) }}</TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
     </div>
   </details>
 </template>

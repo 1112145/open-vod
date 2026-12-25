@@ -2,8 +2,11 @@
 import type { SignInOptions, SignInResult, User } from "@open-vod/sdk";
 import { onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import ErrorAlert from "@/components/ErrorAlert.vue";
 import SecondStep from "@/components/SecondStep.vue";
 import { Button } from "@/components/ui/button";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { api, errorText } from "@/lib/api";
 import { user } from "@/lib/session";
 
@@ -76,7 +79,7 @@ async function submit(): Promise<void> {
   <SecondStep v-if="challenge" :challenge="challenge" @done="enter" />
   <template v-else>
     <h1 class="text-xl font-semibold">Sign in to open-vod</h1>
-    <p v-if="error" class="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-800" role="alert">{{ error }}</p>
+    <ErrorAlert class="mt-4" :text="error" />
 
     <section v-if="options?.needsFirstOwner" class="mt-4 rounded-md border p-3 text-sm" data-testid="first-owner">
       <h2 class="font-medium">This instance has no owner yet</h2>
@@ -101,27 +104,33 @@ async function submit(): Promise<void> {
       <p v-if="forgot === 'sent'" class="mt-5 text-sm" role="status">
         If someone with this email has a password here, a link to choose a new one is on its way. It works for 30 minutes.
       </p>
-      <form v-else class="mt-5 space-y-4" @submit.prevent="askForLink">
-        <div>
-          <label class="label" for="forgot-email">Email</label>
-          <input id="forgot-email" v-model="email" class="field" type="email" autocomplete="username" required />
-        </div>
-        <Button type="submit" class="w-full" :disabled="busy">Send a link</Button>
+      <form v-else class="mt-6" @submit.prevent="askForLink">
+        <FieldGroup>
+          <Field>
+            <FieldLabel for="forgot-email">Email</FieldLabel>
+            <Input id="forgot-email" v-model="email" type="email" autocomplete="username" required />
+          </Field>
+          <Button type="submit" :disabled="busy">Send a link</Button>
+        </FieldGroup>
       </form>
       <Button variant="ghost" class="mt-2 w-full" @click="forgot = 'no'">Back to sign-in</Button>
     </template>
 
-    <form v-else-if="options?.local && !options.needsFirstOwner" class="mt-5 space-y-4" @submit.prevent="submit">
-      <div>
-        <label class="label" for="email">Email</label>
-        <input id="email" v-model="email" class="field" type="email" autocomplete="username" required />
-      </div>
-      <div>
-        <label class="label" for="password">Password</label>
-        <input id="password" v-model="password" class="field" type="password" autocomplete="current-password" required />
-      </div>
-      <Button type="submit" class="w-full" :disabled="busy">Sign in</Button>
-      <Button v-if="options.passwordResetByEmail" variant="ghost" class="w-full" @click="forgot = 'asking'">Forgot your password?</Button>
+    <form v-else-if="options?.local && !options.needsFirstOwner" class="mt-6" @submit.prevent="submit">
+      <FieldGroup class="gap-6">
+        <Field>
+          <FieldLabel for="email">Email</FieldLabel>
+          <Input id="email" v-model="email" type="email" autocomplete="username" required />
+        </Field>
+        <Field>
+          <FieldLabel for="password">Password</FieldLabel>
+          <Input id="password" v-model="password" type="password" autocomplete="current-password" required />
+        </Field>
+        <Field>
+          <Button type="submit" :disabled="busy">Sign in</Button>
+          <Button v-if="options.passwordResetByEmail" variant="ghost" @click="forgot = 'asking'">Forgot your password?</Button>
+        </Field>
+      </FieldGroup>
     </form>
 
     <div v-if="options?.providers.length" class="mt-4 space-y-2">

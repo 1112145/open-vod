@@ -4,6 +4,7 @@ import { computed } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
 import FeedbackLayer from "@/components/FeedbackLayer.vue";
 import LibrarySwitcher from "@/components/LibrarySwitcher.vue";
+import { Card, CardContent } from "@/components/ui/card";
 import { attempt } from "@/lib/feedback";
 import { libraryPath, preferredLibrary } from "@/lib/library";
 import { isOwner, ownsLibrary, signOut, user } from "@/lib/session";
@@ -72,7 +73,7 @@ const linkClass =
     <main class="min-w-0 flex-1 p-4 md:p-8"><RouterView :key="String(route.params.library ?? '')" /></main>
   </div>
   <main v-else class="flex min-h-screen items-center justify-center bg-muted p-4">
-    <div class="panel w-full max-w-sm p-6"><RouterView /></div>
+    <Card class="w-full max-w-sm"><CardContent><RouterView /></CardContent></Card>
   </main>
   <FeedbackLayer />
 </template>

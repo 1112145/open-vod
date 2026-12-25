@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory } from "vue-router";
-import { errorText, whenSignedOut } from "./lib/api";
-import { toast } from "./lib/feedback";
+import { whenSignedOut } from "./lib/api";
+import { toastError } from "./lib/feedback";
 import {
   libraries,
   libraryPath,
@@ -36,6 +36,13 @@ export const router = createRouter({
     {
       path: "/libraries/:library/videos",
       component: () => import("./views/VideosView.vue"),
+      props: ({ query: { collection, q, status, view } }) => ({
+        // Older addresses say "none" for the top level.
+        collection: typeof collection === "string" && collection !== "none" ? collection : null,
+        q: typeof q === "string" ? q : "",
+        status: typeof status === "string" ? status : "",
+        all: view === "all",
+      }),
       meta: { title: "Videos" },
     },
     {
@@ -101,7 +108,7 @@ router.beforeEach(async (to) => {
   const isAllowed = typeof library === "string" ? ownsLibrary(library) : isOwner.value;
   if (to.meta.ownerOnly && !isAllowed) return "/";
   if (library !== undefined && !libraries.value.some(({ slug }) => slug === library)) {
-    toast(`There is no library "${String(library)}"`, true);
+    toastError(`There is no library "${String(library)}"`);
     return "/";
   }
   return true;
@@ -110,7 +117,7 @@ router.afterEach((to) => {
   document.title = `${to.meta.title} · open-vod`;
   if (typeof to.params.library === "string") rememberLibrary(to.params.library);
 });
-router.onError((error) => toast(errorText(error), true));
+router.onError(toastError);
 
 whenSignedOut(() => {
   user.value = null;

@@ -11,6 +11,10 @@ async function createCollection(world: OpenVodWorld, name: string, parent?: stri
   return id;
 }
 
+/** The collection of the scenario with this name, which is made on first use. */
+const collectionNamed = async (world: OpenVodWorld, name: string): Promise<string> =>
+  world.collections.get(name) ?? (await createCollection(world, name));
+
 async function titlesIn(world: OpenVodWorld, collection: string): Promise<string[]> {
   const page = await world.client.videos.list({ collectionId: world.collections.get(collection)! });
   return page.videos.map((video) => video.title);
@@ -41,7 +45,7 @@ Then(
 Given(
   "a video {string} in collection {string}",
   async function (this: OpenVodWorld, title: string, collection: string) {
-    const collectionId = await createCollection(this, collection);
+    const collectionId = await collectionNamed(this, collection);
     this.videos.set(title, (await this.client.videos.create({ title, collectionId })).id);
   },
 );
@@ -49,7 +53,7 @@ Given(
 When(
   "I move {string} to collection {string}",
   async function (this: OpenVodWorld, title: string, collection: string) {
-    const collectionId = await createCollection(this, collection);
+    const collectionId = await collectionNamed(this, collection);
     await this.client.videos.update(this.videoId(title), { collectionId });
   },
 );
@@ -74,3 +78,34 @@ Given(
 When("I delete the collection {string}", async function (this: OpenVodWorld, name: string) {
   await this.attempt(() => this.client.collections.remove(this.collections.get(name)!));
 });
+
+When(
+  "I delete the collection {string} and move its contents up",
+  async function (this: OpenVodWorld, name: string) {
+    await this.attempt(() =>
+      this.client.collections.remove(this.collections.get(name)!, { contents: "move_up" }),
+    );
+  },
+);
+
+When(
+  "I delete the outer collection {string} and move its contents up",
+  async function (this: OpenVodWorld, name: string) {
+    const collections = await this.client.collections.list();
+    const outer = collections.find((item) => item.name === name && item.parentId === null)!;
+    await this.client.collections.remove(outer.id, { contents: "move_up" });
+  },
+);
+
+Then("there is no collection {string}", async function (this: OpenVodWorld, name: string) {
+  const collections = await this.client.collections.list();
+  assert.ok(!collections.some((item) => item.name === name));
+});
+
+Then(
+  "the only collection is {string}, at the top level",
+  async function (this: OpenVodWorld, name: string) {
+    const collections = await this.client.collections.list();
+    assert.deepEqual(collections.map((item) => [item.name, item.parentId]), [[name, null]]);
+  },
+);

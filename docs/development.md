@@ -70,6 +70,24 @@ They need FFmpeg on your machine. [`bdd/README.md`](../bdd/README.md) says how t
 
 [`storage.feature`](../bdd/features/delivery/storage.feature) also runs against Cloudflare R2 and AWS S3 when these variables are set, once with the prefix `S3_CONTRACT_R2_` and once with `S3_CONTRACT_AWS_`: `ENDPOINT`, `REGION`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`, `BUCKET_PRIVATE`, `BUCKET_MEDIA`, and optionally `FORCE_PATH_STYLE`. `S3_CONTRACT_REQUIRE_ALL=true` fails instead of skipping when they are missing.
 
+## Dashboard components
+
+The dashboard is made of [shadcn-vue](https://www.shadcn-vue.com) components. Their code is in this repository, in [`apps/dashboard/src/components/ui`](../apps/dashboard/src/components/ui). Use them before you write markup and classes of your own. To add one:
+
+```sh
+cd apps/dashboard
+pnpm dlx shadcn-vue@latest add tabs
+```
+
+When it asks, do not let it replace the components that are already there. These differ from the original:
+
+- `Button` has a `type`. It is `button` unless you say otherwise, so that no button submits a form by accident.
+- `AlertDialogContent` lies above every other dialog. It asks questions about what is in them.
+- `CardTitle` is a heading.
+- `NativeSelect` has less padding, because the original cuts off the bottom of the letters, and a darker arrow.
+
+In the template, do not write `//` in an attribute of a component, such as `placeholder="https://learn.example.com"`. The type check takes the rest of the line for a comment and then reports errors in other places. Put the text in a constant.
+
 ## API changes
 
 [`apps/api/src/contract`](../apps/api/src/contract) says what the API reads and sends. The routes check requests with it. After a change, run

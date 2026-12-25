@@ -2,7 +2,7 @@ import { type CollectionRow, isUniqueViolation, uuidv7, withTransaction } from "
 import type { QueryExecutor } from "@open-vod/core";
 import { Hono } from "hono";
 import * as contract from "../contract/schemas.js";
-import { ApiError, notFound, readBody, readIdParam } from "../http.js";
+import { ApiError, notFound, readBody, readIdParam, readQuery } from "../http.js";
 import { requireLibrary } from "../principal.js";
 import { collectionResource } from "../resources.js";
 import type { ApiHonoEnv, ApiServices } from "../services.js";
@@ -19,15 +19,21 @@ async function assertCollectionExists(
   if (res.rows.length === 0) throw notFound("collection");
 }
 
-async function withNameConflict<T>(fn: () => Promise<T>): Promise<T> {
+async function withNameConflict<T>(
+  fn: () => Promise<T>,
+  message = "A collection with this name already exists here",
+): Promise<T> {
   try {
     return await fn();
   } catch (error) {
-    if (isUniqueViolation(error)) {
-      throw new ApiError(409, "name_taken", "A collection with this name already exists here");
-    }
+    if (isUniqueViolation(error)) throw new ApiError(409, "name_taken", message);
     throw error;
   }
+}
+
+/** One change of the tree at a time: two could otherwise form a loop, or lose a branch. */
+async function lockTree(tx: QueryExecutor, libraryId: string): Promise<void> {
+  await tx.query("SELECT 1 FROM libraries WHERE id = $1 FOR UPDATE", [libraryId]);
 }
 
 export function createCollectionRoutes({ pool }: ApiServices): Hono<ApiHonoEnv> {
@@ -67,8 +73,7 @@ export function createCollectionRoutes({ pool }: ApiServices): Hono<ApiHonoEnv> 
     const body = await readBody(c, contract.CollectionChanges);
     const updated = await withNameConflict(() =>
       withTransaction(pool, async (tx) => {
-        // One move at a time per library: two moves could otherwise form a loop together.
-        await tx.query("SELECT 1 FROM libraries WHERE id = $1 FOR UPDATE", [library.id]);
+        await lockTree(tx, library.id);
         await assertCollectionExists(tx, library.id, id);
         if (body.parentId) {
           await assertCollectionExists(tx, library.id, body.parentId);
@@ -106,30 +111,49 @@ export function createCollectionRoutes({ pool }: ApiServices): Hono<ApiHonoEnv> 
   routes.delete("/:id", async (c) => {
     const library = await requireLibrary(c, pool, "delete", "collection");
     const id = readIdParam(c, "collection");
-    await withTransaction(pool, async (tx) => {
-      const locked = await tx.query(
-        "SELECT 1 FROM collections WHERE id = $1 AND library_id = $2 FOR UPDATE",
-        [id, library.id],
-      );
-      if (locked.rows.length === 0) throw notFound("collection");
-      const used = await tx.query(
-        `SELECT 1 FROM videos WHERE collection_id = $1 AND deleted_at IS NULL
-         UNION ALL
-         SELECT 1 FROM collections WHERE parent_id = $1
-         LIMIT 1`,
-        [id],
-      );
-      if (used.rows.length > 0) {
-        throw new ApiError(
-          409,
-          "collection_not_empty",
-          "Move or delete the videos and sub-collections in this collection first",
-        );
-      }
-      // Deleted videos wait for their files to be purged; they no longer need the collection.
-      await tx.query("UPDATE videos SET collection_id = NULL WHERE collection_id = $1", [id]);
-      await tx.query("DELETE FROM collections WHERE id = $1", [id]);
-    });
+    const { contents } = readQuery(c, contract.CollectionRemoval);
+    await withNameConflict(
+      () =>
+        withTransaction(pool, async (tx) => {
+          await lockTree(tx, library.id);
+          const locked = await tx.query<CollectionRow>(
+            "SELECT * FROM collections WHERE id = $1 AND library_id = $2 FOR UPDATE",
+            [id, library.id],
+          );
+          const collection = locked.rows[0];
+          if (!collection) throw notFound("collection");
+          if (contents === "move_up") {
+            // Frees its name first: a sub-collection with the same one may take its place.
+            await tx.query("UPDATE collections SET name = id::text WHERE id = $1", [id]);
+            await tx.query("UPDATE collections SET parent_id = $2 WHERE parent_id = $1", [
+              id,
+              collection.parent_id,
+            ]);
+            await tx.query(
+              "UPDATE videos SET collection_id = $2 WHERE collection_id = $1 AND deleted_at IS NULL",
+              [id, collection.parent_id],
+            );
+          }
+          const used = await tx.query(
+            `SELECT 1 FROM videos WHERE collection_id = $1 AND deleted_at IS NULL
+             UNION ALL
+             SELECT 1 FROM collections WHERE parent_id = $1
+             LIMIT 1`,
+            [id],
+          );
+          if (used.rows.length > 0) {
+            throw new ApiError(
+              409,
+              "collection_not_empty",
+              "Move or delete the videos and sub-collections in this collection first",
+            );
+          }
+          // Deleted videos wait for their files to be purged; they no longer need the collection.
+          await tx.query("UPDATE videos SET collection_id = NULL WHERE collection_id = $1", [id]);
+          await tx.query("DELETE FROM collections WHERE id = $1", [id]);
+        }),
+      "A sub-collection would end up next to one with the same name. Rename one of them first",
+    );
     return c.body(null, 204);
   });
 

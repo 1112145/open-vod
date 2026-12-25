@@ -3,10 +3,15 @@ import type { WebhookDelivery } from "@open-vod/sdk";
 import { onMounted, ref } from "vue";
 import SecretValue from "@/components/SecretValue.vue";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldDescription, FieldLabel, FieldTitle } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { attempt, confirmAction } from "@/lib/feedback";
 import { formatDate } from "@/lib/format";
 import { useLibrary } from "@/lib/library";
 
+// Not in the template: vue-tsc takes the // of an address there for a comment.
+const EXAMPLE = "https://learn.example.com/webhooks/open-vod";
 const STATUS: Record<WebhookDelivery["status"], string> = {
   pending: "Waiting",
   delivered: "Delivered",
@@ -59,44 +64,52 @@ async function replaceSecret(): Promise<void> {
 </script>
 
 <template>
-  <section class="panel p-5" aria-labelledby="webhook-title">
-    <h2 id="webhook-title" class="font-medium">Webhook</h2>
-    <p class="hint !mt-1">Tells your server when a video is created, uploaded, processed, ready, failed or deleted.</p>
-    <form class="mt-4" @submit.prevent="save">
-      <label class="label" for="webhook-url">Address</label>
-      <div class="flex gap-2">
-        <input id="webhook-url" v-model="url" class="field" type="url" maxlength="2000" placeholder="https://learn.example.com/webhooks/open-vod" />
-        <Button type="submit" variant="outline">Save webhook</Button>
-      </div>
-      <p class="hint">Leave it empty to turn webhooks off.</p>
-    </form>
+  <section aria-labelledby="webhook-title">
+    <Card>
+      <CardHeader>
+        <CardTitle id="webhook-title">Webhook</CardTitle>
+        <CardDescription>Tells your server when a video is created, uploaded, processed, ready, failed or deleted.</CardDescription>
+      </CardHeader>
+      <CardContent class="space-y-6">
+        <form @submit.prevent="save">
+          <Field>
+            <FieldLabel for="webhook-url">Address</FieldLabel>
+            <div class="flex gap-2">
+              <Input id="webhook-url" v-model="url" type="url" maxlength="2000" :placeholder="EXAMPLE" />
+              <Button type="submit" variant="outline">Save webhook</Button>
+            </div>
+            <FieldDescription>Leave it empty to turn webhooks off.</FieldDescription>
+          </Field>
+        </form>
 
-    <div v-if="savedUrl" class="mt-4">
-      <template v-if="secret">
-        <p class="label">Signing secret</p>
-        <SecretValue :value="secret" label="Webhook secret" />
-        <Button class="mt-3" variant="outline" size="sm" @click="replaceSecret">Replace secret</Button>
-      </template>
-      <Button v-else variant="outline" @click="reveal">Show webhook secret</Button>
-      <p class="hint">Your server checks with it that a webhook really comes from here.</p>
-    </div>
+        <Field v-if="savedUrl">
+          <template v-if="secret">
+            <FieldTitle>Signing secret</FieldTitle>
+            <SecretValue :value="secret" label="Webhook secret" />
+            <div><Button variant="outline" size="sm" @click="replaceSecret">Replace secret</Button></div>
+          </template>
+          <div v-else><Button variant="outline" @click="reveal">Show webhook secret</Button></div>
+          <FieldDescription>Your server checks with it that a webhook really comes from here.</FieldDescription>
+        </Field>
 
-    <div v-if="deliveries.length > 0" class="mt-5">
-      <div class="flex items-center justify-between">
-        <h3 class="text-sm font-medium">Latest deliveries</h3>
-        <Button variant="outline" size="sm" @click="loadDeliveries">Refresh</Button>
-      </div>
-      <ul class="mt-2 divide-y text-sm">
-        <li v-for="delivery in deliveries" :key="delivery.id" class="py-2" data-testid="webhook-delivery">
-          <div class="flex flex-wrap justify-between gap-x-4">
-            <code class="font-mono text-xs">{{ delivery.event }}</code>
-            <span class="text-xs text-muted-foreground">{{ formatDate(delivery.createdAt) }}</span>
+        <div v-if="deliveries.length > 0">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-medium">Latest deliveries</h3>
+            <Button variant="outline" size="sm" @click="loadDeliveries">Refresh</Button>
           </div>
-          <p class="text-xs" :class="['failed', 'exhausted'].includes(delivery.status) ? 'text-destructive' : 'text-muted-foreground'">
-            {{ STATUS[delivery.status] }}<template v-if="delivery.lastError">: {{ delivery.lastError }}</template>
-          </p>
-        </li>
-      </ul>
-    </div>
+          <ul class="mt-2 divide-y text-sm">
+            <li v-for="delivery in deliveries" :key="delivery.id" class="py-2" data-testid="webhook-delivery">
+              <div class="flex flex-wrap justify-between gap-x-4">
+                <code class="font-mono text-xs">{{ delivery.event }}</code>
+                <span class="text-xs text-muted-foreground">{{ formatDate(delivery.createdAt) }}</span>
+              </div>
+              <p class="text-xs" :class="['failed', 'exhausted'].includes(delivery.status) ? 'text-destructive' : 'text-muted-foreground'">
+                {{ STATUS[delivery.status] }}<template v-if="delivery.lastError">: {{ delivery.lastError }}</template>
+              </p>
+            </li>
+          </ul>
+        </div>
+      </CardContent>
+    </Card>
   </section>
 </template>

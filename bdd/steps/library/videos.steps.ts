@@ -242,7 +242,7 @@ Given(
 
 When("I search the list for {string}", async function (this: VideosWorld, text: string) {
   await this.page!.getByLabel("Search titles").fill(text);
-  await this.page!.getByText("No video matches.").waitFor();
+  await this.page!.getByText("No video matches").waitFor();
 });
 
 Then("the page still says {string}", async function (this: VideosWorld, text: string) {

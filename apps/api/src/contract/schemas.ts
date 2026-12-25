@@ -469,6 +469,14 @@ export const NewCollection = z
 export const CollectionChanges = z
   .object({ name: libraryName.optional(), parentId: z.uuid().nullable().optional() })
   .meta({ id: "CollectionChanges" });
+export const CollectionRemoval = z
+  .object({
+    contents: z.enum(["move_up"]).optional().meta({
+      description:
+        "`move_up` moves its videos and sub-collections to where the collection was. Without it, only an empty collection can be deleted.",
+    }),
+  })
+  .meta({ id: "CollectionRemoval" });
 
 // --- Uploads ---
 

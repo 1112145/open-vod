@@ -9,6 +9,7 @@ import type {
   Captions,
   Collection,
   CollectionChanges,
+  CollectionRemoval,
   Credentials,
   CurrentPassword,
   DeliveryFilter,
@@ -125,8 +126,8 @@ export function createOperations(request: SendRequest) {
       create: async (body: NewCollection) => (await request<{ collection: Collection }>("POST", "/v1/collections", { body })).collection,
       /** Rename or move a collection. */
       update: async (id: string, body: CollectionChanges) => (await request<{ collection: Collection }>("PATCH", `/v1/collections/${encodeURIComponent(id)}`, { body })).collection,
-      /** Delete an empty collection. */
-      remove: (id: string) => request<void>("DELETE", `/v1/collections/${encodeURIComponent(id)}`),
+      /** Delete a collection. Never deletes the videos in it. */
+      remove: (id: string, query: CollectionRemoval = {}) => request<void>("DELETE", `/v1/collections/${encodeURIComponent(id)}`, { query: { ...query } }),
     },
     library: {
       /** Get the library you work in. */

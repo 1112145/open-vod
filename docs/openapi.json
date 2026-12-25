@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "open-vod",
-    "version": "1.0.0-rc.2",
+    "version": "1.0.0-rc.3",
     "description": "Upload videos, manage them and let viewers play them. The guide is in docs/api.md.",
     "license": {
       "name": "AGPL-3.0-only",
@@ -1705,7 +1705,8 @@
         "tags": [
           "Collections"
         ],
-        "summary": "Delete an empty collection",
+        "summary": "Delete a collection",
+        "description": "Never deletes the videos in it.",
         "security": [
           {
             "apiKey": []
@@ -1721,6 +1722,18 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "contents",
+            "in": "query",
+            "required": false,
+            "description": "`move_up` moves its videos and sub-collections to where the collection was. Without it, only an empty collection can be deleted.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "move_up"
+              ]
             }
           }
         ],
@@ -5688,6 +5701,18 @@
               {
                 "type": "null"
               }
+            ]
+          }
+        }
+      },
+      "CollectionRemoval": {
+        "type": "object",
+        "properties": {
+          "contents": {
+            "description": "`move_up` moves its videos and sub-collections to where the collection was. Without it, only an empty collection can be deleted.",
+            "type": "string",
+            "enum": [
+              "move_up"
             ]
           }
         }

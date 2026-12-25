@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { Video } from "@open-vod/sdk";
 import { computed } from "vue";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
 import { activeUploads } from "@/lib/uploads";
 
 const props = defineProps<{ video: Video }>();
@@ -14,14 +16,12 @@ const LABELS: Record<Video["status"], string> = {
   failed: "Failed",
   deleted: "Deleted",
 };
-const COLORS: Record<Video["status"], string> = {
-  created: "bg-muted text-muted-foreground",
+const COLORS: Partial<Record<Video["status"], string>> = {
   uploading: "bg-blue-100 text-blue-800",
   uploaded: "bg-amber-100 text-amber-900",
   processing: "bg-amber-100 text-amber-900",
   ready: "bg-green-100 text-green-800",
   failed: "bg-red-100 text-red-800",
-  deleted: "bg-muted text-muted-foreground",
 };
 
 const localUpload = computed(() => activeUploads.get(props.video.id));
@@ -41,26 +41,12 @@ const progress = computed<{ label: string; percent: number } | null>(() => {
 </script>
 
 <template>
-  <div class="min-w-32">
-    <span
-      class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium"
-      :class="COLORS[video.status]"
-      :data-status="video.status"
-      >{{ LABELS[video.status] }}</span
-    >
-    <div v-if="progress" class="mt-1.5">
-      <div
-        class="h-1.5 overflow-hidden rounded-full bg-muted"
-        role="progressbar"
-        :aria-label="progress.label"
-        :aria-valuenow="progress.percent"
-        aria-valuemin="0"
-        aria-valuemax="100"
-      >
-        <div class="h-full bg-primary transition-[width]" :style="{ width: `${progress.percent}%` }" />
-      </div>
+  <div class="min-w-32 whitespace-normal">
+    <Badge variant="secondary" :class="COLORS[video.status]" :data-status="video.status">{{ LABELS[video.status] }}</Badge>
+    <template v-if="progress">
+      <Progress class="mt-1.5" :model-value="progress.percent" :aria-label="progress.label" />
       <p class="mt-1 text-xs text-muted-foreground">{{ progress.label }} {{ progress.percent }}%</p>
-    </div>
+    </template>
     <p v-if="localUpload?.error" class="mt-1 text-xs text-destructive">{{ localUpload.error }}</p>
     <p v-else-if="video.error" class="mt-1 max-w-64 text-xs text-destructive">{{ video.error.message }}</p>
   </div>
