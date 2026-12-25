@@ -9,7 +9,9 @@ Feature: Embed the player
       """
       <iframe src="https://player.example.com/embed/{library}/v1?token={token}"
               allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
-              allowfullscreen></iframe>
+              allowfullscreen
+              height="600px"
+              style="display: block; width: 100%; border: 0;"></iframe>
       """
     When a viewer opens the page and presses play
     Then the video plays
