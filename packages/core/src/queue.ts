@@ -9,6 +9,7 @@ import {
   WORKER_QUEUES,
 } from "./jobs.js";
 import {
+  FetchJobDataSchema,
   ImageJobDataSchema,
   type JobQueueName,
   PackageJobDataSchema,
@@ -53,6 +54,7 @@ export class QueueBusyError extends Error {
 }
 
 const JOB_SCHEMAS = {
+  fetch: FetchJobDataSchema,
   probe: ProbeJobDataSchema,
   transcode: TranscodeJobDataSchema,
   package: PackageJobDataSchema,

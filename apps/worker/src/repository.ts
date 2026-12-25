@@ -21,6 +21,8 @@ import type { ProbeResult } from "./ffmpeg.js";
 
 /** The stages that make a version playable, and the share of the progress bar each one gets. */
 const STAGE_PROGRESS: Partial<Record<JobQueueName, readonly [from: number, to: number]>> = {
+  // The later stages have the whole bar, which waits for them when a file had to be fetched.
+  fetch: [0, 20],
   probe: [0, 2],
   transcode: [2, 90],
   package: [90, 100],
@@ -149,10 +151,10 @@ export class JobRepository {
       `WITH job AS (
          UPDATE jobs SET progress = $2 WHERE id = $1
        ), version AS (
-         UPDATE video_versions SET progress = $5::integer
+         UPDATE video_versions SET progress = GREATEST(progress, $5::integer)
          WHERE video_id = $3 AND version = $4 AND status = 'processing' AND $5::integer IS NOT NULL
        )
-       UPDATE videos SET progress = $5::integer
+       UPDATE videos SET progress = GREATEST(progress, $5::integer)
        WHERE id = $3 AND status = 'processing' AND current_version_id IS NULL
          AND $5::integer IS NOT NULL`,
       [
@@ -210,6 +212,29 @@ export class JobRepository {
        WHERE id = $1`,
       [jobId],
     );
+  }
+
+  /**
+   * Records a fetched source and queues its probe, both or neither. Returns false when the video
+   * was deleted in the meantime.
+   */
+  async finishFetch(
+    { videoId, version, sourceKey }: VersionRef & { sourceKey: string },
+    file: { sizeBytes: number; contentType: string; priority: number },
+  ): Promise<boolean> {
+    return withTransaction(this.pool, async (tx) => {
+      if (!(await lockVideo(tx, videoId))) return false;
+      await tx.query(
+        `UPDATE video_versions
+         SET source_url = NULL, source_size_bytes = $3, source_content_type = $4
+         WHERE video_id = $1 AND version = $2`,
+        [videoId, version, file.sizeBytes, file.contentType.slice(0, 200)],
+      );
+      const { priority } = file;
+      const data = { jobId: uuidv7(), videoId, version, sourceKey, priority };
+      await enqueueJob(tx, this.boss, "probe", data, { priority });
+      return true;
+    });
   }
 
   async recordProbe({ videoId, version }: VersionRef, probe: ProbeResult): Promise<void> {
@@ -339,7 +364,7 @@ export class JobRepository {
          RETURNING NOT EXISTS (
            SELECT 1 FROM jobs newer
            WHERE newer.video_id = jobs.video_id AND newer.version = jobs.version
-             AND newer.queue IN ('probe', 'transcode', 'package')
+             AND newer.queue IN ('fetch', 'probe', 'transcode', 'package')
              AND newer.created_at > jobs.created_at
          ) AS is_latest`,
         [params.jobId ?? null, params.errorCode, params.errorMessage],

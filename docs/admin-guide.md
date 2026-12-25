@@ -50,6 +50,7 @@ Drop files on the **Videos** page. Big files go straight to the storage in parts
 | Ready | Can be played |
 | Failed | See the reason on the video's page, then try again or upload another file |
 
+- **Add from an address:** when a file is already on the web, give its address and the server fetches it. It must lead to the file itself, not to a page that shows it, and the server must be able to open it without signing in. Links that contain a signature work.
 - **Replace the file:** open the video and choose a new one. Viewers keep the old version until the new one is ready. The embed code stays the same.
 - **Captions:** on the video's page, enter a language and choose a `.vtt` or `.srt` file, up to about 1 MB. Viewers turn captions on with **CC** or the key `c`, and the player remembers their choice. Captions and chapters stay when you replace the file of the video.
 - **Chapters:** one per line, such as `1:05 Practice`. The player marks them on the seek bar and shows their titles there.

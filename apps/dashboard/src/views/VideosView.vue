@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import type { Collection, Video, VideoFilter } from "@open-vod/sdk";
-import { Copy, Film, FolderTree, Upload } from "@lucide/vue";
+import { Copy, Film, FolderTree, Link, Upload } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import CollectionsDialog from "@/components/CollectionsDialog.vue";
+import ImportDialog from "@/components/ImportDialog.vue";
 import { Button } from "@/components/ui/button";
 import VideoStatus from "@/components/VideoStatus.vue";
 import { errorText } from "@/lib/api";
@@ -89,12 +90,16 @@ watch([search, status, collectionId], () => {
 // An upload that starts or finishes changes the status of its video.
 watch(() => activeUploads.size, () => void reload());
 
+/** Where new videos go: the collection on screen. */
+const targetCollection = computed(() =>
+  collectionId.value && collectionId.value !== "none" ? collectionId.value : null,
+);
+const showImport = ref(false);
 const isDragging = ref(false);
 async function upload(files: FileList | null | undefined): Promise<void> {
   isDragging.value = false;
   if (!files?.length) return;
-  const target = collectionId.value && collectionId.value !== "none" ? collectionId.value : null;
-  await uploadNewVideos(slug, [...files], target);
+  await uploadNewVideos(slug, [...files], targetCollection.value);
   await reload();
 }
 function pick(event: Event): void {
@@ -123,8 +128,9 @@ function loadMore(): void {
     <span class="text-xs text-muted-foreground">Keep this tab open until the upload is done.</span>
     <input class="sr-only" type="file" multiple accept="video/*,.mkv,.mxf,.ts,.mts,.m2ts,.flv" aria-label="Upload videos" @change="pick" />
   </label>
+  <Button class="mt-2" variant="ghost" size="sm" @click="showImport = true"><Link class="size-4" /> Add from an address</Button>
 
-  <div class="mt-5 flex flex-wrap gap-2">
+  <div class="mt-3 flex flex-wrap gap-2">
     <input v-model="search" class="field sm:!w-64" type="search" placeholder="Search titles" aria-label="Search titles" />
     <select v-model="status" class="field sm:!w-48" aria-label="Status">
       <option value="">Every status</option>
@@ -175,5 +181,6 @@ function loadMore(): void {
   </p>
   <div v-if="hasMore" class="mt-4 text-center"><Button variant="outline" @click="loadMore">Show more</Button></div>
 
+  <ImportDialog v-model:open="showImport" :collection-id="targetCollection" @added="reload" />
   <CollectionsDialog v-model:open="showCollections" :collections="collections" @changed="loadCollections" />
 </template>

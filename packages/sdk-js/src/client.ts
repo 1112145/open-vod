@@ -264,6 +264,11 @@ export class OpenVodClient {
       ).captions,
     removeCaptions: (id: string, language: string) =>
       this.request<void>("DELETE", `/v1/videos/${id}/captions/${encodeURIComponent(language)}`),
+    /** Has the server fetch the source file from an http(s) address, instead of an upload. */
+    importFrom: async (
+      id: string,
+      body: { url: string; priority?: ProcessingPriority | undefined },
+    ) => (await this.request<{ video: Video }>("POST", `/v1/videos/${id}/import`, { body })).video,
     /** Runs the processing stage that failed again. */
     retry: async (id: string) =>
       (await this.request<{ video: Video }>("POST", `/v1/videos/${id}/retry`)).video,

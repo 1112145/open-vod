@@ -110,6 +110,7 @@ export const AuthProviderDriverSchema = z.enum(["local", "openid", "oauth2", "he
 export type AuthProviderDriver = z.infer<typeof AuthProviderDriverSchema>;
 
 export const JobQueueNameSchema = z.enum([
+  "fetch",
   "probe",
   "transcode",
   "package",
@@ -155,6 +156,14 @@ export const PackagedRenditionSchema = z.object({
   segments: z.number().int().positive(),
 });
 export type PackagedRendition = z.infer<typeof PackagedRenditionSchema>;
+
+export const FetchJobDataSchema = z.object({
+  jobId: z.string().uuid(),
+  videoId: z.string().uuid(),
+  version: z.number().int().positive(),
+  sourceKey: z.string().min(1),
+  priority: z.number().int().optional(),
+});
 
 export const ProbeJobDataSchema = z.object({
   jobId: z.string().uuid(),

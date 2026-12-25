@@ -15,7 +15,7 @@ Only owners see the address and the secret.
 | `type` | When |
 | --- | --- |
 | `video.created` | A video was added, still without a file |
-| `video.uploaded` | A file is complete and waits for processing |
+| `video.uploaded` | A file is complete and waits for processing. Not sent for a video from an address, which starts with `video.processing` |
 | `video.processing` | Processing started |
 | `video.ready` | The video, or its new version, can be played |
 | `video.failed` | Processing failed after all attempts, or the upload was never finished |

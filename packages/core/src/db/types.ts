@@ -163,6 +163,8 @@ export interface VideoRow {
 }
 
 export interface VideoVersionRow {
+  /** Where the source still has to be fetched from. */
+  source_url: string | null;
   id: string;
   library_id: string;
   video_id: string;

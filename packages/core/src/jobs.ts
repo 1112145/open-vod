@@ -30,6 +30,17 @@ export const PROCESSING_QUEUE_NAMES: readonly JobQueueName[] = [
  */
 export const WORKER_QUEUES: readonly QueueConfig[] = [
   {
+    name: "fetch",
+    deadLetter: "fetch.dlq",
+    policy: "exclusive",
+    retryLimit: 2,
+    retryDelay: 30,
+    retryBackoff: true,
+    retryDelayMax: 600,
+    warningQueueSize: 100,
+    notify: true,
+  },
+  {
     name: "probe",
     deadLetter: "probe.dlq",
     policy: "exclusive",

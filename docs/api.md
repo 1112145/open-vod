@@ -43,6 +43,7 @@ Programs should look at `code`; messages may change. [All codes](#error-codes) a
 | `DELETE /v1/videos/:id/captions/:language` | Editor | → 204 |
 | `DELETE /v1/videos/:id` | Editor | Playback stops at once → `{id, status}` |
 | `POST /v1/videos/:id/uploads` | Editor | `{filename, fileSize, contentType?}` → 201 `{upload}`. On a video that has a file, this replaces it |
+| `POST /v1/videos/:id/import` | Editor | `{url, priority?}` → 202 `{video}`. The server fetches the file from this address, instead of an upload |
 | `POST /v1/videos/:id/retry` | Editor | Process a failed version again |
 | `POST /v1/videos/:id/repackage` | Editor | Encrypt again with new keys → 202 |
 | `POST /v1/videos/:id/preview` | Editor | `{url, expiresAt}` for the dashboard's preview |
@@ -69,6 +70,8 @@ While a new file replaces that of a playing video, `status` stays `ready`, and `
 | `no_video_stream`, `invalid_media` | The file has no picture or is damaged. Upload another |
 | `too_long` | Longer than `MAX_VIDEO_DURATION_SECONDS` |
 | `upload_expired` | The upload was not finished in time. Upload again |
+| `fetch_refused`, `not_a_file`, `private_address`, `file_too_large` | The address given to `import` does not lead to a file that can be fetched. Give another one |
+| `fetch_failed` | The server of the file did not send it, after three attempts. Use `retry` later |
 | `source_unavailable`, `ffmpeg_failed`, `processing_failed` and others | A problem on the server, after three attempts. Look at the worker's log and use `retry` |
 
 ## Uploads

@@ -81,6 +81,7 @@ async function insertVersion(
     Pick<
       VideoVersionRow,
       | "source_key"
+      | "source_url"
       | "source_size_bytes"
       | "source_content_type"
       | "renditions_prefix"
@@ -97,8 +98,8 @@ async function insertVersion(
     `INSERT INTO video_versions
        (id, library_id, video_id, version, status, source_key, source_size_bytes,
         source_content_type, renditions_prefix, clean_renditions, duration_seconds, width, height,
-        fps, has_audio)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15)
+        fps, has_audio, source_url)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15, $16)
      RETURNING *`,
     [
       uuidv7(),
@@ -116,6 +117,7 @@ async function insertVersion(
       values.height ?? null,
       values.fps ?? null,
       values.has_audio ?? null,
+      values.source_url ?? null,
     ],
   );
   // A video that viewers can already play stays "ready" while its next version is made.
@@ -166,6 +168,47 @@ export async function startVersionFromUpload(
     },
     { priority },
   );
+  return version;
+}
+
+/** The size of a file that has to be fetched is unknown, so its job gets a day. */
+const FETCH_EXPIRE_SECONDS = 24 * 3600;
+
+async function enqueueFetch(
+  tx: QueryExecutor,
+  boss: JobSender,
+  version: VideoVersionRow,
+  options: { priority: number; restart?: boolean },
+): Promise<void> {
+  await enqueueJob(
+    tx,
+    boss,
+    "fetch",
+    {
+      jobId: uuidv7(),
+      videoId: version.video_id,
+      version: version.version,
+      sourceKey: version.source_key,
+      priority: options.priority,
+    },
+    { ...options, expireInSeconds: FETCH_EXPIRE_SECONDS },
+  );
+}
+
+/** Makes the next version from a file on another server, which a worker fetches first. */
+export async function startVersionFromUrl(
+  tx: QueryExecutor,
+  boss: JobSender,
+  params: { video: VideoRow; url: string; priority: number },
+): Promise<VideoVersionRow> {
+  const { video, url, priority } = params;
+  await assertVideoIdle(tx, video);
+  const version = await insertVersion(tx, boss, video, {
+    status: "processing",
+    source_key: `sources/${video.id}/${uuidv7()}`,
+    source_url: url,
+  });
+  await enqueueFetch(tx, boss, version, { priority });
   return version;
 }
 
@@ -301,7 +344,9 @@ export async function retryProcessing(
     version: version.version,
   });
 
-  if (stage === "package" && version.clean_renditions.length > 0) {
+  if (stage === "fetch") {
+    await enqueueFetch(tx, boss, version, { priority, restart: true });
+  } else if (stage === "package" && version.clean_renditions.length > 0) {
     await enqueuePackaging(tx, boss, {
       videoId: video.id,
       version: version.version,

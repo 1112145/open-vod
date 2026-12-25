@@ -23,6 +23,30 @@ export function planParts(fileSizeBytes: number): PartPlan {
   return { partSizeBytes, partCount: Math.ceil(fileSizeBytes / partSizeBytes) };
 }
 
+/** Cuts a stream into parts of exactly this size, except for the last one. */
+export async function* splitIntoParts(
+  chunks: AsyncIterable<Uint8Array>,
+  partSizeBytes: number,
+): AsyncGenerator<Buffer> {
+  let pending: Uint8Array[] = [];
+  let size = 0;
+  for await (let chunk of chunks) {
+    while (size + chunk.length >= partSizeBytes) {
+      const head = chunk.subarray(0, partSizeBytes - size);
+      chunk = chunk.subarray(head.length);
+      const part = Buffer.concat([...pending, head]);
+      pending = [];
+      size = 0;
+      yield part;
+    }
+    if (chunk.length > 0) {
+      pending.push(chunk);
+      size += chunk.length;
+    }
+  }
+  if (size > 0) yield Buffer.concat(pending);
+}
+
 /** The size each part must have, so a truncated part is found before the upload is completed. */
 export function expectedPartSize(
   partNumber: number,

@@ -7,10 +7,13 @@ import {
   languageName,
   lockVideo,
   normalizeLanguage,
+  OutboundError,
+  parseOutboundUrl,
   planParts,
   repackageVideo,
   retryProcessing,
   signEmbedToken,
+  startVersionFromUrl,
   toWebVtt,
   unwrapEmbedSecrets,
   type UploadRow,
@@ -23,7 +26,7 @@ import { z } from "zod";
 import { auditRequest } from "../audit.js";
 import { ApiError, notFound, readBody, readIdParam, readQuery } from "../http.js";
 import { createPlaybackSession, playbackSessionResource } from "../playback.js";
-import { requireLibrary, requireUser } from "../principal.js";
+import { requireLibrary, requirePrincipal, requireUser } from "../principal.js";
 import { embedUrl, uploadResource, videoResource } from "../resources.js";
 import type { ApiHonoEnv, ApiServices } from "../services.js";
 import { findVideo, findVideos } from "../videos.js";
@@ -338,6 +341,33 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
       return res.rows[0]!;
     });
     return c.json({ upload: uploadResource(upload, []) }, 201);
+  });
+
+  routes.post("/:id/import", async (c) => {
+    const library = await requireLibrary(c, pool, "create", "upload");
+    const id = readIdParam(c, "video");
+    const body = await readBody(
+      c,
+      z.object({
+        url: z.string().trim().max(8000),
+        priority: z.enum(["interactive", "normal", "bulk"]).optional(),
+      }),
+    );
+    let url: string;
+    try {
+      url = parseOutboundUrl(body.url).href;
+    } catch (error) {
+      if (error instanceof OutboundError) throw new ApiError(400, error.code, error.message);
+      throw error;
+    }
+    const isPerson = requirePrincipal(c).type === "user";
+    const priority = JOB_PRIORITIES[body.priority ?? (isPerson ? "interactive" : "normal")];
+    await withTransaction(pool, async (tx) => {
+      const video = await lockVideo(tx, id, library.id);
+      if (!video) throw notFound("video");
+      await startVersionFromUrl(tx, boss, { video, url, priority });
+    });
+    return c.json({ video: await readVideo(library.id, id) }, 202);
   });
 
   routes.post("/:id/retry", async (c) => {

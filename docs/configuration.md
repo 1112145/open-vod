@@ -91,7 +91,7 @@ See [Storage](storage.md) for the values of common providers.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `TRUSTED_PROXIES` | `private` | Proxies whose `X-Forwarded-For` the API believes: `private` for all private addresses, `none`, or a list of addresses and CIDR ranges. Combine them with commas, for example `private,203.0.113.0/24` |
-| `ALLOWED_PRIVATE_HOSTS` | | Hosts in your own network that [webhooks](webhooks.md#addresses-in-your-own-network) may reach, separated by commas |
+| `ALLOWED_PRIVATE_HOSTS` | | Hosts in your own network that [webhooks](webhooks.md#addresses-in-your-own-network) and videos from an address may reach, separated by commas |
 | `PORT` | `3000` | Port of the API |
 
 ## Only for Docker Compose
