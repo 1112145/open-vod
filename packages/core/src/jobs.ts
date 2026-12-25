@@ -63,6 +63,19 @@ export const WORKER_QUEUES: readonly QueueConfig[] = [
     notify: true,
   },
   {
+    name: "chunk",
+    deadLetter: "chunk.dlq",
+    // Several workers help with one video at the same time.
+    policy: "standard",
+    // The worker that asked for help encodes the chunk itself when this one fails.
+    retryLimit: 0,
+    retryDelay: 15,
+    retryBackoff: true,
+    retryDelayMax: 300,
+    warningQueueSize: 1000,
+    notify: true,
+  },
+  {
     name: "package",
     deadLetter: "package.dlq",
     policy: "exclusive",

@@ -34,7 +34,7 @@ describe("job queue configuration and helpers", () => {
     const webhook = getQueueConfig("webhook");
     expect(webhook.retryLimit).toBe(100);
     expect(webhook.retryDelayMax).toBe(3600);
-    expect(WORKER_QUEUES).toHaveLength(7);
+    expect(WORKER_QUEUES).toHaveLength(8);
   });
 
   it("prioritizes interactive uploads above bulk imports and reprocessing", () => {

@@ -247,7 +247,7 @@ interface FfprobeStream {
 
 interface FfprobeOutput {
   streams?: FfprobeStream[];
-  format?: { duration?: string };
+  format?: { duration?: string; start_time?: string };
 }
 
 /** Messages FFmpeg prints when the bytes are not a media file it understands. */
@@ -344,6 +344,33 @@ export async function probeMediaFile(input: string, signal?: AbortSignal): Promi
     durationSeconds,
     hasAudio: streams.some((stream) => stream.codec_type === "audio"),
   };
+}
+
+/** The timestamp at which a file starts. Some formats, such as MPEG-TS, do not start at 0. */
+export async function readStartTime(input: string, signal?: AbortSignal): Promise<number> {
+  return Number((await runFfprobe(input, signal)).format?.start_time) || 0;
+}
+
+/** Lists the video packets that are read when one seeks to `from`, up to `to` or the end. */
+export async function readVideoPackets(
+  sourcePath: string,
+  from: number,
+  to: number | null,
+  signal?: AbortSignal,
+): Promise<{ time: number; isKeyframe: boolean }[]> {
+  const { stdout } = await execFileAsync(
+    "ffprobe",
+    [
+      ...["-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time,flags"],
+      ...["-read_intervals", `${from.toFixed(6)}%${to?.toFixed(6) ?? ""}`],
+      ...["-of", "csv=p=0", sourcePath],
+    ],
+    { maxBuffer: 64 * 1024 * 1024, ...(signal ? { signal } : {}) },
+  );
+  return stdout
+    .split("\n")
+    .map((line) => ({ time: Number.parseFloat(line), isKeyframe: line.includes(",K") }))
+    .filter(({ time }) => Number.isFinite(time));
 }
 
 const MAX_FRAME_RATE = 60;
@@ -460,6 +487,57 @@ export interface EncodedRenditionFile {
   hasAudio: boolean;
 }
 
+/** Decoded once, scaled for every target. The outputs are called [v0], [v1] and so on. */
+export function scaleFilters(targets: readonly TranscodeTarget[]): string {
+  const splits = targets.map((_, index) => `[s${index}]`).join("");
+  const scales = targets.map(
+    ({ width, height }, index) =>
+      `[s${index}]scale=${width}:${height}:flags=bicubic,setsar=1[v${index}]`,
+  );
+  return `split=${targets.length}${splits};${scales.join(";")}`;
+}
+
+/** H.264 with a keyframe every 2 seconds, at the same times in every rendition. */
+export function videoEncoderArgs(
+  target: TranscodeTarget,
+  options: {
+    frameRate: number;
+    preset: string;
+    /** The time of the first frame since the last moment at which a keyframe is due. */
+    startSeconds?: number;
+  },
+): string[] {
+  const { frameRate, preset, startSeconds = 0 } = options;
+  const time = startSeconds > 0 ? `t+${startSeconds.toFixed(6)}` : "t";
+  return [
+    ...["-c:v", "libx264", "-preset", preset, "-profile:v", "high", "-pix_fmt", "yuv420p"],
+    ...["-crf", "23", "-maxrate", `${target.maxrateKbps}k`, "-bufsize", `${target.bufsizeKbps}k`],
+    ...["-g", String(Math.max(1, Math.round(frameRate * 2))), "-sc_threshold", "0"],
+    ...["-force_key_frames", `expr:gte(${time},n_forced*2)`],
+  ];
+}
+
+export const audioEncoderArgs: readonly string[] = [
+  ...["-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000"],
+  // Fills gaps in the sound, so it stays in step with the picture.
+  ...["-af", "aresample=async=1:first_pts=0"],
+];
+
+export function toEncodedFiles(
+  targets: readonly TranscodeTarget[],
+  probe: ProbeResult,
+  outputDir: string,
+): EncodedRenditionFile[] {
+  return targets.map(({ name, width, height }) => ({
+    name,
+    filePath: join(outputDir, `${name}.mp4`),
+    width,
+    height,
+    frameRate: selectFrameRate(probe.fps).value,
+    hasAudio: probe.hasAudio,
+  }));
+}
+
 export interface TranscodeParams {
   sourcePath: string;
   outputDir: string;
@@ -477,84 +555,19 @@ export function buildTranscodeCommand(params: TranscodeParams): {
   const { sourcePath, outputDir, probe, preset = "veryfast" } = params;
   const ladder = params.ladder ?? selectTranscodeLadder(probe);
   const frameRate = selectFrameRate(probe.fps);
-  const gop = Math.max(1, Math.round(frameRate.value * 2));
-
-  const splits = ladder.map((_, index) => `[s${index}]`).join("");
-  const scales = ladder
-    .map(
-      (rung, index) =>
-        `[s${index}]scale=${rung.width}:${rung.height}:flags=bicubic,setsar=1[v${index}]`,
-    )
-    .join(";");
+  const outputs = toEncodedFiles(ladder, probe, outputDir);
   const args = [
-    "-hide_banner",
-    "-nostdin",
-    "-y",
-    "-i",
-    sourcePath,
-    "-filter_complex",
-    `[0:v:0]fps=${frameRate.expression},split=${ladder.length}${splits};${scales}`,
-  ];
-
-  const outputs = ladder.map((rung, index): EncodedRenditionFile => {
-    const filePath = join(outputDir, `${rung.name}.mp4`);
-    args.push(
-      "-map",
-      `[v${index}]`,
-      ...(probe.hasAudio ? ["-map", "0:a:0"] : []),
+    ...["-hide_banner", "-nostdin", "-y", "-i", sourcePath, "-filter_complex"],
+    `[0:v:0]fps=${frameRate.expression},${scaleFilters(ladder)}`,
+    ...ladder.flatMap((target, index) => [
+      ...["-map", `[v${index}]`, ...(probe.hasAudio ? ["-map", "0:a:0"] : [])],
       // Phones store where a video was taken; none of that belongs in the renditions.
-      "-map_metadata",
-      "-1",
-      "-map_chapters",
-      "-1",
-      "-c:v",
-      "libx264",
-      "-preset",
-      preset,
-      "-profile:v",
-      "high",
-      "-pix_fmt",
-      "yuv420p",
-      "-crf",
-      "23",
-      "-maxrate",
-      `${rung.maxrateKbps}k`,
-      "-bufsize",
-      `${rung.bufsizeKbps}k`,
-      "-g",
-      String(gop),
-      "-sc_threshold",
-      "0",
-      "-force_key_frames",
-      "expr:gte(t,n_forced*2)",
-      ...(probe.hasAudio
-        ? [
-            "-c:a",
-            "aac",
-            "-b:a",
-            "128k",
-            "-ac",
-            "2",
-            "-ar",
-            "48000",
-            // Fills gaps in the sound, so it stays in step with the picture.
-            "-af",
-            "aresample=async=1:first_pts=0",
-          ]
-        : []),
-      "-movflags",
-      "+faststart",
-      filePath,
-    );
-    return {
-      name: rung.name,
-      filePath,
-      width: rung.width,
-      height: rung.height,
-      frameRate: frameRate.value,
-      hasAudio: probe.hasAudio,
-    };
-  });
+      ...["-map_metadata", "-1", "-map_chapters", "-1"],
+      ...videoEncoderArgs(target, { frameRate: frameRate.value, preset }),
+      ...(probe.hasAudio ? audioEncoderArgs : []),
+      ...["-movflags", "+faststart", outputs[index]!.filePath],
+    ]),
+  ];
   return { args, outputs };
 }
 

@@ -131,6 +131,14 @@ docker compose up -d --scale worker=3
 
 A worker on another machine needs the same `.env`, with addresses of Postgres and the storage that it can reach. It opens no port to the outside.
 
+Each worker takes a video of its own, so more of them do not make one video faster. For long videos you can change that:
+
+```sh
+ENCODING_CHUNK_SECONDS=300
+```
+
+A source of more than one and a half times this length is then cut into chunks, and every worker that is free encodes some of them. The result has the same frames, keyframes and sound as without chunks. If a worker stops, another one takes over its chunk, and the chunks that were finished are kept. The chunks go through your storage, about as many bytes as the renditions have. With a single worker, leave this off.
+
 ## Upgrades
 
 Back up the database first, then:

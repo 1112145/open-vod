@@ -9,6 +9,7 @@ import {
   WORKER_QUEUES,
 } from "./jobs.js";
 import {
+  ChunkJobDataSchema,
   FetchJobDataSchema,
   ImageJobDataSchema,
   type JobQueueName,
@@ -57,6 +58,7 @@ const JOB_SCHEMAS = {
   fetch: FetchJobDataSchema,
   probe: ProbeJobDataSchema,
   transcode: TranscodeJobDataSchema,
+  chunk: ChunkJobDataSchema,
   package: PackageJobDataSchema,
   image: ImageJobDataSchema,
   sprite: SpriteJobDataSchema,
@@ -104,11 +106,13 @@ export async function enqueueJob(
   const config = getQueueConfig(queue);
   const jobId = parsed.jobId ?? uuidv7();
   const videoId = queue === "webhook" ? undefined : parsed.videoId;
+  // The other queues take one job per video, which keeps two workers off the same files.
+  const isExclusive = config.policy === "exclusive";
   const version = parsed.version ?? 1;
   const priority = options.priority ?? JOB_PRIORITIES.normal;
   const retryLimit = options.retryLimit ?? config.retryLimit;
 
-  if (videoId && !options.restart) {
+  if (videoId && isExclusive && !options.restart) {
     // A stage that crashed after queueing the next one runs again; do not queue the next one
     // twice. Every run starts with a probe job, so older jobs belong to an earlier run.
     const existing = await db.query<{ id: string }>(
@@ -138,7 +142,7 @@ export async function enqueueJob(
     deadLetter: config.deadLetter,
     heartbeatSeconds: JOB_HEARTBEAT_SECONDS,
     db: { executeSql: (text, values) => db.query(text, values) },
-    ...(videoId ? { singletonKey: videoId } : {}),
+    ...(isExclusive && videoId ? { singletonKey: videoId } : {}),
   };
 
   const pgBossJobId = await boss.send(queue, { ...parsed, jobId }, sendOptions);

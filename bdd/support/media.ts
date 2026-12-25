@@ -95,6 +95,16 @@ export async function keyframeTimes(input: string): Promise<number[]> {
     .map((line) => Number(line.split(",")[0]));
 }
 
+/** Time, length and kind of every packet of a stream, in order of time. */
+export async function listPackets(input: string, stream: "v" | "a"): Promise<string[]> {
+  const { stdout } = await run(
+    "ffprobe",
+    ["-v", "error", "-select_streams", `${stream}:0`, "-show_entries", "packet=pts,duration,flags", "-of", "csv=p=0", input],
+    { maxBuffer: 64 * 1024 * 1024 },
+  );
+  return stdout.trim().split("\n").sort((a, b) => Number.parseInt(a, 10) - Number.parseInt(b, 10));
+}
+
 /** Decodes a whole file and returns what FFmpeg says about it: nothing when it is intact. */
 export async function decodeErrors(input: string): Promise<string> {
   const { stderr } = await run(

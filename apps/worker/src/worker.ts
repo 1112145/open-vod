@@ -17,6 +17,7 @@ import {
 import type { Pool } from "pg";
 import { type JobResult, type JobWithMetadata, PgBoss } from "pg-boss";
 import { extractErrorInfo } from "./errors.js";
+import { handleChunkJob } from "./handlers/chunk.js";
 import type { HandlerContext, JobHandler, QueueHandlerMap } from "./handlers/context.js";
 import { handleDeadLetterJob } from "./handlers/dead-letter.js";
 import { handleFetchJob } from "./handlers/fetch.js";
@@ -59,6 +60,7 @@ const DEFAULT_HANDLERS: Record<QueueConfig["name"], JobHandler> = {
   fetch: handleFetchJob,
   probe: handleProbeJob,
   transcode: handleTranscodeJob,
+  chunk: handleChunkJob,
   package: handlePackageJob,
   image: handleImageJob,
   sprite: handleSpriteJob,
@@ -83,6 +85,7 @@ function parsePayloadIds(data: Record<string, unknown>, fallbackId: string): {
 /** A finished job can be delivered again when a worker stops before it could say so. */
 function isAlreadyDone(queue: QueueConfig, version: VideoVersionRow): boolean {
   if (queue.name === "fetch") return version.source_url === null;
+  if (queue.name === "chunk") return version.clean_renditions.length > 0;
   if (queue.name === "image") return version.poster_jpeg_key !== null;
   if (queue.name === "sprite") return version.previews_key !== null;
   return version.status === "ready";

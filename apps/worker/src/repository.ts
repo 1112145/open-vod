@@ -17,6 +17,7 @@ import {
 } from "@open-vod/core";
 import type { Pool } from "pg";
 import { ProcessingError } from "./errors.js";
+import type { EncodingPlan } from "./chunks.js";
 import type { ProbeResult } from "./ffmpeg.js";
 
 /** The stages that make a version playable, and the share of the progress bar each one gets. */
@@ -27,6 +28,14 @@ const STAGE_PROGRESS: Partial<Record<JobQueueName, readonly [from: number, to: n
   transcode: [2, 90],
   package: [90, 100],
 };
+
+/** A chunk whose worker has been silent for this long can be claimed by another one. */
+const CHUNK_CLAIM_SECONDS = 120;
+
+export interface ChunkClaim {
+  versionId: string;
+  claimId: string;
+}
 
 export interface VersionRef {
   videoId: string;
@@ -266,10 +275,113 @@ export class JobRepository {
     renditions: RenditionInput[],
   ): Promise<void> {
     await this.pool.query(
-      `UPDATE video_versions SET renditions_prefix = $3, clean_renditions = $4::jsonb
-       WHERE video_id = $1 AND version = $2`,
+      `WITH version AS (
+         UPDATE video_versions
+         SET renditions_prefix = $3, clean_renditions = $4::jsonb, encoding_plan = NULL
+         WHERE video_id = $1 AND version = $2
+         RETURNING id
+       )
+       DELETE FROM encoding_chunks WHERE video_version_id IN (SELECT id FROM version)`,
       [videoId, version, renditionsPrefix, JSON.stringify(renditions)],
     );
+  }
+
+  /** Stores how a source is split up, and asks for a helper for every chunk but one. */
+  async startChunks(
+    version: VideoVersionRow,
+    plan: EncodingPlan,
+    options: { chunkSeconds: number; priority: number },
+  ): Promise<void> {
+    const { id, video_id: videoId, version: number } = version;
+    await withTransaction(this.pool, async (tx) => {
+      await tx.query("UPDATE video_versions SET encoding_plan = $2::jsonb WHERE id = $1", [
+        id,
+        JSON.stringify(plan),
+      ]);
+      await tx.query(
+        `INSERT INTO encoding_chunks (video_version_id, chunk_index)
+         SELECT $1, generate_series(0, $2::integer - 1)`,
+        [id, plan.chunks.length],
+      );
+      for (let helper = 1; helper < plan.chunks.length; helper += 1) {
+        const data = { jobId: uuidv7(), videoId, version: number };
+        await enqueueJob(tx, this.boss, "chunk", data, {
+          priority: options.priority,
+          durationSeconds: options.chunkSeconds,
+        });
+      }
+    });
+  }
+
+  /** Forgets how a source was split up. */
+  async discardChunks({ videoId, version }: VersionRef): Promise<void> {
+    await this.pool.query(
+      `WITH version AS (
+         UPDATE video_versions SET encoding_plan = NULL
+         WHERE video_id = $1 AND version = $2
+         RETURNING id
+       )
+       DELETE FROM encoding_chunks WHERE video_version_id IN (SELECT id FROM version)`,
+      [videoId, version],
+    );
+  }
+
+  /** Reserves the first chunk that nobody works on and returns its index, or null. */
+  async claimChunk({ versionId, claimId }: ChunkClaim): Promise<number | null> {
+    const res = await this.pool.query<{ chunk_index: number }>(
+      `UPDATE encoding_chunks SET claimed_by = $2, progress = 0,
+         claimed_until = now() + make_interval(secs => $3)
+       WHERE (video_version_id, chunk_index) = (
+         SELECT video_version_id, chunk_index FROM encoding_chunks
+         WHERE video_version_id = $1 AND NOT is_done
+           AND (claimed_until IS NULL OR claimed_until < now())
+         ORDER BY chunk_index
+         LIMIT 1
+         FOR UPDATE SKIP LOCKED
+       )
+       RETURNING chunk_index`,
+      [versionId, claimId, CHUNK_CLAIM_SECONDS],
+    );
+    return res.rows[0]?.chunk_index ?? null;
+  }
+
+  /** Keeps a chunk reserved while it is encoded. */
+  async renewChunk({ versionId, claimId }: ChunkClaim, percent?: number): Promise<void> {
+    await this.pool.query(
+      `UPDATE encoding_chunks SET claimed_until = now() + make_interval(secs => $3),
+         progress = COALESCE($4, progress)
+       WHERE video_version_id = $1 AND claimed_by = $2 AND NOT is_done`,
+      [versionId, claimId, CHUNK_CLAIM_SECONDS, percent ?? null],
+    );
+  }
+
+  async finishChunk({ versionId, claimId }: ChunkClaim): Promise<void> {
+    await this.pool.query(
+      `UPDATE encoding_chunks SET is_done = true, progress = 100, claimed_until = NULL
+       WHERE video_version_id = $1 AND claimed_by = $2`,
+      [versionId, claimId],
+    );
+  }
+
+  /** Lets another worker have a chunk that could not be encoded here. */
+  async releaseChunk({ versionId, claimId }: ChunkClaim): Promise<void> {
+    await this.pool.query(
+      `UPDATE encoding_chunks SET claimed_by = NULL, claimed_until = NULL, progress = 0
+       WHERE video_version_id = $1 AND claimed_by = $2 AND NOT is_done`,
+      [versionId, claimId],
+    );
+  }
+
+  async readChunkProgress(
+    versionId: string,
+  ): Promise<{ chunks: number; done: number; percent: number }> {
+    const res = await this.pool.query<{ chunks: number; done: number; percent: number }>(
+      `SELECT count(*)::int AS chunks, count(*) FILTER (WHERE is_done)::int AS done,
+         COALESCE(avg(progress), 0)::float AS percent
+       FROM encoding_chunks WHERE video_version_id = $1`,
+      [versionId],
+    );
+    return res.rows[0]!;
   }
 
   async recordPoster(

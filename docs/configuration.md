@@ -75,6 +75,7 @@ See [Storage](storage.md) for the values of common providers.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `TRANSCODE_PRESET` | `veryfast` | x264 preset, from `ultrafast` to `veryslow`. Slower makes smaller files |
+| `ENCODING_CHUNK_SECONDS` | `0` | Cuts longer sources into chunks of this length, which [several workers](self-hosting.md#more-workers) encode at the same time. `0` turns it off |
 | `EARLY_PLAYBACK_MIN_SECONDS` | `60` | A new video of at least this length gets its lowest rendition first, so viewers can start before the others are encoded. This costs a second pass over the source. `0` encodes everything together |
 | `WORKER_CONCURRENCY` | `1` | Jobs a worker runs at the same time. FFmpeg uses all cores for one job, so raise this only on large machines |
 | `WORKER_POLL_INTERVAL_SECONDS` | `2` | How often a worker looks for new jobs |

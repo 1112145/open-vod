@@ -2,6 +2,11 @@
 
 Notable changes for people who run or embed open-vod.
 
+## 0.3.0 (unreleased)
+
+- **Watch sooner:** a long new video can be played as soon as its lowest quality is ready. The better ones join as they finish.
+- **Several workers for one video:** with `ENCODING_CHUNK_SECONDS`, workers share the encoding of a long source.
+
 ## 0.2.0 (unreleased)
 
 - **Several libraries** in one instance, each with its own videos, collections, API keys, embed secret and settings. The dashboard switches between them, and API keys only work in their own. Nothing changes for an instance with one library.

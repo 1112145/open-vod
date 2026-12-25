@@ -6,9 +6,18 @@ import { join } from "node:path";
 import { countContentKeys } from "@open-vod/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  encodeAudio,
+  encodeChunk,
+  type EncodingPlan,
+  joinChunks,
+  planChunks,
+  splitTimeline,
+} from "./chunks.js";
+import {
   extractPosterFrames,
   packageRenditionToHls,
   probeMediaFile,
+  selectTranscodeLadder,
   transcodeMediaToRenditions,
 } from "./ffmpeg.js";
 
@@ -29,6 +38,37 @@ function keyframeTimes(file: string): number[] {
     .map((line) => Number.parseFloat(line))
     .filter(Number.isFinite);
 }
+
+/** Time, length and kind of every packet: what players and the packager see of a file. */
+function packets(file: string, stream: "v" | "a"): string[] {
+  const out = execFileSync(
+    "ffprobe",
+    [
+      ...`-v error -select_streams ${stream}:0 -show_entries packet=pts,duration,flags`.split(" "),
+      ..."-of csv=p=0".split(" "),
+      file,
+    ],
+    { maxBuffer: 16 * 1024 * 1024 },
+  );
+  return out.toString().trim().split("\n").sort();
+}
+
+/** How much the least similar pair of frames has in common, in dB. */
+function worstSimilarity(one: string, other: string): number {
+  const { stderr } = spawnSync("ffmpeg", ["-i", one, "-i", other, "-lavfi", "psnr", "-f", "null", "-"]);
+  return Number(/min:([\d.]+)/.exec(stderr.toString())?.[1]);
+}
+
+it("cuts the time line at keyframes", () => {
+  expect(splitTimeline(100, 31, 25)).toEqual([
+    { startFrame: 0, endFrame: 800 },
+    { startFrame: 800, endFrame: 1600 },
+    { startFrame: 1600, endFrame: null },
+  ]);
+  // The first frame at or after 20 seconds, which is where the encoder puts the keyframe.
+  expect(splitTimeline(41, 20, 30_000 / 1001)[1]).toEqual({ startFrame: 600, endFrame: null });
+  expect(splitTimeline(12, 20, 25)).toEqual([{ startFrame: 0, endFrame: null }]);
+});
 
 /** Runs real media files through FFmpeg. Skipped on machines that do not have it. */
 describe.skipIf(!hasFfmpeg)("media files", () => {
@@ -150,6 +190,47 @@ describe.skipIf(!hasFfmpeg)("media files", () => {
       expect(packaged.playlistTemplate).not.toContain(contentKey.toString("hex"));
     }
   }, 60_000);
+
+  it.each([
+    ["29.97 frames per second", "30000/1001", "null", "chunks-a.mp4"],
+    // Nothing changes from second 7 to 12, so the chunk that starts at 10 has to look back.
+    ["a screen recording that stands still", "30", "select='not(between(t,7,12))*lt(mod(n,7),5)'", "chunks-b.mp4"],
+    ["a file without an index", "25", "null", "chunks-c.ts"],
+  ])("gives the same result in chunks: %s", async (_name, rate, filter, name) => {
+    ffmpeg(
+      ...`-f lavfi -i testsrc2=size=640x480:rate=${rate}:duration=31 -f lavfi -i sine=duration=33`.split(" "),
+      ...["-vf", filter, "-fps_mode", "vfr"],
+      ..."-c:v libx264 -preset ultrafast -crf 12 -g 250 -pix_fmt yuv420p -c:a aac".split(" "),
+      at(name),
+    );
+    const sourcePath = at(name);
+    const probe = await probeMediaFile(sourcePath);
+    const ladder = selectTranscodeLadder(probe);
+    const { sourceStart, chunks } = (await planChunks({ sourcePath, probe, chunkSeconds: 10 }))!;
+    expect(chunks).toHaveLength(3);
+    const plan: EncodingPlan = { first: [], chunked: ladder, probe, sourceStart, chunks };
+    const chunksDir = at(`${name}-chunks`);
+    for (const index of chunks.keys()) {
+      const outputDir = join(chunksDir, String(index));
+      await encodeChunk({ input: sourcePath, outputDir, plan, index, preset: "ultrafast" });
+    }
+    const audioPath = join(chunksDir, "audio.m4a");
+    await encodeAudio({ sourcePath, outputPath: audioPath });
+    const joined = await joinChunks({ plan, chunksDir, outputDir: at(`${name}-joined`), audioPath });
+    const whole = await transcodeMediaToRenditions({
+      sourcePath,
+      outputDir: at(`${name}-whole`),
+      probe,
+      preset: "ultrafast",
+    });
+    expect(joined.map((file) => file.name)).toEqual(whole.map((file) => file.name));
+    for (const [index, { filePath }] of joined.entries()) {
+      const expected = whole[index]!.filePath;
+      expect(packets(filePath, "v")).toEqual(packets(expected, "v"));
+      expect(packets(filePath, "a")).toEqual(packets(expected, "a"));
+      expect(worstSimilarity(filePath, expected)).toBeGreaterThan(30);
+    }
+  }, 120_000);
 
   it("caps the frame rate and works without audio", async () => {
     ffmpeg(

@@ -184,6 +184,8 @@ export interface VideoVersionRow {
   renditions: PackagedRendition[];
   /** Unencrypted renditions in the private bucket this version is packaged from. */
   clean_renditions: RenditionInput[];
+  /** How workers share the encoding of a long source. The worker defines what is in it. */
+  encoding_plan: unknown;
   poster_webp_key: string | null;
   poster_jpeg_key: string | null;
   previews_key: string | null;

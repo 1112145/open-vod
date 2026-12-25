@@ -23,7 +23,7 @@ import type { OpenVodWorld } from "../world.js";
 
 interface TranscodeWorld extends OpenVodWorld {
   sourcePath?: string;
-  renditionFiles?: RenditionFile[];
+  renditionFiles?: Map<string, RenditionFile[]>;
 }
 
 interface RenditionFile {
@@ -31,23 +31,34 @@ interface RenditionFile {
   path: string;
   streams: StreamInfo[];
   bitrate: number;
+  duration: number;
 }
 
-/** Copies the clean renditions of the current video here and inspects them, lowest first. */
-export async function downloadRenditions(world: OpenVodWorld): Promise<RenditionFile[]> {
-  const own = world as TranscodeWorld;
-  if (own.renditionFiles) return own.renditionFiles;
+/** Copies the clean renditions of a video here and inspects them, lowest first. */
+export async function downloadRenditions(
+  world: OpenVodWorld,
+  videoId = world.currentVideoId!,
+): Promise<RenditionFile[]> {
+  const known = ((world as TranscodeWorld).renditionFiles ??= new Map<string, RenditionFile[]>());
+  const files = known.get(videoId) ?? [];
+  if (files.length > 0) return files;
   const folder = await mkdtemp(join(tmpdir(), "open-vod-renditions-"));
   world.cleanups.push(() => rm(folder, { recursive: true }));
-  const { clean_renditions: renditions } = await findVersion(world, world.currentVideoId!);
-  own.renditionFiles = [];
+  const { clean_renditions: renditions } = await findVersion(world, videoId);
   for (const { name, key } of renditions) {
     const path = join(folder, `${name}.mp4`);
     await writeFile(path, (await readObject(world, "private", key)).body);
     const { streams, format } = await probe(path);
-    own.renditionFiles.push({ name, path, streams, bitrate: Number(format.bit_rate) });
+    files.push({
+      name,
+      path,
+      streams,
+      bitrate: Number(format.bit_rate),
+      duration: Number(format.duration),
+    });
   }
-  return own.renditionFiles;
+  known.set(videoId, files);
+  return files;
 }
 
 const videoOf = (file: RenditionFile): StreamInfo =>

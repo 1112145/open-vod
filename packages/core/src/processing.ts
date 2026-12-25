@@ -318,7 +318,7 @@ export async function retryProcessing(
 
   const failed = await tx.query<Pick<JobRow, "queue">>(
     `SELECT queue FROM jobs
-     WHERE video_id = $1 AND version = $2 AND status = 'failed' AND queue NOT IN ('image', 'sprite')
+     WHERE video_id = $1 AND version = $2 AND status = 'failed' AND queue NOT IN ('chunk', 'image', 'sprite')
      ORDER BY created_at DESC, id DESC
      LIMIT 1`,
     [video.id, version.version],

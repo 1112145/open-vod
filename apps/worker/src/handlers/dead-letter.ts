@@ -60,6 +60,9 @@ export async function handleDeadLetterJob(
     ]);
   }
 
+  // The encoded chunks are gone now, so the next run has to plan again.
+  if (sourceQueue === "transcode") await ctx.repo.discardChunks({ videoId, version });
+
   await ctx.repo.markVideoFailed({
     jobId,
     videoId,

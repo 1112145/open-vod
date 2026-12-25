@@ -113,6 +113,7 @@ export const JobQueueNameSchema = z.enum([
   "fetch",
   "probe",
   "transcode",
+  "chunk",
   "package",
   "image",
   "sprite",
@@ -191,6 +192,14 @@ export const TranscodeJobDataSchema = z.object({
   priority: z.number().int().optional(),
 });
 export type TranscodeJobData = z.infer<typeof TranscodeJobDataSchema>;
+
+/** Asks for help with one chunk of a long source, whichever is free when the job starts. */
+export const ChunkJobDataSchema = z.object({
+  jobId: z.string().uuid(),
+  videoId: z.string().uuid(),
+  version: z.number().int().positive(),
+});
+export type ChunkJobData = z.infer<typeof ChunkJobDataSchema>;
 
 export const PackageJobDataSchema = z.object({
   jobId: z.string().uuid(),
