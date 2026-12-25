@@ -113,6 +113,11 @@ export const MigrationEnvSchema = z.object({
 
 export type MigrationEnv = z.infer<typeof MigrationEnvSchema>;
 
+const booleanFlag = (fallback: "true" | "false") =>
+  withDefault(fallback)
+    .pipe(z.enum(["true", "false"]))
+    .transform((value) => value === "true");
+
 export const EnvSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -128,7 +133,7 @@ export const EnvSchema = z
     S3_BUCKET_PRIVATE: z.string().min(1, "S3_BUCKET_PRIVATE is required"),
     S3_BUCKET_MEDIA: z.string().min(1, "S3_BUCKET_MEDIA is required"),
     S3_FORCE_PATH_STYLE: BooleanStringSchema,
-    S3_MANAGE_CORS: withDefault("true").pipe(z.enum(["true", "false"])).transform((v) => v === "true"),
+    S3_MANAGE_CORS: booleanFlag("true"),
     CDN_DRIVER: CdnDriverSchema.default("generic"),
     CDN_BASE_URL: OptionalTrimmedStringSchema,
     CDN_SIGNING: withDefault("none").pipe(CdnSigningSchema),
@@ -150,6 +155,7 @@ export const EnvSchema = z
     ),
     MAX_UPLOAD_SIZE: byteSize("500GiB"),
     UPLOAD_EXPIRES_AFTER: duration("7d"),
+    TUS_ENABLED: booleanFlag("false"),
     DELETED_VIDEO_RETENTION: duration("7d"),
     AUDIT_LOG_RETENTION: duration("365d"),
     SESSION_IDLE_TIMEOUT: duration("24h"),

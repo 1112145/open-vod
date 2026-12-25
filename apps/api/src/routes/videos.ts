@@ -1,6 +1,5 @@
 import {
   announceVideoEvent,
-  assertVideoIdle,
   findCaptions,
   isUniqueViolation,
   JOB_PRIORITIES,
@@ -9,7 +8,6 @@ import {
   normalizeLanguage,
   OutboundError,
   parseOutboundUrl,
-  planParts,
   repackageVideo,
   retryProcessing,
   signEmbedToken,
@@ -29,6 +27,7 @@ import { createPlaybackSession, playbackSessionResource } from "../playback.js";
 import { requireLibrary, requirePrincipal, requireUser } from "../principal.js";
 import { embedUrl, uploadResource, videoResource } from "../resources.js";
 import type { ApiHonoEnv, ApiServices } from "../services.js";
+import { openUpload } from "../uploads.js";
 import { findVideo, findVideos } from "../videos.js";
 
 const PREVIEW_TTL_SECONDS = 3600;
@@ -293,53 +292,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
         contentType: z.string().trim().max(200).optional(),
       }),
     );
-    if (body.fileSize > env.MAX_UPLOAD_SIZE) {
-      throw new ApiError(
-        413,
-        "file_too_large",
-        `The file is larger than the limit of ${env.MAX_UPLOAD_SIZE} bytes`,
-      );
-    }
-
-    const upload = await withTransaction(pool, async (tx) => {
-      const video = await lockVideo(tx, videoId, library.id);
-      if (!video) throw notFound("video");
-      await assertVideoIdle(tx, video);
-
-      const uploadId = uuidv7();
-      const objectKey = `sources/${videoId}/${uploadId}`;
-      const contentType = body.contentType || "application/octet-stream";
-      const { partSizeBytes, partCount } = planParts(body.fileSize);
-      const multipart = await storage.createMultipartUpload("private", objectKey, { contentType });
-      const res = await tx.query<UploadRow>(
-        `INSERT INTO uploads (id, library_id, video_id, s3_upload_id, object_key, filename,
-           content_type, file_size_bytes, part_size_bytes, part_count)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-         RETURNING *`,
-        [
-          uploadId,
-          library.id,
-          videoId,
-          multipart.uploadId,
-          objectKey,
-          body.filename,
-          contentType,
-          body.fileSize,
-          partSizeBytes,
-          partCount,
-        ],
-      );
-      await tx.query(
-        `UPDATE videos SET
-           status = CASE WHEN current_version_id IS NULL THEN 'uploading' ELSE status END,
-           progress = CASE WHEN current_version_id IS NULL THEN 0 ELSE progress END,
-           error_code = NULL,
-           error_message = NULL
-         WHERE id = $1`,
-        [videoId],
-      );
-      return res.rows[0]!;
-    });
+    const upload = await openUpload(services, library, videoId, body);
     return c.json({ upload: uploadResource(upload, []) }, 201);
   });
 

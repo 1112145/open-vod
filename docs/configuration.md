@@ -66,6 +66,7 @@ See [Storage](storage.md) for the values of common providers.
 | --- | --- | --- |
 | `MAX_UPLOAD_SIZE` | `500GiB` | Largest source file |
 | `UPLOAD_EXPIRES_AFTER` | `7d` | Give up on an upload that nobody continued for this long, and delete its parts |
+| `TUS_ENABLED` | `false` | Accept uploads with the [TUS protocol](api.md#uploads-with-tus) at `/tus`. The bytes then pass through the API |
 | `MAX_VIDEO_DURATION_SECONDS` | `14400` | Longest video, 4 hours by default |
 | `DELETED_VIDEO_RETENTION` | `7d` | Keep the files of a deleted video for this long |
 

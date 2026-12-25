@@ -25,6 +25,7 @@
     "playwright": "^1.65.1"
   },
   "devDependencies": {
-    "@types/pg": "^8.23.1"
+    "@types/pg": "^8.23.1",
+    "tus-js-client": "4.3.1"
   }
 }

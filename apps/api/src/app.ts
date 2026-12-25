@@ -14,6 +14,7 @@ import { createCollectionRoutes } from "./routes/collections.js";
 import { createInstanceRoutes } from "./routes/instance.js";
 import { createLibrariesRoutes, createLibraryRoutes, createLogoRoutes } from "./routes/library.js";
 import { createPlaybackSessionRoutes, createPlayRoutes } from "./routes/playback.js";
+import { createTusRoutes } from "./routes/tus.js";
 import { createUploadRoutes } from "./routes/uploads.js";
 import { createUserRoutes } from "./routes/users.js";
 import { createVideoRoutes } from "./routes/videos.js";
@@ -79,6 +80,12 @@ export function createApp(deps: AppDependencies): Hono<ApiHonoEnv> {
     app.route("/v1/videos", createVideoRoutes(services));
     app.route("/v1/uploads", createUploadRoutes(services));
     app.route("/v1/playback-sessions", createPlaybackSessionRoutes(services));
+
+    // Outside of /v1, whose requests are small.
+    if (services.env.TUS_ENABLED) {
+      app.use("/tus/*", identifyPrincipal(services));
+      app.route("/tus", createTusRoutes(services));
+    }
 
     const { play, keys } = createPlayRoutes(services);
     app.use("/play/*", limitBody);

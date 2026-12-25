@@ -110,6 +110,26 @@ for (let number = 1; number <= upload.partCount; number += 1) {
 await client.uploads.complete(upload.id);
 ```
 
+### Uploads with TUS
+
+Tools that already speak [TUS](https://tus.io) 1.0 can upload to `/tus` when the operator sets `TUS_ENABLED=true`. The bytes then pass through the API instead of going straight to the storage, so prefer the way above for new code.
+
+```js
+import { Upload } from "tus-js-client";
+
+new Upload(file, {
+  endpoint: "https://vod.example.com/tus",
+  headers: { Authorization: `Bearer ${process.env.OPEN_VOD_API_KEY}` },
+  metadata: { filename: "lesson.mp4", title: "Lesson one" },
+}).start();
+```
+
+- Metadata: `filename`, `filetype` and `title` for a new video, or `videoId` to give an existing video a file. Answers name the video in `Open-Vod-Video`.
+- The extensions are `creation` and `termination`. Processing starts with the last byte.
+- If your tool or a proxy needs pieces, make them 16 MB or larger. Smaller ones work, but are slower because the storage only takes parts of that size.
+- Use it from your server, where the API key is safe. Browsers on other sites are not let in.
+- A reverse proxy in front must allow large and long requests to `/tus`, or your tool must send pieces that fit.
+
 ## Collections
 
 | Request | Who | |

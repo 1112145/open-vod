@@ -221,6 +221,8 @@ export interface UploadRow {
   part_size_bytes: number;
   part_count: number;
   status: UploadStatus;
+  /** Until when a TUS client writes to it alone. */
+  locked_until: Date | null;
   last_activity_at: Date;
   completed_at: Date | null;
   aborted_at: Date | null;

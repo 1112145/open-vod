@@ -84,9 +84,18 @@ async function start(): Promise<void> {
     },
   });
 
-  server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
-    console.log(`open-vod api listening on http://0.0.0.0:${info.port}`);
-  });
+  server = serve(
+    {
+      fetch: app.fetch,
+      port: env.PORT,
+      // Node.js gives up on a request after 5 minutes, but a file sent with TUS may take hours.
+      // Clients that send nothing are cut off by the TUS routes.
+      serverOptions: env.TUS_ENABLED ? { requestTimeout: 0 } : {},
+    },
+    (info) => {
+      console.log(`open-vod api listening on http://0.0.0.0:${info.port}`);
+    },
+  );
 
   if (env.S3_MANAGE_CORS) {
     void configureBucketCors(storage, env);

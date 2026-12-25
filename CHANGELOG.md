@@ -19,6 +19,7 @@ Notable changes for people who run or embed open-vod.
 - **Audit log:** owners can see who did what, when and from which address.
 - **Previews on the seek bar:** a small picture of the moment under the pointer. Older videos get them when you repackage them.
 - **Videos from an address:** open-vod can fetch a file from the web, instead of an upload.
+- **TUS uploads:** tools that already speak TUS can upload to `/tus`, when `TUS_ENABLED` is on.
 - **Captions and chapters:** captions in any number of languages, from WebVTT or SubRip files, and named parts of a video on the seek bar.
 - **Look of the player:** each library can have its own colour and logo.
 - **CDN drivers** for CloudFront and Bunny CDN, signed segment addresses against other sites that use your bandwidth, and removal of deleted videos from the CDN.

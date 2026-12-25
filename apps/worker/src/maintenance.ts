@@ -10,6 +10,7 @@ import {
   type StorageBucket,
   type UploadRow,
   withTransaction,
+  uploadTailPrefix,
 } from "@open-vod/core";
 import type { Pool } from "pg";
 
@@ -71,6 +72,7 @@ async function expireUploads({ env, pool, boss, storage }: MaintenanceDeps): Pro
       .catch((error: unknown) => {
         if (!isMissing(error)) throw error;
       });
+    await storage.deletePrefix("private", uploadTailPrefix(upload));
     await withTransaction(pool, async (tx) => {
       await lockVideo(tx, upload.video_id);
       const updated = await tx.query(

@@ -1,3 +1,4 @@
+import type { UploadRow } from "./db/types.js";
 import { MIB } from "./units.js";
 
 export const MAX_UPLOAD_PARTS = 10_000;
@@ -22,6 +23,10 @@ export function planParts(fileSizeBytes: number): PartPlan {
   const partSizeBytes = Math.max(MIN_PART_SIZE_BYTES, Math.ceil(smallestAllowed / MIB) * MIB);
   return { partSizeBytes, partCount: Math.ceil(fileSizeBytes / partSizeBytes) };
 }
+
+/** Where a TUS upload keeps the beginning of a part that is not whole yet. */
+export const uploadTailPrefix = (upload: Pick<UploadRow, "object_key">): string =>
+  `${upload.object_key}.tail-`;
 
 /** Cuts a stream into parts of exactly this size, except for the last one. */
 export async function* splitIntoParts(
