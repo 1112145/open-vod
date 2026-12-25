@@ -129,6 +129,14 @@ export interface CollectionChanges {
   parentId?: string | null | undefined;
 }
 
+export interface CollectionRemoval {
+  /**
+   * `move_up` moves its videos and sub-collections to where the collection was. Without it,
+   * only an empty collection can be deleted.
+   */
+  contents?: "move_up" | undefined;
+}
+
 export interface Credentials {
   email: string;
   password: string;

@@ -1705,7 +1705,8 @@
         "tags": [
           "Collections"
         ],
-        "summary": "Delete an empty collection",
+        "summary": "Delete a collection",
+        "description": "Never deletes the videos in it.",
         "security": [
           {
             "apiKey": []
@@ -1721,6 +1722,18 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "contents",
+            "in": "query",
+            "required": false,
+            "description": "`move_up` moves its videos and sub-collections to where the collection was. Without it, only an empty collection can be deleted.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "move_up"
+              ]
             }
           }
         ],
@@ -5631,6 +5644,18 @@
               {
                 "type": "null"
               }
+            ]
+          }
+        }
+      },
+      "CollectionRemoval": {
+        "type": "object",
+        "properties": {
+          "contents": {
+            "description": "`move_up` moves its videos and sub-collections to where the collection was. Without it, only an empty collection can be deleted.",
+            "type": "string",
+            "enum": [
+              "move_up"
             ]
           }
         }

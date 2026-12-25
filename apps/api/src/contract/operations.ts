@@ -233,8 +233,10 @@ export const operations: Record<string, Record<string, Operation>> = {
     remove: {
       method: "delete",
       path: "/v1/collections/{id}",
-      summary: "Delete an empty collection",
+      summary: "Delete a collection",
+      description: "Never deletes the videos in it.",
       access: "editor",
+      query: s.CollectionRemoval,
     },
   },
 

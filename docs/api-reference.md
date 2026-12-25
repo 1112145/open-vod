@@ -242,11 +242,17 @@ Rename or move a collection.
 
 ### `DELETE /v1/collections/{id}`
 
-Delete an empty collection.
+Delete a collection.
+
+Never deletes the videos in it.
 
 - Who: Editors, API keys with full access
 - Answer: 204
 - SDK: `client.collections.remove()`
+
+| Query | Type | |
+| --- | --- | --- |
+| `contents` (optional) | `move_up` | `move_up` moves its videos and sub-collections to where the collection was. Without it, only an empty collection can be deleted. |
 
 ## Library
 
@@ -967,6 +973,12 @@ Get the logo of a library.
 | --- | --- | --- |
 | `name` (optional) | string | 1 to 200 characters. |
 | `parentId` (optional) | UUID or null |  |
+
+### CollectionRemoval
+
+| Property | Type | |
+| --- | --- | --- |
+| `contents` (optional) | `move_up` | `move_up` moves its videos and sub-collections to where the collection was. Without it, only an empty collection can be deleted. |
 
 ### Credentials
 
