@@ -2,6 +2,7 @@
   "name": "@open-vod/sdk",
   "version": "0.1.0",
   "private": true,
+  "files": ["dist", "src"],
   "license": "MIT",
   "type": "module",
   "exports": {
