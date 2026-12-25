@@ -358,11 +358,13 @@ export async function readVideoPackets(
   to: number | null,
   signal?: AbortSignal,
 ): Promise<{ time: number; isKeyframe: boolean }[]> {
+  // FFmpeg 8 finds nothing when the interval has no end.
+  const end = to ?? from + 1_000_000;
   const { stdout } = await execFileAsync(
     "ffprobe",
     [
       ...["-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time,flags"],
-      ...["-read_intervals", `${from.toFixed(6)}%${to?.toFixed(6) ?? ""}`],
+      ...["-read_intervals", `${from.toFixed(6)}%${end.toFixed(6)}`],
       ...["-of", "csv=p=0", sourcePath],
     ],
     { maxBuffer: 64 * 1024 * 1024, ...(signal ? { signal } : {}) },
@@ -558,7 +560,8 @@ export function buildTranscodeCommand(params: TranscodeParams): {
   const outputs = toEncodedFiles(ladder, probe, outputDir);
   const args = [
     ...["-hide_banner", "-nostdin", "-y", "-i", sourcePath, "-filter_complex"],
-    `[0:v:0]fps=${frameRate.expression},${scaleFilters(ladder)}`,
+    // From 0, even if the sound starts a moment before the picture.
+    `[0:v:0]fps=${frameRate.expression}:start_time=0,${scaleFilters(ladder)}`,
     ...ladder.flatMap((target, index) => [
       ...["-map", `[v${index}]`, ...(probe.hasAudio ? ["-map", "0:a:0"] : [])],
       // Phones store where a video was taken; none of that belongs in the renditions.
