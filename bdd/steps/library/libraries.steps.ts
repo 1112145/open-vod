@@ -283,7 +283,7 @@ When(
     for (const box of await boxes.all()) {
       await box.setChecked([first, second].includes(await box.inputValue()));
     }
-    await this.page!.getByRole("button", { name: "Save" }).click();
+    await this.page!.getByRole("button", { name: "Save", exact: true }).click();
     await this.page!.getByText("Settings saved").waitFor();
   },
 );
