@@ -1,6 +1,7 @@
 export * from "./api-keys.js";
 export * from "./audit.js";
 export * from "./auth/index.js";
+export * from "./captions.js";
 export * from "./cdn.js";
 export * from "./cdn-purge.js";
 export * from "./cdn-signing.js";

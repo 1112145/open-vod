@@ -1,20 +1,24 @@
 import {
   announceVideoEvent,
   assertVideoIdle,
+  findCaptions,
   isUniqueViolation,
   JOB_PRIORITIES,
+  languageName,
   lockVideo,
+  normalizeLanguage,
   planParts,
   repackageVideo,
   retryProcessing,
   signEmbedToken,
+  toWebVtt,
   unwrapEmbedSecrets,
   type UploadRow,
   uuidv7,
   VideoStatusSchema,
   withTransaction,
 } from "@open-vod/core";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { auditRequest } from "../audit.js";
 import { ApiError, notFound, readBody, readIdParam, readQuery } from "../http.js";
@@ -32,6 +36,27 @@ const MetadataSchema = z.record(z.string().max(100), z.unknown()).refine(
   (value) => JSON.stringify(value).length <= 16_384,
   "must be at most 16 KiB of JSON",
 );
+const ChaptersSchema = z
+  .array(
+    z.object({ start: z.number().min(0).max(1_000_000), title: z.string().trim().min(1).max(200) }),
+  )
+  .max(500)
+  .transform((chapters) => chapters.sort((a, b) => a.start - b.start))
+  .refine(
+    (chapters) => chapters.every(({ start }, index) => start !== chapters[index - 1]?.start),
+    "must not begin at the same time",
+  );
+
+function readLanguageParam(c: Context<ApiHonoEnv>): string {
+  const language = normalizeLanguage(c.req.param("language") ?? "");
+  if (!language) {
+    throw new ApiError(400, "invalid_request", 'language: must be a tag such as "en" or "pt-BR"');
+  }
+  return language;
+}
+
+const captionsNotFound = (): ApiError =>
+  new ApiError(404, "captions_not_found", "This video has no captions in this language");
 
 /** Explains constraint failures of the videos table in terms of the request. */
 function explainVideoError(error: unknown): never {
@@ -96,13 +121,14 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
         collectionId: z.uuid().nullish(),
         externalId: ExternalIdSchema.nullish(),
         metadata: MetadataSchema.optional(),
+        chapters: ChaptersSchema.optional(),
       }),
     );
     const id = uuidv7();
     await withTransaction(pool, async (tx) => {
       await tx.query(
-        `INSERT INTO videos (id, library_id, title, collection_id, external_id, metadata)
-         VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
+        `INSERT INTO videos (id, library_id, title, collection_id, external_id, metadata, chapters)
+         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb)`,
         [
           id,
           library.id,
@@ -110,6 +136,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
           body.collectionId ?? null,
           body.externalId ?? null,
           JSON.stringify(body.metadata ?? {}),
+          JSON.stringify(body.chapters ?? []),
         ],
       );
       await announceVideoEvent(tx, boss, "video.created", { videoId: id });
@@ -132,6 +159,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
         collectionId: z.uuid().nullable().optional(),
         externalId: ExternalIdSchema.nullable().optional(),
         metadata: MetadataSchema.optional(),
+        chapters: ChaptersSchema.optional(),
       }),
     );
     const res = await pool
@@ -140,7 +168,8 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
            title = COALESCE($3, title),
            collection_id = CASE WHEN $4 THEN $5::uuid ELSE collection_id END,
            external_id = CASE WHEN $6 THEN $7::text ELSE external_id END,
-           metadata = COALESCE($8::jsonb, metadata)
+           metadata = COALESCE($8::jsonb, metadata),
+           chapters = COALESCE($9::jsonb, chapters)
          WHERE id = $1 AND library_id = $2 AND deleted_at IS NULL`,
         [
           id,
@@ -151,6 +180,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
           body.externalId !== undefined,
           body.externalId ?? null,
           body.metadata ? JSON.stringify(body.metadata) : null,
+          body.chapters ? JSON.stringify(body.chapters) : null,
         ],
       )
       .catch(explainVideoError);
@@ -197,6 +227,56 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
         });
     }
     return c.json({ id, status: "deleted" });
+  });
+
+  routes.get("/:id/captions/:language", async (c) => {
+    const library = await requireLibrary(c, pool, "read", "video");
+    const video = await findVideo(pool, library.id, readIdParam(c, "video"));
+    if (!video) throw notFound("video");
+    const captions = await findCaptions(pool, video.id, readLanguageParam(c));
+    if (!captions) throw captionsNotFound();
+    return c.json({ captions });
+  });
+
+  routes.put("/:id/captions/:language", async (c) => {
+    const library = await requireLibrary(c, pool, "update", "video");
+    const id = readIdParam(c, "video");
+    const language = readLanguageParam(c);
+    const body = await readBody(
+      c,
+      z.object({ content: z.string(), label: z.string().trim().min(1).max(100).optional() }),
+    );
+    const content = toWebVtt(body.content);
+    if (!content) {
+      throw new ApiError(
+        400,
+        "invalid_captions",
+        "This is not a WebVTT or SubRip file, or it has no captions in it",
+      );
+    }
+    const label = body.label ?? languageName(language);
+    const res = await pool.query(
+      `INSERT INTO video_captions (video_id, language, label, content)
+       SELECT id, $3, $4, $5 FROM videos
+       WHERE id = $1 AND library_id = $2 AND deleted_at IS NULL
+       ON CONFLICT (video_id, language) DO UPDATE
+         SET label = EXCLUDED.label, content = EXCLUDED.content, updated_at = now()`,
+      [id, library.id, language, label, content],
+    );
+    if (res.rowCount === 0) throw notFound("video");
+    return c.json({ captions: { language, label } });
+  });
+
+  routes.delete("/:id/captions/:language", async (c) => {
+    const library = await requireLibrary(c, pool, "update", "video");
+    const video = await findVideo(pool, library.id, readIdParam(c, "video"));
+    if (!video) throw notFound("video");
+    const res = await pool.query(
+      "DELETE FROM video_captions WHERE video_id = $1 AND language = $2",
+      [video.id, readLanguageParam(c)],
+    );
+    if (res.rowCount === 0) throw captionsNotFound();
+    return c.body(null, 204);
   });
 
   routes.post("/:id/uploads", async (c) => {

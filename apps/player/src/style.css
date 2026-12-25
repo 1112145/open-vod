@@ -144,6 +144,37 @@ svg {
   box-shadow: 0 0 0 1px rgb(255 255 255 / 40%), 0 4px 16px rgb(0 0 0 / 60%);
 }
 
+.preview-chapter {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.captions {
+  position: absolute;
+  inset: auto 5% 92px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+  font-size: clamp(14px, 2.6vw, 30px);
+  line-height: 1.35;
+  pointer-events: none;
+  transition: bottom 0.2s;
+}
+.idle .captions {
+  bottom: 5%;
+}
+.captions p {
+  margin: 0;
+  padding: 0.1em 0.5em;
+  white-space: pre-line;
+  background: rgb(0 0 0 / 75%);
+  border-radius: 4px;
+}
+
 .row {
   display: flex;
   align-items: center;
@@ -174,6 +205,19 @@ input[type="range"] {
   cursor: pointer;
   margin: 0;
 }
+.seek-bar {
+  position: relative;
+}
+.chapter-marks span {
+  position: absolute;
+  top: 3px;
+  width: 3px;
+  height: 12px;
+  margin-left: -1.5px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 60%);
+  pointer-events: none;
+}
 .seek {
   display: block;
   width: 100%;
@@ -190,6 +234,13 @@ input[type="range"] {
 
 .menu-anchor {
   position: relative;
+}
+.captions-menu > button {
+  font-weight: 700;
+  font-size: 14px;
+}
+.captions-menu.on > button {
+  box-shadow: inset 0 -3px var(--accent);
 }
 .menu {
   position: absolute;

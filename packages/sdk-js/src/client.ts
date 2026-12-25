@@ -4,6 +4,8 @@ import type {
   ApiKeyScope,
   AuditFilter,
   AuditPage,
+  Captions,
+  CaptionTrack,
   Collection,
   EmbedSecret,
   InstanceSettings,
@@ -12,6 +14,7 @@ import type {
   LibraryChanges,
   LibraryRoles,
   LinkInfo,
+  NewCaptions,
   NewLibrary,
   NewPlaybackSession,
   NewUpload,
@@ -237,6 +240,24 @@ export class OpenVodClient {
       (await this.request<{ video: Video }>("PATCH", `/v1/videos/${id}`, { body })).video,
     remove: (id: string) =>
       this.request<{ id: string; status: "deleted" }>("DELETE", `/v1/videos/${id}`),
+    captions: async (id: string, language: string) =>
+      (
+        await this.request<{ captions: Captions }>(
+          "GET",
+          `/v1/videos/${id}/captions/${encodeURIComponent(language)}`,
+        )
+      ).captions,
+    /** Adds captions in a language, or replaces them. */
+    setCaptions: async (id: string, language: string, body: NewCaptions) =>
+      (
+        await this.request<{ captions: CaptionTrack }>(
+          "PUT",
+          `/v1/videos/${id}/captions/${encodeURIComponent(language)}`,
+          { body },
+        )
+      ).captions,
+    removeCaptions: (id: string, language: string) =>
+      this.request<void>("DELETE", `/v1/videos/${id}/captions/${encodeURIComponent(language)}`),
     /** Runs the processing stage that failed again. */
     retry: async (id: string) =>
       (await this.request<{ video: Video }>("POST", `/v1/videos/${id}/retry`)).video,

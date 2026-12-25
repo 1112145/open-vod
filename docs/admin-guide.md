@@ -51,6 +51,8 @@ Drop files on the **Videos** page. Big files go straight to the storage in parts
 | Failed | See the reason on the video's page, then try again or upload another file |
 
 - **Replace the file:** open the video and choose a new one. Viewers keep the old version until the new one is ready. The embed code stays the same.
+- **Captions:** on the video's page, enter a language and choose a `.vtt` or `.srt` file, up to about 1 MB. Viewers turn captions on with **CC** or the key `c`, and the player remembers their choice. Captions and chapters stay when you replace the file of the video.
+- **Chapters:** one per line, such as `1:05 Practice`. The player marks them on the seek bar and shows their titles there.
 - **Repackage:** encrypts the video again with new keys, without encoding. Use it when a key may have leaked, after changing `KEY_ROTATION_SEGMENTS`, or to give a video from before version 0.2 its previews on the seek bar.
 - **Delete:** playback stops at once. The files are removed after 7 days, or what `DELETED_VIDEO_RETENTION` says.
 

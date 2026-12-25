@@ -19,6 +19,7 @@ import {
 import type {
   ApiKey,
   AuditEntry,
+  CaptionTrack,
   Collection,
   Invitation,
   Library,
@@ -174,6 +175,7 @@ export interface VideoRowWithRelations extends VideoRow {
   current_version: VideoVersionRow | null;
   latest_version: VideoVersionRow | null;
   open_upload: UploadRow | null;
+  captions: CaptionTrack[];
 }
 
 export function embedUrl(env: AppEnv, librarySlug: string, videoId: string): string {
@@ -214,6 +216,8 @@ export function videoResource(
     collectionId: video.collection_id,
     externalId: video.external_id,
     metadata: video.metadata,
+    chapters: video.chapters,
+    captions: video.captions,
     durationSeconds: video.duration_seconds,
     width: video.width,
     height: video.height,

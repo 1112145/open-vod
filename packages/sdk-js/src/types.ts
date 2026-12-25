@@ -300,6 +300,31 @@ export interface PosterUrls {
   jpeg: string;
 }
 
+export interface Chapter {
+  /** Seconds from the beginning of the video. */
+  start: number;
+  title: string;
+}
+
+export interface CaptionTrack {
+  /** BCP 47, such as `en` or `pt-BR`. */
+  language: string;
+  /** What viewers see in the menu. */
+  label: string;
+}
+
+export interface Captions extends CaptionTrack {
+  /** WebVTT. */
+  content: string;
+}
+
+export interface NewCaptions {
+  /** WebVTT or SubRip (.srt), which is converted. */
+  content: string;
+  /** The name of the language in that language by default. */
+  label?: string | undefined;
+}
+
 export interface Video {
   id: string;
   title: string;
@@ -310,6 +335,9 @@ export interface Video {
   collectionId: string | null;
   externalId: string | null;
   metadata: Record<string, unknown>;
+  /** In order of their start. */
+  chapters: Chapter[];
+  captions: CaptionTrack[];
   durationSeconds: number | null;
   width: number | null;
   height: number | null;
@@ -337,6 +365,8 @@ export interface PlaybackSession {
   manifestUrl: string;
   /** In strict mode: what your app needs to unwrap the keys, in Base64. Otherwise null. */
   keySecret: string | null;
+  /** WebVTT files to add to your player. */
+  captions: (CaptionTrack & { url: string })[];
   expiresAt: string;
 }
 
@@ -396,6 +426,8 @@ export interface NewVideo {
   /** Your own ID for the video, unique in the library. */
   externalId?: string | null | undefined;
   metadata?: Record<string, unknown> | undefined;
+  /** Replaces all chapters. */
+  chapters?: Chapter[] | undefined;
 }
 
 export type VideoChanges = Partial<NewVideo>;

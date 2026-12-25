@@ -295,3 +295,30 @@ When(
 Then("the player appears", async function (this: PlatformWorld) {
   await waitFor("the player to appear", () => this.viewer.showsPlayer(), { timeoutMs: 15_000 });
 });
+
+Given("the viewer is watching a video of 5 minutes with captions", async function (this: PlatformWorld) {
+  const id = await useLesson(this);
+  await this.client.videos.setCaptions(id, "en", {
+    content: "WEBVTT\n\n00:00.000 --> 02:00.000\nFirst part\n\n02:00.000 --> 05:00.000\nSecond part\n",
+  });
+  await watch(this);
+});
+
+When("the viewer turns captions on", async function (this: PlatformWorld) {
+  await this.viewer.inPlayer(
+    () => void document.dispatchEvent(new KeyboardEvent("keydown", { key: "c", cancelable: true })),
+  );
+});
+
+Then(/^the player shows the captions of (that moment|3 minutes)$/, async function (
+  this: PlatformWorld,
+  moment: string,
+) {
+  const text = moment === "that moment" ? "First part" : "Second part";
+  await waitFor(`"${text}"`, () =>
+    this.viewer.inPlayer(
+      (expected) => document.querySelector<HTMLElement>(".captions")?.innerText.trim() === expected,
+      text,
+    ),
+  );
+});

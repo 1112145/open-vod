@@ -35,15 +35,18 @@ Programs should look at `code`; messages may change. [All codes](#error-codes) a
 | Request | Who | |
 | --- | --- | --- |
 | `GET /v1/videos` | Editor | List, newest first. Filters: `status`, `q` (title), `collectionId` (or `none`), `externalId`, `limit` (1–100), `cursor`. Answers `{videos, nextCursor}` |
-| `POST /v1/videos` | Editor | `{title, collectionId?, externalId?, metadata?}` → 201 `{video}` |
+| `POST /v1/videos` | Editor | `{title, collectionId?, externalId?, metadata?, chapters?}` → 201 `{video}`. `chapters` is a list of `{start, title}` with `start` in seconds |
 | `GET /v1/videos/:id` | Editor | `{video}` |
 | `PATCH /v1/videos/:id` | Editor | The same fields as when creating |
+| `PUT /v1/videos/:id/captions/:language` | Editor | `{content, label?}` → `{captions}`. `content` is WebVTT or SubRip, `:language` a tag such as `en` or `pt-BR`. Replaces the captions in that language |
+| `GET /v1/videos/:id/captions/:language` | Editor | `{captions}` with `content` as WebVTT |
+| `DELETE /v1/videos/:id/captions/:language` | Editor | → 204 |
 | `DELETE /v1/videos/:id` | Editor | Playback stops at once → `{id, status}` |
 | `POST /v1/videos/:id/uploads` | Editor | `{filename, fileSize, contentType?}` → 201 `{upload}`. On a video that has a file, this replaces it |
 | `POST /v1/videos/:id/retry` | Editor | Process a failed version again |
 | `POST /v1/videos/:id/repackage` | Editor | Encrypt again with new keys → 202 |
 | `POST /v1/videos/:id/preview` | Editor | `{url, expiresAt}` for the dashboard's preview |
-| `POST /v1/videos/:id/playback-sessions` | Editor, `playback` key | `{viewerId, watermark?, expiresIn?}` → 201 `{session}` with `manifestUrl`, for [native apps](native-apps.md). `keySecret` is set in strict mode |
+| `POST /v1/videos/:id/playback-sessions` | Editor, `playback` key | `{viewerId, watermark?, expiresIn?}` → 201 `{session}` with `manifestUrl`, for [native apps](native-apps.md). `captions` lists the WebVTT files. `keySecret` is set in strict mode |
 | `DELETE /v1/playback-sessions/:id` | Editor | End a session at its next key request → 204 |
 
 `externalId` is your own ID, unique among the videos of the library.
@@ -187,7 +190,7 @@ The player uses these. They need no API key, only the token of a viewer. None of
 
 | Status | Codes |
 | --- | --- |
-| 400 | `invalid_request`, `invalid_origin`, `invalid_url`, `invalid_slug`, `wrong_password`, `invalid_code`, `no_library_role`, `password_too_short`, `password_too_long` |
+| 400 | `invalid_request`, `invalid_captions`, `invalid_origin`, `invalid_url`, `invalid_slug`, `wrong_password`, `invalid_code`, `no_library_role`, `password_too_short`, `password_too_long` |
 | 401 | `unauthenticated`, `invalid_api_key`, `invalid_api_token`, `invalid_credentials`, `sign_in_failed`, `invalid_token`, `token_expired`, `invalid_session`, `session_expired` |
 | 403 | `forbidden`, `origin_not_allowed`, `provider_disabled`, `no_role`, `not_invited`, `email_not_verified`, `video_mismatch`, `viewer_mismatch`, `session_revoked` |
 | 404 | `not_found`, and `<thing>_not_found`, such as `video_not_found` or `upload_not_found` |

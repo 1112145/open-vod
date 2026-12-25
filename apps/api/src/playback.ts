@@ -3,6 +3,7 @@ import {
   createSessionKey,
   generateToken,
   hashToken,
+  listCaptions,
   type LibraryRow,
   type PlaybackSessionRow,
   type QueryExecutor,
@@ -11,7 +12,7 @@ import {
   type VideoRow,
   type VideoVersionRow,
 } from "@open-vod/core";
-import type { PlaybackSession } from "@open-vod/sdk";
+import type { CaptionTrack, PlaybackSession } from "@open-vod/sdk";
 import { ApiError } from "./http.js";
 import type { ApiServices } from "./services.js";
 
@@ -35,6 +36,7 @@ export interface CreatedPlaybackSession {
   keySecret: string | null;
   video: VideoRow;
   version: VideoVersionRow;
+  captions: CaptionTrack[];
 }
 
 /** Finds the version viewers get, or explains why the video cannot be played now. */
@@ -142,6 +144,7 @@ export async function createPlaybackSession(
   params: NewPlaybackSession,
 ): Promise<CreatedPlaybackSession> {
   const { video, version } = await requirePlayableVideo(pool, params.library.id, params.videoId);
+  const captions = await listCaptions(pool, video.id);
   const { token, hash } = generateToken();
   const id = uuidv7();
   const sessionKey = params.library.strict_mode ? createSessionKey(id, masterKey) : null;
@@ -178,11 +181,22 @@ export async function createPlaybackSession(
     );
     return res.rows[0]!;
   });
-  return { row, token, keySecret: sessionKey?.secret ?? null, video, version };
+  return { row, token, keySecret: sessionKey?.secret ?? null, video, version, captions };
 }
 
 export function masterPlaylistUrl(env: AppEnv, videoId: string, token: string): string {
   return `${env.PUBLIC_API_URL}/play/${videoId}/master.m3u8?token=${encodeURIComponent(token)}`;
+}
+
+/** Where a session finds the captions of its video. */
+export function captionUrls(
+  env: AppEnv,
+  { captions, video, token }: CreatedPlaybackSession,
+): (CaptionTrack & { url: string })[] {
+  return captions.map((track) => ({
+    ...track,
+    url: `${env.PUBLIC_API_URL}/play/${video.id}/captions/${track.language}.vtt?token=${encodeURIComponent(token)}`,
+  }));
 }
 
 export function playbackSessionResource(
@@ -198,6 +212,7 @@ export function playbackSessionResource(
     token: session.token,
     manifestUrl: masterPlaylistUrl(env, session.video.id, session.token),
     keySecret: session.keySecret,
+    captions: captionUrls(env, session),
     expiresAt: session.row.expires_at.toISOString(),
   };
 }

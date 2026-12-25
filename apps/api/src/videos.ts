@@ -62,7 +62,8 @@ export async function findVideos(
     `SELECT v.*, l.slug AS library_slug,
        cv.version_row AS current_version,
        lv.version_row AS latest_version,
-       u.upload_row AS open_upload
+       u.upload_row AS open_upload,
+       captions.tracks AS captions
      FROM videos v
      JOIN libraries l ON l.id = v.library_id
      LEFT JOIN LATERAL (
@@ -76,6 +77,13 @@ export async function findVideos(
        SELECT to_jsonb(x) AS upload_row FROM uploads x
        WHERE x.video_id = v.id AND x.status = 'open' LIMIT 1
      ) u ON true
+     CROSS JOIN LATERAL (
+       SELECT COALESCE(
+         jsonb_agg(jsonb_build_object('language', x.language, 'label', x.label) ORDER BY x.language),
+         '[]'::jsonb
+       ) AS tracks
+       FROM video_captions x WHERE x.video_id = v.id
+     ) captions
      WHERE ${conditions.join(" AND ")}
      ORDER BY v.created_at DESC, v.id DESC
      ${limit}`,

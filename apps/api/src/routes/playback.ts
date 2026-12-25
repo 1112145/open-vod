@@ -3,6 +3,7 @@ import {
   contentKeyAad,
   EmbedTokenError,
   type EmbedTokenClaims,
+  findCaptions,
   findLibrary,
   findLibraryBySlug,
   type LibraryRow,
@@ -23,6 +24,7 @@ import { z } from "zod";
 import { clientIp } from "../client-ip.js";
 import { ApiError, notFound, readBody, readIdParam } from "../http.js";
 import {
+  captionUrls,
   countKeyRequest,
   createPlaybackSession,
   HEARTBEAT_SECONDS,
@@ -165,6 +167,7 @@ export function createPlayRoutes(services: ApiServices): {
         previewsUrl: session.version.previews_key
           ? `${env.PUBLIC_API_URL}/play/${session.video.id}/previews.vtt?token=${encodeURIComponent(session.token)}`
           : null,
+        captions: captionUrls(env, session),
         expiresAt: session.row.expires_at.toISOString(),
         viewerId: session.row.viewer_id,
         watermark: session.row.watermark_text,
@@ -173,6 +176,7 @@ export function createPlayRoutes(services: ApiServices): {
         video: {
           id: session.video.id,
           title: session.video.title,
+          chapters: session.video.chapters,
           durationSeconds: session.version.duration_seconds,
           width: session.version.width,
           height: session.version.height,
@@ -306,6 +310,14 @@ export function createPlayRoutes(services: ApiServices): {
       return query ? `${url}?${query}` : url;
     });
     return c.body(vtt, 200, { "Content-Type": "text/vtt; charset=utf-8" });
+  });
+
+  play.get("/:videoId/captions/:file{.+\\.vtt}", async (c) => {
+    const { version } = await findSessionVersion(c);
+    const language = c.req.param("file").slice(0, -".vtt".length);
+    const captions = await findCaptions(pool, version.video_id, language);
+    if (!captions) throw notFound("file");
+    return c.body(captions.content, 200, { "Content-Type": "text/vtt; charset=utf-8" });
   });
 
   play.get("/:videoId/:rendition/index.m3u8", async (c) => {

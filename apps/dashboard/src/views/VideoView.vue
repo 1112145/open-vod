@@ -3,6 +3,8 @@ import type { Collection, Video } from "@open-vod/sdk";
 import { ArrowLeft, Copy } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { RouterLink, useRouter } from "vue-router";
+import CaptionsPanel from "@/components/CaptionsPanel.vue";
+import ChaptersPanel from "@/components/ChaptersPanel.vue";
 import { Button } from "@/components/ui/button";
 import VideoStatus from "@/components/VideoStatus.vue";
 import { errorText, hasCode } from "@/lib/api";
@@ -163,6 +165,9 @@ async function remove(): Promise<void> {
           </div>
           <Button type="submit" :disabled="busy || !isDirty">Save</Button>
         </form>
+
+        <CaptionsPanel :video="video" @changed="reload" />
+        <ChaptersPanel :video="video" @changed="reload" />
 
         <section class="panel p-5">
           <h2 class="font-medium">Source file</h2>

@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { matchLanguage } from "./captions.js";
+import { chapterAt } from "./chapters.js";
 import { createEngine, isIos } from "./engine.js";
 import { pickLanguage } from "./i18n.js";
 import { createResumeStore } from "./resume.js";
@@ -111,6 +113,23 @@ describe("seek previews", () => {
     const vtt = "WEBVTT\n\n01:00:10.000 --> 01:00:14.500\nhttps://m.example.com/s.jpg?a=b#xywh=160,90,160,90\n";
     expect(parsePreviews(vtt)).toEqual([
       { start: 3610, end: 3614.5, url: "https://m.example.com/s.jpg?a=b", x: 160, y: 90, width: 160, height: 90 },
+    ]);
+  });
+});
+
+describe("captions and chapters", () => {
+  it("prefers the exact language and falls back to another variant of it", () => {
+    expect(matchLanguage([null, "pt"], ["en", "pt-BR", "pt"])).toBe("pt");
+    expect(matchLanguage(["ja", "pt"], ["en", "pt-BR"])).toBe("pt-BR");
+    expect(matchLanguage(["ja"], ["en"])).toBeNull();
+  });
+  it("finds the chapter of a moment", () => {
+    const chapters = [{ start: 5, title: "A" }, { start: 10, title: "B" }];
+    expect([0, 5, 9.9, 10].map((seconds) => chapterAt(chapters, seconds)?.title)).toEqual([
+      undefined,
+      "A",
+      "A",
+      "B",
     ]);
   });
 });

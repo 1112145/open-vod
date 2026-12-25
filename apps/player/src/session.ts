@@ -1,3 +1,6 @@
+import type { CaptionSource } from "./captions.js";
+import type { Chapter } from "./chapters.js";
+
 /** What the page was asked to show, read from its address. */
 export interface EmbedRequest {
   library: string;
@@ -29,6 +32,7 @@ export interface PlaySession {
   keySecret: string | null;
   /** WebVTT that maps times to small pictures, or null while there are none. */
   previewsUrl: string | null;
+  captions: CaptionSource[];
   expiresAt: string;
   viewerId: string;
   watermark: string | null;
@@ -38,6 +42,7 @@ export interface PlaySession {
     id: string;
     title: string;
     durationSeconds: number | null;
+    chapters: Chapter[];
     posterUrl: { webp: string; jpeg: string } | null;
   };
 }

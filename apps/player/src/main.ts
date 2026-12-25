@@ -115,6 +115,8 @@ function startPlayer(request: EmbedRequest, session: PlaySession, messages: Mess
     duration,
     startAt,
     previewsUrl: session.previewsUrl,
+    captions: session.captions,
+    chapters: session.video.chapters,
     allowBareVideo: !session.watermark,
     onPlay: play,
     onSeek: seek,

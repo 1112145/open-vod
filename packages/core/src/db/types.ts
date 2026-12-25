@@ -153,6 +153,7 @@ export interface VideoRow {
   error_code: string | null;
   error_message: string | null;
   metadata: Record<string, unknown>;
+  chapters: { start: number; title: string }[];
   deleted_at: Date | null;
   purged_at: Date | null;
   cdn_purge_due: boolean;
