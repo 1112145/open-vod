@@ -1,6 +1,6 @@
 # API guide
 
-Base address: `PUBLIC_API_URL`, for example `https://api.vod.example.com`. Bodies are JSON, times are ISO 8601 in UTC, IDs are UUIDs. The API may still change before 1.0.
+Base address: `PUBLIC_API_URL`, for example `https://api.vod.example.com`. Bodies are JSON, times are ISO 8601 in UTC, IDs are UUIDs. [Versions and stability](stability.md) says what will not change.
 
 [The reference](api-reference.md) lists every request and type. It is generated from the code, like the OpenAPI 3.1 document for your own tools: [`openapi.json`](openapi.json), or `GET /v1/openapi.json` of your instance. In JavaScript, [`packages/sdk-js`](../packages/sdk-js) has a typed method for each request.
 
@@ -28,7 +28,7 @@ People work in the libraries they have a role in. The dashboard names one in the
 { "error": { "code": "video_not_found", "message": "…" } }
 ```
 
-Programs should look at `code`; messages may change. [All codes](#error-codes) are at the end.
+Programs should look at `code`; messages may change and new codes may appear. [All codes](#error-codes) are at the end.
 
 ## Videos
 
@@ -122,8 +122,11 @@ Editors and API keys with full access manage videos, uploads and collections. AP
 | 403 | `forbidden`, `origin_not_allowed`, `provider_disabled`, `no_role`, `not_invited`, `email_not_verified`, `video_mismatch`, `viewer_mismatch`, `session_revoked` |
 | 404 | `not_found`, and `<thing>_not_found`, such as `video_not_found` or `upload_not_found` |
 | 405 | `audit_log_read_only` |
-| 409 | `mail_not_configured`, `two_factor_enabled`, `two_factor_not_set_up`, `two_factor_required`, `external_id_taken`, `video_processing`, `video_not_ready`, `video_failed`, `upload_in_progress`, `upload_not_open`, `upload_incomplete`, `nothing_to_retry`, `nothing_to_repackage`, `name_taken`, `invalid_parent`, `collection_not_empty`, `slug_taken`, `library_not_empty`, `last_library`, `too_many_embed_secrets`, `embed_secret_id_taken`, `last_embed_secret`, `email_taken`, `last_owner`, `role_managed_by_provider`, `no_password` |
-| 410 | `invalid_link` |
+| 409 | `mail_not_configured`, `two_factor_enabled`, `two_factor_not_set_up`, `two_factor_required`, `external_id_taken`, `video_processing`, `video_not_ready`, `video_failed`, `upload_in_progress`, `upload_not_open`, `upload_incomplete`, `nothing_to_retry`, `nothing_to_repackage`, `name_taken`, `invalid_parent`, `collection_not_empty`, `slug_taken`, `library_not_empty`, `last_library`, `too_many_embed_secrets`, `embed_secret_id_taken`, `last_embed_secret`, `embed_secret_not_found`, `email_taken`, `last_owner`, `role_managed_by_provider`, `no_password`, `wrong_offset` (TUS) |
+| 410 | `invalid_link`, `upload_not_open` (TUS) |
+| 412 | `unsupported_version` (TUS) |
 | 413 | `request_too_large`, `file_too_large` |
+| 415 | `invalid_request` (TUS) |
+| 423 | `upload_locked` (TUS) |
 | 429 | `too_many_attempts`, `too_many_key_requests`, `too_many_sessions` |
 | 500 | `internal_error` |

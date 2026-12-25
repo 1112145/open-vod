@@ -118,7 +118,8 @@ When("an admin retries processing", async function (this: LifecycleWorld) {
 });
 
 When("the video is deleted", async function (this: LifecycleWorld) {
-  this.observedStatus = (await this.client.videos.remove(this.currentVideoId!)).status;
+  await this.client.videos.remove(this.currentVideoId!);
+  this.observedStatus = "deleted";
   assert.equal((await findVideo(this, this.currentVideoId!)).status, "deleted");
 });
 

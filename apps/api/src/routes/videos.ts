@@ -185,7 +185,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
           console.warn("Could not abort the upload of a deleted video:", error);
         });
     }
-    return c.json({ id, status: "deleted" });
+    return c.body(null, 204);
   });
 
   routes.get("/:id/captions/:language", async (c) => {
@@ -272,7 +272,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
       if (!video) throw notFound("video");
       await retryProcessing(tx, boss, video, JOB_PRIORITIES.interactive);
     });
-    return c.json({ video: await readVideo(library.id, id) });
+    return c.json({ video: await readVideo(library.id, id) }, 202);
   });
 
   routes.post("/:id/repackage", async (c) => {

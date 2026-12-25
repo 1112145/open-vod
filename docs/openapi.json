@@ -425,15 +425,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Done",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DeletedVideo"
-                }
-              }
-            }
+          "204": {
+            "description": "Done"
           },
           "default": {
             "description": "Refused",
@@ -775,7 +768,7 @@
           }
         ],
         "responses": {
-          "200": {
+          "202": {
             "description": "Done",
             "content": {
               "application/json": {
@@ -1998,60 +1991,6 @@
         },
         "x-access": "owner",
         "x-sdk-returns": "library"
-      }
-    },
-    "/v1/library/embed-secret": {
-      "get": {
-        "operationId": "library.embedSecret",
-        "tags": [
-          "Library"
-        ],
-        "summary": "Get the newest embed secret",
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Done",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "embedSecret": {
-                      "$ref": "#/components/schemas/EmbedSecret"
-                    }
-                  },
-                  "required": [
-                    "embedSecret"
-                  ]
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Refused",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "$ref": "#/components/schemas/ErrorInfo"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
-                }
-              }
-            }
-          }
-        },
-        "x-access": "owner",
-        "x-sdk-returns": "embedSecret"
       }
     },
     "/v1/library/embed-secrets": {
@@ -5752,23 +5691,6 @@
           "views",
           "watchedSeconds",
           "loadedBytes"
-        ]
-      },
-      "DeletedVideo": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "status": {
-            "type": "string",
-            "const": "deleted"
-          }
-        },
-        "required": [
-          "id",
-          "status"
         ]
       },
       "DeliveryFilter": {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { Given, Then, When } from "@cucumber/cucumber";
-import type { Library, OpenVodClient, RenditionName } from "@open-vod/sdk";
+import type { EmbedSecret, Library, OpenVodClient, RenditionName } from "@open-vod/sdk";
 import type { Locator } from "playwright";
 import { clientFor, ensureInstance, openDashboard, signInAs } from "../../support/accounts.js";
 import type { HttpSession } from "../../support/http-session.js";
@@ -43,9 +43,10 @@ Then(
     const added = clientFor(this, await sessionOf(this), (this.result as Library).slug);
     assert.deepEqual((await added.videos.list()).videos, []);
     assert.deepEqual((await added.library.get()).allowedOrigins, []);
-    const { secret } = await added.library.embedSecret();
+    const [{ secret }] = (await added.library.embedSecrets()) as [EmbedSecret];
     assert.ok(secret.length >= 32);
-    assert.notEqual(secret, (await (await person(this)).library.embedSecret()).secret);
+    const others = await (await person(this)).library.embedSecrets();
+    assert.ok(others.every((other) => other.secret !== secret));
   },
 );
 

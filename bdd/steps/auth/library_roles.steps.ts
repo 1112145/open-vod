@@ -93,7 +93,7 @@ Then("not those of library {string}", async function (this: LibraryRolesWorld, n
   await client.videos.create({ title: "Mine" });
   const refused = { status: 403, code: "forbidden" };
   await assert.rejects(client.library.update({ watermarkEnabled: true }), refused);
-  await assert.rejects(client.library.embedSecret(), refused);
+  await assert.rejects(client.library.embedSecrets(), refused);
   await assert.rejects(client.apiKeys.create({ name: "LMS", scope: "full" }), refused);
 });
 

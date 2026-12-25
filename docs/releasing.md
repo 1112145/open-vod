@@ -10,8 +10,9 @@ Pull requests that change a Dockerfile, the dependencies or the workflow build t
 2. The workflow [Devices](../.github/workflows/devices.yml) is green, and someone [checked](compatibility.md#checking-a-device-by-hand) an iPhone and an Android phone by hand.
 3. The storage tests ran against [R2 and S3](development.md#storage-tests-against-the-cloud).
 4. The quickstart takes less than five minutes on a machine that never had open-vod.
-5. [`CHANGELOG.md`](../CHANGELOG.md) has the version, the date and what operators must do.
-6. `version` in every `package.json` and in `apps/api/src/version.ts` is the new one, and `pnpm generate` ran.
+5. Nothing breaks what [Versions and stability](stability.md) promises. CI compares the API with the last 1.x release; look at the rest yourself.
+6. [`CHANGELOG.md`](../CHANGELOG.md) has the version, the date and what operators must do.
+7. `version` in every `package.json` and in `apps/api/src/version.ts` is the new one, and `pnpm generate` ran.
 
 ## The tag
 

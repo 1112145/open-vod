@@ -62,7 +62,7 @@ Delete a video.
 Playback stops at once. The files are removed later.
 
 - Who: Editors, API keys with full access
-- Answer: 200, [DeletedVideo](#deletedvideo)
+- Answer: 204
 - SDK: `client.videos.remove()`
 
 ### `GET /v1/videos/{id}/captions/{language}`
@@ -104,7 +104,7 @@ Have the server fetch the file from an address, instead of an upload.
 Run the processing stage that failed again.
 
 - Who: Editors, API keys with full access
-- Answer: 200, { video: [Video](#video) }
+- Answer: 202, { video: [Video](#video) }
 - SDK: `client.videos.retry()`
 
 ### `POST /v1/videos/{id}/repackage`
@@ -287,14 +287,6 @@ Remove the logo.
 - Who: Signed-in owners
 - Answer: 200, { library: [Library](#library) }
 - SDK: `client.library.removeLogo()`
-
-### `GET /v1/library/embed-secret`
-
-Get the newest embed secret.
-
-- Who: Signed-in owners
-- Answer: 200, { embedSecret: [EmbedSecret](#embedsecret) }
-- SDK: `client.library.embedSecret()`
 
 ### `GET /v1/library/embed-secrets`
 
@@ -997,13 +989,6 @@ Get the logo of a library.
 | `views` | integer | Sessions that started to play. |
 | `watchedSeconds` | number | Playing time, without the pauses. |
 | `loadedBytes` | number | Video data that players loaded. |
-
-### DeletedVideo
-
-| Property | Type | |
-| --- | --- | --- |
-| `id` | UUID |  |
-| `status` | `"deleted"` |  |
 
 ### DeliveryFilter
 

@@ -2,6 +2,11 @@
 
 Notable changes for people who run or embed open-vod.
 
+## 1.0.0 (unreleased)
+
+- **Stable:** the API, webhooks, embedding, SDK, command line and settings stay compatible within 1.x. [Versions and stability](docs/stability.md) has the details.
+- **Changed in the API:** `DELETE /v1/videos/{id}` answers 204 without a body, and `POST /v1/videos/{id}/retry` answers 202. `GET /v1/library/embed-secret` is gone; use `GET /v1/library/embed-secrets`, which lists them all.
+
 ## 0.4.0 (unreleased)
 
 - **Analytics:** views, watch time and amount of data for each video and day, in the dashboard and the API. Views of the last 90 days are taken over; watch time and data are counted from this version on.

@@ -109,4 +109,4 @@ These workers encode with [NVENC](self-hosting.md#nvidia-graphics-cards) and ask
 
 ## Monitoring
 
-`/metrics` has no password, so the ingress does not pass it on. Prometheus reads it inside the cluster, from port 3000 of the API and port 3001 of the workers. [Monitoring](monitoring.md) explains what is in it. Annotations for Prometheus go into `api.podAnnotations` and `worker.podAnnotations`.
+`/metrics` has no password, so the ingress does not pass it on. Prometheus reads it inside the cluster, from port 3000 of the API, which reports the jobs of the workers too. [Monitoring](monitoring.md) explains what is in it. Annotations for Prometheus go into `api.podAnnotations`.

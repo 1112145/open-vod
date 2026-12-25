@@ -158,20 +158,6 @@ export function createLibraryRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   routes.delete("/logo", (c) => changeLogo(c, null));
 
   // Whoever has this secret can give anyone access to any video, so only owners may read it.
-  routes.get("/embed-secret", async (c) => {
-    const library = await requireLibrary(c, pool, "read", "embed_secret");
-    const current = unwrapEmbedSecrets(library, masterKey).at(-1);
-    if (!current) {
-      throw new ApiError(404, "embed_secret_not_found", "This library has no embed secret");
-    }
-    await auditRequest(services, c, pool, {
-      action: "embed_secret_shown",
-      library,
-      target: { name: current.kid },
-    });
-    return c.json({ embedSecret: current }, 200, { "Cache-Control": "no-store" });
-  });
-
   routes.get("/embed-secrets", async (c) => {
     const library = await requireLibrary(c, pool, "read", "embed_secret");
     const embedSecrets = unwrapEmbedSecrets(library, masterKey);

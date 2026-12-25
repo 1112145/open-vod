@@ -78,7 +78,6 @@ export const operations: Record<string, Record<string, Operation>> = {
       summary: "Delete a video",
       description: "Playback stops at once. The files are removed later.",
       access: "editor",
-      answer: s.DeletedVideo,
     },
     captions: {
       method: "get",
@@ -115,6 +114,7 @@ export const operations: Record<string, Record<string, Operation>> = {
       path: "/v1/videos/{id}/retry",
       summary: "Run the processing stage that failed again",
       access: "editor",
+      status: 202,
       ...one("video", s.Video),
     },
     repackage: {
@@ -269,13 +269,6 @@ export const operations: Record<string, Record<string, Operation>> = {
       summary: "Remove the logo",
       access: "owner",
       ...one("library", s.Library),
-    },
-    embedSecret: {
-      method: "get",
-      path: "/v1/library/embed-secret",
-      summary: "Get the newest embed secret",
-      access: "owner",
-      ...one("embedSecret", s.EmbedSecret),
     },
     embedSecrets: {
       method: "get",

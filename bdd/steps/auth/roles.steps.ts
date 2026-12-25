@@ -53,7 +53,7 @@ const ACTIONS: Record<string, (client: OpenVodClient) => Promise<unknown>> = {
   "create an API key": (client) => client.apiKeys.create({ name: "LMS", scope: "full" }),
   "change the allowed origins of the library": (client) =>
     client.library.update({ allowedOrigins: ["https://learn.example.com"] }),
-  "read the embed secret": (client) => client.library.embedSecret(),
+  "read the embed secret": (client) => client.library.embedSecrets(),
   "add a user": (client) => client.users.invite({ email: "new@example.com", role: "editor" }),
 };
 

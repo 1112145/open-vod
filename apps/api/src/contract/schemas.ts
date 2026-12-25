@@ -664,9 +664,6 @@ export const VideoFilter = z
 export const VideoPage = z
   .object({ videos: z.array(Video), nextCursor })
   .meta({ id: "VideoPage" });
-export const DeletedVideo = z
-  .object({ id, status: z.literal("deleted") })
-  .meta({ id: "DeletedVideo" });
 
 // --- Playback ---
 

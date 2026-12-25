@@ -19,6 +19,7 @@
 - [Webhooks](webhooks.md): tell your server when a video is ready
 - [API guide](api.md): sign in, upload and handle errors
 - [API reference](api-reference.md): every request and type, also as [OpenAPI](openapi.json)
+- [Versions and stability](stability.md): what will not change, and how things go away
 - [Browsers and devices](compatibility.md)
 
 **Know it**

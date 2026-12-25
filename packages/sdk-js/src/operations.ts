@@ -11,7 +11,6 @@ import type {
   CollectionChanges,
   Credentials,
   CurrentPassword,
-  DeletedVideo,
   DeliveryFilter,
   EmbedSecret,
   InstanceChanges,
@@ -79,7 +78,7 @@ export function createOperations(request: SendRequest) {
       /** Change what is said about a video. */
       update: async (id: string, body: VideoChanges) => (await request<{ video: Video }>("PATCH", `/v1/videos/${encodeURIComponent(id)}`, { body })).video,
       /** Delete a video. Playback stops at once. The files are removed later. */
-      remove: (id: string) => request<DeletedVideo>("DELETE", `/v1/videos/${encodeURIComponent(id)}`),
+      remove: (id: string) => request<void>("DELETE", `/v1/videos/${encodeURIComponent(id)}`),
       /** Get the captions in a language. */
       captions: async (id: string, language: string) => (await request<{ captions: Captions }>("GET", `/v1/videos/${encodeURIComponent(id)}/captions/${encodeURIComponent(language)}`)).captions,
       /** Add captions in a language, or replace them. */
@@ -140,8 +139,6 @@ export function createOperations(request: SendRequest) {
       setLogo: async (body: Blob) => (await request<{ library: Library }>("PUT", "/v1/library/logo", { body })).library,
       /** Remove the logo. */
       removeLogo: async () => (await request<{ library: Library }>("DELETE", "/v1/library/logo")).library,
-      /** Get the newest embed secret. */
-      embedSecret: async () => (await request<{ embedSecret: EmbedSecret }>("GET", "/v1/library/embed-secret")).embedSecret,
       /** List the embed secrets, oldest first. Tokens signed with any of them are accepted. */
       embedSecrets: async () => (await request<{ embedSecrets: EmbedSecret[] }>("GET", "/v1/library/embed-secrets")).embedSecrets,
       /** Add an embed secret. A library has at most two. */

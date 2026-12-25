@@ -148,11 +148,6 @@ export interface DailyStats {
   loadedBytes: number;
 }
 
-export interface DeletedVideo {
-  id: string;
-  status: "deleted";
-}
-
 export interface DeliveryFilter {
   limit?: number | undefined;
 }

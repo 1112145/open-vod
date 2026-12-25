@@ -1,3 +1,4 @@
+import { globSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
@@ -27,6 +28,25 @@ describe("the contract of the API", () => {
       .flatMap((group) => Object.values(group))
       .map(({ method, path }) => `${method.toUpperCase()} ${path}`);
     expect([...new Set(routes)].sort()).toEqual(described.sort());
+  });
+
+  it("has every error code in the API guide", async () => {
+    const guide = await readFile(new URL("../../../docs/api.md", import.meta.url), "utf8");
+    const documented = new Set(
+      [...guide.matchAll(/^\| (\d{3}) \| (.*) \|$/gm)].flatMap(([, status, codes]) =>
+        [...codes!.matchAll(/`(\w+)`/g)].map(([, code]) => `${status} ${code}`),
+      ),
+    );
+    const thrown = new Set<string>();
+    for (const file of globSync(`${import.meta.dirname}/../src/**/*.ts`)) {
+      const source = await readFile(file, "utf8");
+      for (const [, status, code] of source.matchAll(/new ApiError\(\s*(\d{3}),\s*"(\w+)"/g)) {
+        // The guide describes these with one pattern.
+        if (status !== "404") thrown.add(`${status} ${code}`);
+      }
+    }
+    expect(thrown.size).toBeGreaterThan(30);
+    expect([...thrown].filter((code) => !documented.has(code))).toEqual([]);
   });
 
   it("is what the documentation and the SDK were generated from", async () => {
