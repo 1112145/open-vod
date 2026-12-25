@@ -8,7 +8,7 @@ import { waitFor } from "../../support/wait.js";
 import type { OpenVodWorld } from "../world.js";
 
 interface ImportWorld extends OpenVodWorld {
-  site?: FileSite;
+  fileSite?: FileSite;
   address: string;
 }
 
@@ -20,7 +20,7 @@ const MODES: Record<string, FileSite["mode"]> = {
 };
 
 After(async function (this: ImportWorld) {
-  await this.site?.close();
+  await this.fileSite?.close();
 });
 
 Given(
@@ -31,8 +31,8 @@ Given(
       return;
     }
     const clip = await makeClip({ width: 640, height: 360, seconds: 10 });
-    this.site = await startFileSite(clip, MODES[answers]!);
-    this.address = this.site.url;
+    this.fileSite = await startFileSite(clip, MODES[answers]!);
+    this.address = this.fileSite.url;
   },
 );
 
@@ -72,7 +72,7 @@ Then("its source is in the private bucket", async function (this: ImportWorld) {
      WHERE video_id = $1 AND source_key = $2`,
     [id, key],
   );
-  assert.deepEqual([Number(res.rows[0]?.size), res.rows[0]?.type], [this.site!.size, "video/mp4"]);
+  assert.deepEqual([Number(res.rows[0]?.size), res.rows[0]?.type], [this.fileSite!.size, "video/mp4"]);
 });
 
 Then("the address is no longer stored", async function (this: ImportWorld) {
@@ -84,7 +84,7 @@ Then("the address is no longer stored", async function (this: ImportWorld) {
 });
 
 Then("the site sent no byte twice", function (this: ImportWorld) {
-  assert.equal(this.site!.sent, this.site!.size);
+  assert.equal(this.fileSite!.sent, this.fileSite!.size);
 });
 
 Then("the video fails with error {string}", async function (this: ImportWorld, code: string) {
@@ -100,7 +100,7 @@ Then("the video fails with error {string}", async function (this: ImportWorld, c
 When(
   "the site has the file again and I try processing again",
   async function (this: ImportWorld) {
-    this.site!.mode = "ok";
+    this.fileSite!.mode = "ok";
     await this.client.videos.retry(this.videoId("Lesson one"));
   },
 );
