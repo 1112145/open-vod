@@ -249,6 +249,12 @@ export interface PlaybackSessionRow {
   last_seen_at: Date;
   key_window_started_at: Date;
   key_window_count: number;
+  /** Someone who tries a video in the dashboard. It does not count. */
+  is_preview: boolean;
+  /** When it got its first key. */
+  viewed_at: Date | null;
+  watched_seconds: number;
+  loaded_bytes: number;
   expires_at: Date;
   revoked_at: Date | null;
   created_at: Date;

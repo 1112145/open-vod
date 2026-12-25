@@ -25,6 +25,7 @@ export interface NewPlaybackSession {
   origin: string | null;
   /** Whether the player will report that it is still open. */
   heartbeat: boolean;
+  isPreview: boolean;
   ipAddress: string | null;
   userAgent: string | null;
 }
@@ -160,8 +161,8 @@ export async function createPlaybackSession(
     const res = await tx.query<PlaybackSessionRow>(
       `INSERT INTO playback_sessions
          (id, library_id, video_id, video_version_id, viewer_id, token_hash, watermark_text, origin,
-          ip_address, user_agent, expires_at, heartbeat, session_key_wrapped)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+          ip_address, user_agent, expires_at, heartbeat, session_key_wrapped, is_preview)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
        RETURNING *`,
       [
         id,
@@ -177,6 +178,7 @@ export async function createPlaybackSession(
         params.expiresAt,
         params.heartbeat,
         sessionKey?.wrapped ?? null,
+        params.isPreview,
       ],
     );
     return res.rows[0]!;

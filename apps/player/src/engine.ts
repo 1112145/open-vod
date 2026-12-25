@@ -22,6 +22,8 @@ export interface Engine {
   recover(): void;
   /** The session was extended, and with it the signature of the segments. */
   renew(): void;
+  /** How much of the video was loaded so far, or null when the browser does not tell. */
+  loadedBytes(): number | null;
   /** Stops for good: nothing can be played after it. */
   stop(): void;
 }
@@ -109,6 +111,7 @@ function createHlsJsEngine(
   let started = false;
   let startPosition = 0;
   let mediaRecoveries = 0;
+  let loadedBytes = 0;
 
   const engine: Engine = {
     name: "hls.js",
@@ -130,6 +133,7 @@ function createHlsJsEngine(
     },
     // The loader takes the new signature from the session.
     renew: () => undefined,
+    loadedBytes: () => loadedBytes,
     stop: () => hls.destroy(),
   };
 
@@ -139,6 +143,9 @@ function createHlsJsEngine(
       .sort((a, b) => b.height - a.height);
     callbacks.onQualities(engine.qualities);
     if (started) hls.startLoad(video.currentTime || startPosition);
+  });
+  hls.on(Hls.Events.FRAG_LOADED, (_event, { frag }) => {
+    loadedBytes += frag.stats.loaded;
   });
   hls.on(Hls.Events.FRAG_BUFFERED, () => {
     mediaRecoveries = 0;
@@ -211,6 +218,7 @@ function createNativeEngine(
     renew: () => {
       if (started && session.segmentQuery && !video.ended) reload(!video.paused);
     },
+    loadedBytes: () => null,
     stop: () => {
       video.removeAttribute("src");
       video.load();

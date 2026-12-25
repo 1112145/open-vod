@@ -134,6 +134,15 @@ export const operations: Record<string, Record<string, Operation>> = {
       status: 201,
       ...one("session", s.PlaybackSession),
     },
+    analytics: {
+      method: "get",
+      path: "/v1/videos/{id}/analytics",
+      summary: "Get views, watch time and data of a video, for each day",
+      description: "At most 366 days at once.",
+      access: "editor",
+      query: s.AnalyticsFilter,
+      ...one("analytics", s.VideoAnalytics),
+    },
     preview: {
       method: "post",
       path: "/v1/videos/{id}/preview",
@@ -333,6 +342,15 @@ export const operations: Record<string, Record<string, Operation>> = {
       access: "owner",
       query: s.DeliveryFilter,
       ...one("deliveries", z.array(s.WebhookDelivery)),
+    },
+    analytics: {
+      method: "get",
+      path: "/v1/library/analytics",
+      summary: "Get views, watch time and data of all videos, for each day",
+      description: "At most 366 days at once.",
+      access: "editor",
+      query: s.LibraryAnalyticsFilter,
+      ...one("analytics", s.LibraryAnalytics),
     },
   },
 
@@ -658,6 +676,15 @@ export const operations: Record<string, Record<string, Operation>> = {
       access: "viewer",
       body: s.PlayerHeartbeat,
       answer: z.object({ status: z.literal("ok") }),
+    },
+    progress: {
+      method: "post",
+      path: "/play/sessions/progress",
+      summary: "Report how much was watched so far, for the analytics",
+      description:
+        "Totals of the session, so a lost report does no harm. The body may be sent as text.",
+      access: "viewer",
+      body: s.PlayerProgress,
     },
     end: {
       method: "post",

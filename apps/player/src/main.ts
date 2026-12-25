@@ -2,6 +2,7 @@ import "./style.css";
 import { HostBridge } from "./bridge.js";
 import { createEngine, type EngineCallbacks } from "./engine.js";
 import { type Messages, pickLanguage } from "./i18n.js";
+import { reportProgress } from "./progress.js";
 import { createResumeStore, trackPosition } from "./resume.js";
 import { createUnwrapKey } from "./loader.js";
 import {
@@ -152,6 +153,8 @@ function startPlayer(request: EmbedRequest, session: PlaySession, messages: Mess
     engine.stop();
     reportError(code, messages, code === "too_many_sessions" ? () => location.reload() : undefined);
   });
+
+  reportProgress({ apiUrl, session, video, loadedBytes: () => engine.loadedBytes() });
 
   const time = () => ({
     seconds: video.currentTime,

@@ -17,6 +17,7 @@ curl -X POST https://api.vod.example.com/v1/videos/VIDEO_ID/playback-sessions \
 {
   "session": {
     "id": "0197a3c2-…",
+    "token": "…",
     "manifestUrl": "https://api.vod.example.com/play/…/master.m3u8?token=…",
     "keySecret": null,
     "captions": [{ "language": "en", "label": "English", "url": "https://api.vod.example.com/play/…/captions/en.vtt?token=…" }],
@@ -30,6 +31,15 @@ curl -X POST https://api.vod.example.com/v1/videos/VIDEO_ID/playback-sessions \
 - **The watermark is up to your app.** System players do not know it. Draw `watermark` in a view above the player, and move it now and then.
 - **Captions are WebVTT files next to the stream**, not inside the manifest. With Media3, add each one as a `SubtitleConfiguration` of the media item. AVPlayer has no way to add files, so draw them in your own view.
 - **When the viewer closes the video**, your server can end the session with `DELETE /v1/playback-sessions/:id`. That matters when the library limits how many players one viewer may have open.
+
+- **For the [analytics](admin-guide.md#analytics)**, a view counts by itself when the player loads its first key. Only your app knows the watch time. Send the totals of the session every 30 seconds, at a pause and at the end:
+
+  ```sh
+  curl -X POST https://api.vod.example.com/play/sessions/progress \
+    -d '{"sessionToken": "…", "video": "VIDEO_ID", "watchedSeconds": 95.5, "loadedBytes": null, "height": 720}'
+  ```
+
+  `sessionToken` is `token` in the answer above. `loadedBytes` is what the player loaded. With `null`, open-vod estimates it from the `height` of the picture.
 
 The examples below are not part of the automated tests. What the tests do check is that FFmpeg, which reads HLS like these players, plays `manifestUrl`.
 

@@ -124,6 +124,21 @@ Let a viewer play a video in a native app or another player.
 - Answer: 201, { session: [PlaybackSession](#playbacksession) }
 - SDK: `client.videos.createPlaybackSession()`
 
+### `GET /v1/videos/{id}/analytics`
+
+Get views, watch time and data of a video, for each day.
+
+At most 366 days at once.
+
+- Who: Editors, API keys with full access
+- Answer: 200, { analytics: [VideoAnalytics](#videoanalytics) }
+- SDK: `client.videos.analytics()`
+
+| Query | Type | |
+| --- | --- | --- |
+| `from` (optional) | string | A day in UTC. 29 days before `to` when left out. |
+| `to` (optional) | string | Included. Today when left out. |
+
 ### `POST /v1/videos/{id}/preview`
 
 Get an address for the dashboard's preview.
@@ -362,6 +377,23 @@ They are kept for 30 days.
 | Query | Type | |
 | --- | --- | --- |
 | `limit` (optional) | integer | 1 to 100. `20` by default. |
+
+### `GET /v1/library/analytics`
+
+Get views, watch time and data of all videos, for each day.
+
+At most 366 days at once.
+
+- Who: Editors, API keys with full access
+- Answer: 200, { analytics: [LibraryAnalytics](#libraryanalytics) }
+- SDK: `client.library.analytics()`
+
+| Query | Type | |
+| --- | --- | --- |
+| `from` (optional) | string | A day in UTC. 29 days before `to` when left out. |
+| `to` (optional) | string | Included. Today when left out. |
+| `sort` (optional) | `views`, `watchedSeconds`, `loadedBytes` | Which videos come first. `views` by default. |
+| `limit` (optional) | integer | How many videos. 1 to 100. `20` by default. |
 
 ## Libraries
 
@@ -743,6 +775,16 @@ Every `heartbeatSeconds`, when the session has that.
 - Body: [PlayerHeartbeat](#playerheartbeat)
 - Answer: 200, { status: `"ok"` }
 
+### `POST /play/sessions/progress`
+
+Report how much was watched so far, for the analytics.
+
+Totals of the session, so a lost report does no harm. The body may be sent as text.
+
+- Who: Viewers, with a token
+- Body: [PlayerProgress](#playerprogress)
+- Answer: 204
+
 ### `POST /play/sessions/end`
 
 Report that the player was closed.
@@ -832,6 +874,13 @@ Get the logo of a library.
 - Answer: 200, `image/*`
 
 ## Types
+
+### AnalyticsFilter
+
+| Property | Type | |
+| --- | --- | --- |
+| `from` (optional) | string | A day in UTC. 29 days before `to` when left out. |
+| `to` (optional) | string | Included. Today when left out. |
 
 ### ApiKey
 
@@ -940,6 +989,15 @@ Get the logo of a library.
 | --- | --- | --- |
 | `currentPassword` | string | At most 1000 characters. |
 
+### DailyStats
+
+| Property | Type | |
+| --- | --- | --- |
+| `day` | string |  |
+| `views` | integer | Sessions that started to play. |
+| `watchedSeconds` | number | Playing time, without the pauses. |
+| `loadedBytes` | number | Video data that players loaded. |
+
 ### DeletedVideo
 
 | Property | Type | |
@@ -1014,6 +1072,25 @@ Get the logo of a library.
 | `logoUrl` | string or null |  |
 | `createdAt` | time |  |
 | `updatedAt` | time |  |
+
+### LibraryAnalytics
+
+| Property | Type | |
+| --- | --- | --- |
+| `from` | string |  |
+| `to` | string |  |
+| `totals` | [WatchStats](#watchstats) | Deleted videos are included. |
+| `days` | list of [DailyStats](#dailystats) |  |
+| `videos` | list of [VideoStats](#videostats) | Those with the highest numbers. |
+
+### LibraryAnalyticsFilter
+
+| Property | Type | |
+| --- | --- | --- |
+| `from` (optional) | string | A day in UTC. 29 days before `to` when left out. |
+| `to` (optional) | string | Included. Today when left out. |
+| `sort` (optional) | `views`, `watchedSeconds`, `loadedBytes` | Which videos come first. `views` by default. |
+| `limit` (optional) | integer | How many videos. 1 to 100. `20` by default. |
 
 ### LibraryChanges
 
@@ -1195,6 +1272,16 @@ object of [LibraryRole](#libraryrole)
 | --- | --- | --- |
 | `sessionToken` | string | 1 to 200 characters. |
 | `video` | UUID |  |
+
+### PlayerProgress
+
+| Property | Type | |
+| --- | --- | --- |
+| `sessionToken` | string | 1 to 200 characters. |
+| `video` | UUID |  |
+| `watchedSeconds` | number | How long the video has played in this session, without the pauses. |
+| `loadedBytes` | number or null | How much of the video was loaded in this session, or null for an estimate. |
+| `height` | integer or null | The height of the picture on screen. It makes the estimate better. |
 
 ### PlayerSession
 
@@ -1409,6 +1496,15 @@ The ticket of a sign-in that asks for it, or else the current password.
 | `createdAt` | time |  |
 | `updatedAt` | time |  |
 
+### VideoAnalytics
+
+| Property | Type | |
+| --- | --- | --- |
+| `from` | string |  |
+| `to` | string |  |
+| `totals` | [WatchStats](#watchstats) |  |
+| `days` | list of [DailyStats](#dailystats) |  |
+
 ### VideoChanges
 
 | Property | Type | |
@@ -1444,6 +1540,16 @@ The ticket of a sign-in that asks for it, or else the current password.
 | `videos` | list of [Video](#video) |  |
 | `nextCursor` | string or null | Pass it as `cursor` to get the next page. Null on the last one. |
 
+### VideoStats
+
+| Property | Type | |
+| --- | --- | --- |
+| `id` | UUID |  |
+| `title` | string |  |
+| `views` | integer | Sessions that started to play. |
+| `watchedSeconds` | number | Playing time, without the pauses. |
+| `loadedBytes` | number | Video data that players loaded. |
+
 ### VideoStatus
 
 `created`, `uploading`, `uploaded`, `processing`, `ready`, `failed`, `deleted`
@@ -1458,6 +1564,14 @@ The ticket of a sign-in that asks for it, or else the current password.
 | `error` | [ErrorInfo](#errorinfo) or null |  |
 | `createdAt` | time |  |
 | `readyAt` | time or null |  |
+
+### WatchStats
+
+| Property | Type | |
+| --- | --- | --- |
+| `views` | integer | Sessions that started to play. |
+| `watchedSeconds` | number | Playing time, without the pauses. |
+| `loadedBytes` | number | Video data that players loaded. |
 
 ### Webhook
 

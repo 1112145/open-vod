@@ -6,9 +6,12 @@ import {
   findCaptions,
   findLibrary,
   findLibraryBySlug,
+  hashToken,
   type LibraryRow,
   normalizeOrigin,
   type QueryExecutor,
+  recordProgress,
+  recordView,
   renderMasterPlaylist,
   renderMediaPlaylist,
   renderPreviewsVtt,
@@ -17,6 +20,7 @@ import {
   unwrapKey,
   verifyEmbedToken,
   type VideoVersionRow,
+  withTransaction,
   wrapForSession,
 } from "@open-vod/core";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
@@ -144,6 +148,7 @@ export function createPlayRoutes(services: ApiServices): {
       expiresAt: sessionExpiry(claims),
       origin: body.embedOrigin ? normalizeOrigin(body.embedOrigin) : null,
       heartbeat: true,
+      isPreview: claims.preview === true,
       ipAddress: clientIp(c, trustedProxies),
       userAgent: c.req.header("user-agent") ?? null,
     });
@@ -215,6 +220,16 @@ export function createPlayRoutes(services: ApiServices): {
     });
     await touchPlaybackSession(pool, session);
     return c.json({ status: "ok" });
+  });
+
+  // Sent as text, because browsers send no preflight request while a page closes.
+  play.post("/sessions/progress", async (c) => {
+    const { sessionToken, video, ...report } = await readBody(c, contract.PlayerProgress);
+    const session = { tokenHash: hashToken(sessionToken), videoId: video };
+    if (!(await withTransaction(pool, (tx) => recordProgress(tx, session, report)))) {
+      throw new ApiError(401, "invalid_session", "A valid playback session token is needed");
+    }
+    return c.body(null, 204);
   });
 
   // Sent while the page closes, as text, because browsers send no preflight request by then.
@@ -348,6 +363,7 @@ export function createPlayRoutes(services: ApiServices): {
         : undefined;
       const row = res?.rows[0];
       if (!row) throw notFound("key");
+      if (!session.viewed_at) await withTransaction(pool, (tx) => recordView(tx, session));
       let key = unwrapKey(row.wrapped_key, contentKeyAad(row.id), masterKey);
       if (session.session_key_wrapped) {
         key = wrapForSession(key, {

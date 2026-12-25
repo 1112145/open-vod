@@ -45,6 +45,11 @@ export const router = createRouter({
       meta: { title: "Video" },
     },
     {
+      path: "/libraries/:library/analytics",
+      component: () => import("./views/AnalyticsView.vue"),
+      meta: { title: "Analytics" },
+    },
+    {
       path: "/libraries/:library/api-keys",
       component: () => import("./views/ApiKeysView.vue"),
       meta: { ownerOnly: true, title: "API keys" },
@@ -76,7 +81,7 @@ export const router = createRouter({
       component: { render: () => null },
       meta: { title: "Videos" },
       beforeEnter: (to) => {
-        const isPage = /^\/(videos|api-keys|settings)(\/|$)/.test(to.path);
+        const isPage = /^\/(videos|analytics|api-keys|settings)(\/|$)/.test(to.path);
         const library = preferredLibrary();
         // The page about the account says why there is nothing to see.
         if (library === undefined) return "/account";

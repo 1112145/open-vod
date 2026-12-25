@@ -12,11 +12,14 @@ import {
   normalizeOrigin,
   OutboundError,
   parseOutboundUrl,
+  readDailyStats,
+  readTopVideos,
   type RenditionName,
   RenditionNameSchema,
   retireEmbedSecret,
   saveLogo,
   slugify,
+  sumStats,
   unwrapEmbedSecrets,
   unwrapWebhookSecret,
   withTransaction,
@@ -24,6 +27,7 @@ import {
 import { type Context, Hono } from "hono";
 import { auditRequest, changedFields } from "../audit.js";
 import * as contract from "../contract/schemas.js";
+import { readPeriod } from "../analytics.js";
 import { ApiError, notFound, readBody, readIdParam, readQuery } from "../http.js";
 import { requireInstanceOwner, requireLibrary, visibleLibraries } from "../principal.js";
 import { libraryResource, logoUrl, webhookDeliveryResource } from "../resources.js";
@@ -45,6 +49,18 @@ export function createLibraryRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   routes.get("/", async (c) => {
     const library = await requireLibrary(c, pool, "read", "library");
     return c.json({ library: libraryResource(library, env) });
+  });
+
+  routes.get("/analytics", async (c) => {
+    const library = await requireLibrary(c, pool, "read", "video");
+    const { sort, limit, ...filter } = readQuery(c, contract.LibraryAnalyticsFilter);
+    const period = { ...readPeriod(filter), libraryId: library.id };
+    const [days, videos] = await Promise.all([
+      readDailyStats(pool, period),
+      readTopVideos(pool, period, { sort, limit }),
+    ]);
+    const { from, to } = period;
+    return c.json({ analytics: { from, to, totals: sumStats(days), days, videos } });
   });
 
   routes.patch("/", async (c) => {

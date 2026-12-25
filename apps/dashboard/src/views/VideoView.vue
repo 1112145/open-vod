@@ -3,6 +3,7 @@ import type { Collection, Video } from "@open-vod/sdk";
 import { ArrowLeft, Copy } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { RouterLink, useRouter } from "vue-router";
+import AnalyticsPanel from "@/components/AnalyticsPanel.vue";
 import CaptionsPanel from "@/components/CaptionsPanel.vue";
 import ChaptersPanel from "@/components/ChaptersPanel.vue";
 import { Button } from "@/components/ui/button";
@@ -132,6 +133,8 @@ async function remove(): Promise<void> {
           <textarea class="field mt-3 !h-24 py-2 font-mono text-xs" readonly aria-label="Embed code" :value="video.embed.html" />
           <Button class="mt-2" size="sm" variant="outline" @click="copyText(video.embed.html, 'Embed code')"><Copy class="size-4" /> Copy embed code</Button>
         </section>
+
+        <AnalyticsPanel v-if="video.version !== null" :video-id="id" />
       </div>
 
       <div class="space-y-6">

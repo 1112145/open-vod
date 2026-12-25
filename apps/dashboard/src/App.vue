@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CircleUser, Film, KeyRound, LogOut, ScrollText, Settings, Users } from "@lucide/vue";
+import { ChartColumn, CircleUser, Film, KeyRound, LogOut, ScrollText, Settings, Users } from "@lucide/vue";
 import { computed } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
 import FeedbackLayer from "@/components/FeedbackLayer.vue";
@@ -16,7 +16,10 @@ const showShell = computed(() => user.value !== null && !route.meta.public);
 const library = computed(() => String(route.params.library ?? preferredLibrary() ?? ""));
 const links = computed(() => [
   ...(library.value
-    ? [{ to: libraryPath(library.value, "videos"), label: "Videos", icon: Film }]
+    ? [
+        { to: libraryPath(library.value, "videos"), label: "Videos", icon: Film },
+        { to: libraryPath(library.value, "analytics"), label: "Analytics", icon: ChartColumn },
+      ]
     : []),
   ...(library.value && ownsLibrary(library.value)
     ? [

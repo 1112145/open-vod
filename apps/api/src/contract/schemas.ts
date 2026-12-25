@@ -271,6 +271,44 @@ export const AuditFilter = z
   })
   .meta({ id: "AuditFilter" });
 
+// --- Analytics ---
+
+const day = z.iso.date();
+const watchStats = {
+  views: count.meta({ description: "Sessions that started to play." }),
+  watchedSeconds: z.number().meta({ description: "Playing time, without the pauses." }),
+  loadedBytes: z.number().meta({ description: "Video data that players loaded." }),
+};
+const period = {
+  from: day.optional().meta({ description: "A day in UTC. 29 days before `to` when left out." }),
+  to: day.optional().meta({ description: "Included. Today when left out." }),
+};
+
+export const WatchStats = z.object(watchStats).meta({ id: "WatchStats" });
+export const DailyStats = z.object({ day, ...watchStats }).meta({ id: "DailyStats" });
+export const VideoStats = z.object({ id, title: z.string(), ...watchStats }).meta({
+  id: "VideoStats",
+});
+export const VideoAnalytics = z
+  .object({ from: day, to: day, totals: WatchStats, days: z.array(DailyStats) })
+  .meta({ id: "VideoAnalytics" });
+export const LibraryAnalytics = VideoAnalytics.extend({
+  totals: WatchStats.meta({ description: "Deleted videos are included." }),
+  videos: z.array(VideoStats).meta({ description: "Those with the highest numbers." }),
+}).meta({ id: "LibraryAnalytics" });
+export const AnalyticsFilter = z.object(period).meta({ id: "AnalyticsFilter" });
+export const LibraryAnalyticsFilter = z
+  .object({
+    ...period,
+    sort: z.enum(["views", "watchedSeconds", "loadedBytes"]).default("views").meta({
+      description: "Which videos come first.",
+    }),
+    limit: z.coerce.number().int().min(1).max(100).default(20).meta({
+      description: "How many videos.",
+    }),
+  })
+  .meta({ id: "LibraryAnalyticsFilter" });
+
 // --- Library ---
 
 const libraryName = z.string().trim().min(1).max(200);
@@ -724,4 +762,19 @@ export const PlayerSessionRenewal = z
 export const PlayerHeartbeat = z
   .object({ sessionToken, video: z.uuid() })
   .meta({ id: "PlayerHeartbeat" });
+export const PlayerProgress = z
+  .object({
+    sessionToken,
+    video: z.uuid(),
+    watchedSeconds: z.number().min(0).meta({
+      description: "How long the video has played in this session, without the pauses.",
+    }),
+    loadedBytes: z.number().min(0).nullable().meta({
+      description: "How much of the video was loaded in this session, or null for an estimate.",
+    }),
+    height: count.nullable().meta({
+      description: "The height of the picture on screen. It makes the estimate better.",
+    }),
+  })
+  .meta({ id: "PlayerProgress" });
 export const PlayerGoodbye = z.object({ sessionToken }).meta({ id: "PlayerGoodbye" });

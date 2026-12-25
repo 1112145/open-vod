@@ -2,6 +2,10 @@
 
 Notable changes for people who run or embed open-vod.
 
+## 0.4.0 (unreleased)
+
+- **Analytics:** views, watch time and amount of data for each video and day, in the dashboard and the API. Views of the last 90 days are taken over; watch time and data are counted from this version on.
+
 ## 0.3.0 (unreleased)
 
 - **Watch sooner:** a long new video can be played as soon as its lowest quality is ready. The better ones join as they finish.

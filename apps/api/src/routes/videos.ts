@@ -8,10 +8,12 @@ import {
   normalizeLanguage,
   OutboundError,
   parseOutboundUrl,
+  readDailyStats,
   repackageVideo,
   retryProcessing,
   signEmbedToken,
   startVersionFromUrl,
+  sumStats,
   toWebVtt,
   unwrapEmbedSecrets,
   type UploadRow,
@@ -19,6 +21,7 @@ import {
   withTransaction,
 } from "@open-vod/core";
 import { type Context, Hono } from "hono";
+import { readPeriod } from "../analytics.js";
 import { auditRequest } from "../audit.js";
 import * as contract from "../contract/schemas.js";
 import { ApiError, notFound, readBody, readIdParam, readQuery } from "../http.js";
@@ -297,10 +300,20 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
       expiresAt: new Date(Date.now() + ttlSeconds * 1000),
       origin: null,
       heartbeat: false,
+      isPreview: false,
       ipAddress: null,
       userAgent: null,
     });
     return c.json({ session: playbackSessionResource(session, env) }, 201);
+  });
+
+  routes.get("/:id/analytics", async (c) => {
+    const library = await requireLibrary(c, pool, "read", "video");
+    const video = await findVideo(pool, library.id, readIdParam(c, "video"));
+    if (!video) throw notFound("video");
+    const period = readPeriod(readQuery(c, contract.AnalyticsFilter));
+    const days = await readDailyStats(pool, { ...period, libraryId: library.id, videoId: video.id });
+    return c.json({ analytics: { ...period, totals: sumStats(days), days } });
   });
 
   // A short-lived embed URL for the dashboard's own preview, watermarked with who is looking.

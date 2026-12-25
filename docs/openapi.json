@@ -960,6 +960,94 @@
         "x-sdk-returns": "session"
       }
     },
+    "/v1/videos/{id}/analytics": {
+      "get": {
+        "operationId": "videos.analytics",
+        "tags": [
+          "Videos"
+        ],
+        "summary": "Get views, watch time and data of a video, for each day",
+        "description": "At most 366 days at once.",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "A day in UTC. 29 days before `to` when left out.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Included. Today when left out.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "analytics": {
+                      "$ref": "#/components/schemas/VideoAnalytics"
+                    }
+                  },
+                  "required": [
+                    "analytics"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "editor",
+        "x-sdk-returns": "analytics"
+      }
+    },
     "/v1/videos/{id}/preview": {
       "post": {
         "operationId": "videos.preview",
@@ -2429,6 +2517,113 @@
         },
         "x-access": "owner",
         "x-sdk-returns": "deliveries"
+      }
+    },
+    "/v1/library/analytics": {
+      "get": {
+        "operationId": "library.analytics",
+        "tags": [
+          "Library"
+        ],
+        "summary": "Get views, watch time and data of all videos, for each day",
+        "description": "At most 366 days at once.",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "A day in UTC. 29 days before `to` when left out.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Included. Today when left out.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Which videos come first.",
+            "schema": {
+              "default": "views",
+              "type": "string",
+              "enum": [
+                "views",
+                "watchedSeconds",
+                "loadedBytes"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many videos.",
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "analytics": {
+                      "$ref": "#/components/schemas/LibraryAnalytics"
+                    }
+                  },
+                  "required": [
+                    "analytics"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "editor",
+        "x-sdk-returns": "analytics"
       }
     },
     "/v1/libraries": {
@@ -4532,6 +4727,52 @@
         "x-sdk-skip": true
       }
     },
+    "/play/sessions/progress": {
+      "post": {
+        "operationId": "player.progress",
+        "tags": [
+          "Playback"
+        ],
+        "summary": "Report how much was watched so far, for the analytics",
+        "description": "Totals of the session, so a lost report does no harm. The body may be sent as text.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayerProgress"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "viewer",
+        "x-sdk-skip": true
+      }
+    },
     "/play/sessions/end": {
       "post": {
         "operationId": "player.end",
@@ -5037,6 +5278,21 @@
   },
   "components": {
     "schemas": {
+      "AnalyticsFilter": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "description": "A day in UTC. 29 days before `to` when left out.",
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "description": "Included. Today when left out.",
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
       "ApiKey": {
         "type": "object",
         "properties": {
@@ -5469,6 +5725,35 @@
           "currentPassword"
         ]
       },
+      "DailyStats": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "views": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Sessions that started to play."
+          },
+          "watchedSeconds": {
+            "type": "number",
+            "description": "Playing time, without the pauses."
+          },
+          "loadedBytes": {
+            "type": "number",
+            "description": "Video data that players loaded."
+          }
+        },
+        "required": [
+          "day",
+          "views",
+          "watchedSeconds",
+          "loadedBytes"
+        ]
+      },
       "DeletedVideo": {
         "type": "object",
         "properties": {
@@ -5691,6 +5976,75 @@
           "createdAt",
           "updatedAt"
         ]
+      },
+      "LibraryAnalytics": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "totals": {
+            "description": "Deleted videos are included.",
+            "$ref": "#/components/schemas/WatchStats"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DailyStats"
+            }
+          },
+          "videos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VideoStats"
+            },
+            "description": "Those with the highest numbers."
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "totals",
+          "days",
+          "videos"
+        ]
+      },
+      "LibraryAnalyticsFilter": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "description": "A day in UTC. 29 days before `to` when left out.",
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "description": "Included. Today when left out.",
+            "type": "string",
+            "format": "date"
+          },
+          "sort": {
+            "default": "views",
+            "description": "Which videos come first.",
+            "type": "string",
+            "enum": [
+              "views",
+              "watchedSeconds",
+              "loadedBytes"
+            ]
+          },
+          "limit": {
+            "default": 20,
+            "description": "How many videos.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        }
       },
       "LibraryChanges": {
         "type": "object",
@@ -6248,6 +6602,57 @@
         "required": [
           "sessionToken",
           "video"
+        ]
+      },
+      "PlayerProgress": {
+        "type": "object",
+        "properties": {
+          "sessionToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "video": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "watchedSeconds": {
+            "type": "number",
+            "minimum": 0,
+            "description": "How long the video has played in this session, without the pauses."
+          },
+          "loadedBytes": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How much of the video was loaded in this session, or null for an estimate."
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The height of the picture on screen. It makes the estimate better."
+          }
+        },
+        "required": [
+          "sessionToken",
+          "video",
+          "watchedSeconds",
+          "loadedBytes",
+          "height"
         ]
       },
       "PlayerSession": {
@@ -7150,6 +7555,34 @@
           "updatedAt"
         ]
       },
+      "VideoAnalytics": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/WatchStats"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DailyStats"
+            }
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "totals",
+          "days"
+        ]
+      },
       "VideoChanges": {
         "type": "object",
         "properties": {
@@ -7289,6 +7722,39 @@
           "nextCursor"
         ]
       },
+      "VideoStats": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "views": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Sessions that started to play."
+          },
+          "watchedSeconds": {
+            "type": "number",
+            "description": "Playing time, without the pauses."
+          },
+          "loadedBytes": {
+            "type": "number",
+            "description": "Video data that players loaded."
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "views",
+          "watchedSeconds",
+          "loadedBytes"
+        ]
+      },
       "VideoStatus": {
         "type": "string",
         "enum": [
@@ -7355,6 +7821,30 @@
           "error",
           "createdAt",
           "readyAt"
+        ]
+      },
+      "WatchStats": {
+        "type": "object",
+        "properties": {
+          "views": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Sessions that started to play."
+          },
+          "watchedSeconds": {
+            "type": "number",
+            "description": "Playing time, without the pauses."
+          },
+          "loadedBytes": {
+            "type": "number",
+            "description": "Video data that players loaded."
+          }
+        },
+        "required": [
+          "views",
+          "watchedSeconds",
+          "loadedBytes"
         ]
       },
       "Webhook": {

@@ -59,6 +59,18 @@ Drop files on the **Videos** page. Big files go straight to the storage in parts
 
 open-vod makes 360p, 480p, 720p and 1080p versions, as far as the source is large enough. It never enlarges a video. Each library can choose [fewer qualities](#settings).
 
+## Analytics
+
+**Analytics** shows how often the videos of a library were watched, for how long and how much data that took. A video's page shows its own numbers of the last 30 days.
+
+- **Views** are sessions that started to play. Someone who loads the page again and plays counts again. Previews in the dashboard do not count.
+- **Watch time** is how long videos really played. Pauses, waiting and skipped parts do not count.
+- **Data** is what players loaded. On iPhones and iPads outside strict mode, and in apps that do not report it, it is an estimate from the quality on screen. The bill of your CDN is the exact number: it also contains downloads by other programs.
+
+Players report every 30 seconds, at a pause and when the page closes, so the last seconds can be missing after a crash. Reports come from the viewer's browser. open-vod refuses impossible ones, but someone who may watch a video could still inflate its numbers a little.
+
+Days begin at midnight in UTC. The numbers are kept as long as the video, and say nothing about who watched. API: `GET /v1/library/analytics` and `GET /v1/videos/{id}/analytics`.
+
 ## Libraries
 
 A library keeps the videos of one team, site or customer apart from the others. It has its own videos, collections, API keys, embed secret and settings. A new instance has one, called "Default"; many never need another.

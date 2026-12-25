@@ -1,5 +1,12 @@
 // Generated from the OpenAPI document of the API by `pnpm generate`. Do not edit.
 
+export interface AnalyticsFilter {
+  /** A day in UTC. 29 days before `to` when left out. */
+  from?: string | undefined;
+  /** Included. Today when left out. */
+  to?: string | undefined;
+}
+
 export interface ApiKey {
   id: string;
   name: string;
@@ -131,6 +138,16 @@ export interface CurrentPassword {
   currentPassword: string;
 }
 
+export interface DailyStats {
+  day: string;
+  /** Sessions that started to play. */
+  views: number;
+  /** Playing time, without the pauses. */
+  watchedSeconds: number;
+  /** Video data that players loaded. */
+  loadedBytes: number;
+}
+
 export interface DeletedVideo {
   id: string;
   status: "deleted";
@@ -197,6 +214,27 @@ export interface Library {
   logoUrl: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface LibraryAnalytics {
+  from: string;
+  to: string;
+  /** Deleted videos are included. */
+  totals: WatchStats;
+  days: DailyStats[];
+  /** Those with the highest numbers. */
+  videos: VideoStats[];
+}
+
+export interface LibraryAnalyticsFilter {
+  /** A day in UTC. 29 days before `to` when left out. */
+  from?: string | undefined;
+  /** Included. Today when left out. */
+  to?: string | undefined;
+  /** Which videos come first. */
+  sort?: "views" | "watchedSeconds" | "loadedBytes" | undefined;
+  /** How many videos. */
+  limit?: number | undefined;
 }
 
 export interface LibraryChanges {
@@ -357,6 +395,17 @@ export interface PlayerGoodbye {
 export interface PlayerHeartbeat {
   sessionToken: string;
   video: string;
+}
+
+export interface PlayerProgress {
+  sessionToken: string;
+  video: string;
+  /** How long the video has played in this session, without the pauses. */
+  watchedSeconds: number;
+  /** How much of the video was loaded in this session, or null for an estimate. */
+  loadedBytes: number | null;
+  /** The height of the picture on screen. It makes the estimate better. */
+  height: number | null;
 }
 
 export interface PlayerSession {
@@ -581,6 +630,13 @@ export interface Video {
   updatedAt: string;
 }
 
+export interface VideoAnalytics {
+  from: string;
+  to: string;
+  totals: WatchStats;
+  days: DailyStats[];
+}
+
 export interface VideoChanges {
   title?: string | undefined;
   collectionId?: string | null | undefined;
@@ -616,6 +672,17 @@ export interface VideoPage {
   nextCursor: string | null;
 }
 
+export interface VideoStats {
+  id: string;
+  title: string;
+  /** Sessions that started to play. */
+  views: number;
+  /** Playing time, without the pauses. */
+  watchedSeconds: number;
+  /** Video data that players loaded. */
+  loadedBytes: number;
+}
+
 export type VideoStatus =
   | "created"
   | "uploading"
@@ -633,6 +700,15 @@ export interface VideoVersion {
   error: ErrorInfo | null;
   createdAt: string;
   readyAt: string | null;
+}
+
+export interface WatchStats {
+  /** Sessions that started to play. */
+  views: number;
+  /** Playing time, without the pauses. */
+  watchedSeconds: number;
+  /** Video data that players loaded. */
+  loadedBytes: number;
 }
 
 export interface Webhook {

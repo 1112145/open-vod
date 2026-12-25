@@ -1,6 +1,7 @@
 // Generated from the OpenAPI document of the API by `pnpm generate`. Do not edit.
 
 import type {
+  AnalyticsFilter,
   ApiKey,
   AuditFilter,
   AuditPage,
@@ -18,6 +19,8 @@ import type {
   Invitation,
   InvitationAnswer,
   Library,
+  LibraryAnalytics,
+  LibraryAnalyticsFilter,
   LibraryChanges,
   LinkInfo,
   LinkToken,
@@ -48,6 +51,7 @@ import type {
   User,
   UserChanges,
   Video,
+  VideoAnalytics,
   VideoChanges,
   VideoFilter,
   VideoImport,
@@ -90,6 +94,8 @@ export function createOperations(request: SendRequest) {
       repackage: async (id: string) => (await request<{ video: Video }>("POST", `/v1/videos/${encodeURIComponent(id)}/repackage`)).video,
       /** Let a viewer play a video in a native app or another player. */
       createPlaybackSession: async (id: string, body: NewPlaybackSession) => (await request<{ session: PlaybackSession }>("POST", `/v1/videos/${encodeURIComponent(id)}/playback-sessions`, { body })).session,
+      /** Get views, watch time and data of a video, for each day. At most 366 days at once. */
+      analytics: async (id: string, query: AnalyticsFilter = {}) => (await request<{ analytics: VideoAnalytics }>("GET", `/v1/videos/${encodeURIComponent(id)}/analytics`, { query: { ...query } })).analytics,
       /** Get an address for the dashboard's preview. */
       preview: (id: string) => request<Preview>("POST", `/v1/videos/${encodeURIComponent(id)}/preview`),
     },
@@ -158,6 +164,8 @@ export function createOperations(request: SendRequest) {
       replaceWebhookSecret: async () => (await request<{ secret: string }>("POST", "/v1/library/webhook/secret")).secret,
       /** List the last deliveries, newest first. They are kept for 30 days. */
       webhookDeliveries: async (query: DeliveryFilter = {}) => (await request<{ deliveries: WebhookDelivery[] }>("GET", "/v1/library/webhook/deliveries", { query: { ...query } })).deliveries,
+      /** Get views, watch time and data of all videos, for each day. At most 366 days at once. */
+      analytics: async (query: LibraryAnalyticsFilter = {}) => (await request<{ analytics: LibraryAnalytics }>("GET", "/v1/library/analytics", { query: { ...query } })).analytics,
     },
     libraries: {
       /** List the libraries you may work in, oldest first. An API key only sees its own. */
