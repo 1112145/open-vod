@@ -80,6 +80,7 @@ See [Storage](storage.md) for the values of common providers.
 | `EARLY_PLAYBACK_MIN_SECONDS` | `60` | A new video of at least this length gets its lowest rendition first, so viewers can start before the others are encoded. This costs a second pass over the source. `0` encodes everything together |
 | `WORKER_CONCURRENCY` | `1` | Jobs a worker runs at the same time. FFmpeg uses all cores for one job, so raise this only on large machines |
 | `WORKER_POLL_INTERVAL_SECONDS` | `2` | How often a worker looks for new jobs |
+| `WORKER_IDLE_EXIT_SECONDS` | `0` | Ends a worker that had nothing to do for this long, for workers that something starts when there is work. `0` keeps it running |
 | `WORKER_HEALTH_PORT` | `0` (`3001` in Compose) | Port of the worker's `/healthz`; `0` turns it off |
 
 ## Playback protection

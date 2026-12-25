@@ -68,6 +68,14 @@ pnpm test:bdd -- features/playback/embed.feature
 docker compose -p open-vod-bdd down -v             # when you are done
 ```
 
+The scenarios for [Kubernetes](features/operations/kubernetes.feature) need Helm, and a cluster next to that stack:
+
+```sh
+sh bdd/kubernetes/start.sh
+BDD_KUBERNETES=1 pnpm test:bdd -- features/operations/kubernetes.feature
+docker rm -fv open-vod-k3s
+```
+
 If a page now and then stops loading with `ERR_NETWORK_CHANGED`, look for another container on your computer that keeps restarting. Chromium drops its requests whenever a network interface comes or goes.
 
 ## Phones and Safari

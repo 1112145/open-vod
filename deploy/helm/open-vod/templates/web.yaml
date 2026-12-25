@@ -1,0 +1,62 @@
+{{- /* The dashboard and the player: files from nginx, which passes some requests on to the API. */ -}}
+{{- $root := . -}}
+{{- range $name := list "dashboard" "player" }}
+{{- $part := dict "root" $root "part" $name }}
+{{- $values := index $root.Values $name }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "open-vod.fullname" $root }}-{{ $name }}
+  labels: {{- include "open-vod.labels" $part | nindent 4 }}
+spec:
+  selector: {{- include "open-vod.selector" $part | nindent 4 }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "open-vod.fullname" $root }}-{{ $name }}
+  labels: {{- include "open-vod.labels" $part | nindent 4 }}
+spec:
+  replicas: {{ $values.replicas }}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: {{- include "open-vod.selector" $part | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "open-vod.labels" $part | nindent 8 }}
+      annotations:
+        {{- include "open-vod.podAnnotations" (dict "root" $root "annotations" $values.podAnnotations) | nindent 8 }}
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      {{- with $root.Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ $name }}
+          image: {{ include "open-vod.image" $part }}
+          imagePullPolicy: {{ $root.Values.image.pullPolicy }}
+          env:
+            # nginx asks the DNS server itself, which only knows full names.
+            - name: API_INTERNAL_URL
+              value: http://{{ include "open-vod.fullname" $root }}-api.{{ $root.Release.Namespace }}.svc.{{ $root.Values.clusterDomain }}:3000
+            - name: PUBLIC_API_URL
+              value: {{ $root.Values.urls.api | quote }}
+          ports:
+            - name: http
+              containerPort: 80
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources: {{- toYaml $values.resources | nindent 12 }}
+      {{- include "open-vod.placement" $values | nindent 6 }}
+{{- end }}

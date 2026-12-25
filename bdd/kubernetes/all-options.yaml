@@ -1,0 +1,7 @@
+# Turns on every part of the chart, to check its templates.
+urls: {api: "https://api.example.com", dashboard: "https://vod.example.com", player: "https://player.example.com"}
+config: {S3_ENDPOINT: "https://s3.example.com", CDN_BASE_URL: "https://media.example.com"}
+existingSecret: open-vod-secrets
+ingress: {enabled: true, className: traefik}
+worker: {autoscaling: {enabled: true}}
+gpuWorker: {enabled: true, nodeSelector: {gpu: "true"}}

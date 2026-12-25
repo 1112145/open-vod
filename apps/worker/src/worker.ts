@@ -52,6 +52,8 @@ export interface WorkerRuntime {
   boss: PgBoss;
   repo: JobRepository;
   workerId: string;
+  /** For how long no job has been running here. */
+  idleSeconds(): number;
   start(): Promise<void>;
   stop(): Promise<void>;
 }
@@ -220,10 +222,24 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
     workerId,
   };
 
+  let running = 0;
+  let lastWorkAt = Date.now();
+  /** Keeps count of the work, so that a worker knows when it has been idle. */
+  const track = async <T>(work: () => Promise<T>): Promise<T> => {
+    running += 1;
+    try {
+      return await work();
+    } finally {
+      running -= 1;
+      lastWorkAt = Date.now();
+    }
+  };
+
   return {
     boss,
     repo,
     workerId,
+    idleSeconds: () => (running > 0 ? 0 : (Date.now() - lastWorkAt) / 1000),
     async start(): Promise<void> {
       await removeStaleWorkDirs();
       await boss.start();
@@ -244,13 +260,14 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
         await boss.work(
           queue.name,
           workOpts,
-          async (jobs: JobWithMetadata<Record<string, unknown>>[]) => {
-            const results: JobResult[] = [];
-            for (const job of jobs) {
-              results.push(await executeJobAttempt(queue, job, handler, ctx));
-            }
-            return results;
-          },
+          (jobs: JobWithMetadata<Record<string, unknown>>[]) =>
+            track(async () => {
+              const results: JobResult[] = [];
+              for (const job of jobs) {
+                results.push(await executeJobAttempt(queue, job, handler, ctx));
+              }
+              return results;
+            }),
         );
 
         const dlqOpts = {
@@ -261,18 +278,19 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
         await boss.work(
           queue.deadLetter,
           dlqOpts,
-          async (jobs: JobWithMetadata<Record<string, unknown>>[]) => {
-            for (const job of jobs) {
-              await handleDeadLetterJob(queue.name, job, ctx);
-            }
-          },
+          (jobs: JobWithMetadata<Record<string, unknown>>[]) =>
+            track(async () => {
+              for (const job of jobs) {
+                await handleDeadLetterJob(queue.name, job, ctx);
+              }
+            }),
         );
       }
 
       const cdn = createCdnClientFromEnv(env);
       const purgeCdn = createCdnPurge(env);
       await boss.work(MAINTENANCE_QUEUE, polling, () =>
-        runMaintenance({ env, pool, boss, storage, cdn, purgeCdn }),
+        track(() => runMaintenance({ env, pool, boss, storage, cdn, purgeCdn })),
       );
       await boss.schedule(MAINTENANCE_QUEUE, MAINTENANCE_CRON);
     },

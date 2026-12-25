@@ -1,0 +1,69 @@
+{{- $part := dict "root" . "part" "api" -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "open-vod.fullname" . }}-api
+  labels: {{- include "open-vod.labels" $part | nindent 4 }}
+spec:
+  selector: {{- include "open-vod.selector" $part | nindent 4 }}
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "open-vod.fullname" . }}-api
+  labels: {{- include "open-vod.labels" $part | nindent 4 }}
+spec:
+  replicas: {{ .Values.api.replicas }}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: {{- include "open-vod.selector" $part | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "open-vod.labels" $part | nindent 8 }}
+      annotations:
+        {{- include "open-vod.podAnnotations" (dict "root" . "annotations" .Values.api.podAnnotations) | nindent 8 }}
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+      initContainers: {{- include "open-vod.migrate" . | nindent 8 }}
+      containers:
+        - name: api
+          image: {{ include "open-vod.image" $part }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          envFrom: {{- include "open-vod.envFrom" . | nindent 12 }}
+          env:
+            # For "kubectl exec deploy/open-vod-api -- open-vod ...".
+            - name: OPEN_VOD_API_URL
+              value: http://127.0.0.1:3000
+            - name: OPEN_VOD_STORAGE_NETWORK
+              value: internal
+          ports:
+            - name: http
+              containerPort: 3000
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            timeoutSeconds: 5
+          # New requests may still arrive for a moment after the pod was told to stop.
+          lifecycle:
+            preStop:
+              exec: { command: [sleep, "5"] }
+          securityContext: {{- include "open-vod.containerSecurity" . | nindent 12 }}
+          resources: {{- toYaml .Values.api.resources | nindent 12 }}
+      {{- include "open-vod.placement" .Values.api | nindent 6 }}

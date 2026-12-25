@@ -7,6 +7,7 @@ Notable changes for people who run or embed open-vod.
 - **Watch sooner:** a long new video can be played as soon as its lowest quality is ready. The better ones join as they finish.
 - **Several workers for one video:** with `ENCODING_CHUNK_SECONDS`, workers share the encoding of a long source.
 - **NVIDIA graphics cards:** `TRANSCODER=ffmpeg-nvenc` encodes on the card instead of the processor.
+- **Kubernetes:** a Helm chart, with workers that start when jobs are waiting and end when there is nothing left to do.
 
 ## 0.2.0 (unreleased)
 

@@ -178,6 +178,7 @@ export const EnvSchema = z
     AUTH_PROVIDERS: z.string().default("local"),
     AUTH_DISABLE_DEFAULT: BooleanStringSchema,
     WORKER_CONCURRENCY: z.coerce.number().int().positive().default(1),
+    WORKER_IDLE_EXIT_SECONDS: nonNegativeInteger("0"),
     WORKER_POLL_INTERVAL_SECONDS: z.coerce.number().min(0.5).default(2),
     WORKER_HEALTH_PORT: withDefault("0").transform(Number).pipe(z.number().int().min(0).max(65_535)),
     MAX_VIDEO_DURATION_SECONDS: z.coerce.number().int().positive().default(14_400),

@@ -9,6 +9,7 @@ on:
     paths:
       - .github/workflows/release.yml
       - "**/Dockerfile"
+      - deploy/helm/**
       - pnpm-lock.yaml
 
 permissions:
@@ -72,3 +73,29 @@ jobs:
         run: cosign sign --yes "$IMAGE@$DIGEST"
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
+
+  chart:
+    name: Helm chart
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Package
+        run: |
+          case "$GITHUB_REF" in
+            refs/tags/v*) version=${GITHUB_REF#refs/tags/v} ;;
+            *) version=0.0.0 ;;
+          esac
+          helm package deploy/helm/open-vod --version "$version" --app-version "$version"
+
+      - name: Publish
+        if: github.event_name == 'push'
+        run: |
+          echo "$TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          helm push open-vod-*.tgz "oci://ghcr.io/$GITHUB_REPOSITORY_OWNER/charts"
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}

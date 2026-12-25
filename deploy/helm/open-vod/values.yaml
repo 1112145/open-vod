@@ -1,0 +1,117 @@
+# Settings of the chart. docs/kubernetes.md explains how to start.
+
+image:
+  registry: ghcr.io/1112145
+  # The version of the app, unless you set another tag here.
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# The addresses that viewers and editors use. Required.
+urls:
+  api: ""
+  dashboard: ""
+  player: ""
+
+# Settings from docs/configuration.md that are not secret, for the API and the workers.
+config:
+  S3_ENDPOINT: ""
+  S3_REGION: auto
+  S3_BUCKET_PRIVATE: open-vod-private
+  S3_BUCKET_MEDIA: open-vod-media
+  CDN_DRIVER: generic
+  CDN_BASE_URL: ""
+
+# A Secret with DATABASE_URL, KEY_ENCRYPTION_KEY, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY and any
+# other secret setting.
+existingSecret: ""
+# Or let the chart create that Secret. The values then also end up in the release's history.
+secrets: {}
+
+# The domain of the cluster's own DNS.
+clusterDomain: cluster.local
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  # - secretName: open-vod-tls
+  #   hosts: [vod.example.com, api.example.com, player.example.com]
+  tls: []
+
+api:
+  replicas: 2
+  podAnnotations: {}
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 768Mi }
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+dashboard:
+  replicas: 1
+  podAnnotations: {}
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+player:
+  replicas: 2
+  podAnnotations: {}
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# Workers that are always there. Keep at least one here or in gpuWorker: it also does the
+# housekeeping, such as removing deleted videos.
+worker:
+  replicas: 1
+  # More settings for these workers only, such as TRANSCODE_PRESET.
+  config: {}
+  podAnnotations: {}
+  resources:
+    requests: { cpu: "1", memory: 1Gi }
+    limits: { memory: 4Gi }
+  # Holds the source and the renditions of the video in work: twice the largest source.
+  tmp:
+    sizeLimit: 50Gi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  runtimeClassName: ""
+  # More workers while jobs are waiting. Needs KEDA (https://keda.sh). Each one ends when there is
+  # nothing left to do, so none is stopped in the middle of a video.
+  autoscaling:
+    enabled: false
+    maxWorkers: 5
+    # Another worker starts for this many waiting jobs.
+    jobsPerWorker: 1
+    pollingInterval: 15
+    idleSeconds: 60
+    # KEDA runs in its own namespace, so the host in this address must be a full name. By default
+    # it is DATABASE_URL from the Secret above.
+    databaseSecret:
+      name: ""
+      key: DATABASE_URL
+
+# Workers that encode on NVIDIA graphics cards, with the same settings as above. What is not set
+# here is as in "worker", except where the pods run. The nodes need NVIDIA's device plugin.
+gpuWorker:
+  enabled: false
+  replicas: 1
+  config:
+    TRANSCODER: ffmpeg-nvenc
+    NVIDIA_DRIVER_CAPABILITIES: compute,video,utility
+  resources:
+    limits: { memory: 4Gi, nvidia.com/gpu: 1 }
+  tolerations:
+    - key: nvidia.com/gpu
+      operator: Exists
+      effect: NoSchedule

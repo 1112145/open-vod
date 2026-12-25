@@ -83,7 +83,7 @@ docs/           Documentation and architecture decisions
 bdd/            Gherkin specifications and Cucumber.js harness
 ```
 
-Still to be added: `deploy/helm/`, `examples/`.
+Still to be added: `examples/`.
 
 ## Roadmap
 
