@@ -7,7 +7,7 @@ import SecretValue from "@/components/SecretValue.vue";
 import WebhookPanel from "@/components/WebhookPanel.vue";
 import { Button } from "@/components/ui/button";
 import { api as instanceApi } from "@/lib/api";
-import { attempt, confirmAction } from "@/lib/feedback";
+import { attempt, confirmAction, copyText } from "@/lib/feedback";
 import { libraries, useLibrary } from "@/lib/library";
 
 const RENDITIONS: readonly RenditionName[] = ["360p", "480p", "720p", "1080p"];
@@ -92,6 +92,28 @@ async function remove(): Promise<void> {
     await router.push("/");
   }, "Library deleted");
 }
+
+const backendExample = `import { OpenVodEmbedSigner } from "@open-vod/sdk";
+
+const vod = new OpenVodEmbedSigner({
+  playerUrl: process.env.VOD_PLAYER_URL!,
+  library: process.env.VOD_LIBRARY!,
+  kid: process.env.VOD_EMBED_KID!,
+  secret: process.env.VOD_EMBED_SECRET!,
+});
+
+// Inside your authenticated lesson handler
+const lesson = await getAuthorizedLesson(user.id, lessonId);
+if (!lesson) return res.sendStatus(403);
+
+const iframe = await vod.createSignedEmbed(lesson.video_url, {
+  viewerId: String(user.id),
+  watermark: user.email, // optional
+  expiresIn: 3600,
+});
+
+res.set("Cache-Control", "private, no-store");
+return res.json({ iframe });`;
 </script>
 
 <template>
@@ -156,6 +178,30 @@ async function remove(): Promise<void> {
         </div>
       </div>
       <Button v-else class="mt-3" variant="outline" @click="reveal">Show secret</Button>
+      <details class="mt-5 border-t pt-4 text-sm">
+        <summary class="cursor-pointer font-medium">Backend integration (Node.js / TypeScript)</summary>
+        <ol class="mt-3 list-decimal space-y-3 pl-5">
+          <li>Add your site's origin to the allowed sites above and save. On the video page, click
+            <strong>Copy embed URL</strong> and store that URL in <code>lesson.video_url</code>.</li>
+          <li>Choose <strong>Show secret</strong> above. Set these environment variables on your server.
+            Use the part before <code>/embed/</code> in the copied URL as the player URL.
+            <pre class="mt-2 overflow-x-auto rounded-md bg-muted p-3 text-xs"><code>VOD_PLAYER_URL=https://player.example.com
+VOD_LIBRARY={{ library.slug }}
+VOD_EMBED_KID=&lt;Key ID&gt;
+VOD_EMBED_SECRET=&lt;Secret&gt;</code></pre>
+          </li>
+          <li>Use the workspace package <code>@open-vod/sdk</code>. For an external backend, build and pack
+            it in <code>packages/sdk-js</code> with <code>pnpm build &amp;&amp; pnpm pack</code>, then install
+            the resulting .tgz file in your backend.</li>
+          <li>Create the signer once. In your route, use the authenticated user and implement
+            <code>getAuthorizedLesson</code> to return the stored lesson only if the viewer has access.</li>
+        </ol>
+        <Button class="mt-3" variant="outline" size="sm" @click="copyText(backendExample, 'Backend example')">Copy backend example</Button>
+        <pre class="mt-2 overflow-x-auto rounded-md bg-muted p-3 text-xs"><code>{{ backendExample }}</code></pre>
+        <p class="hint">Render the returned iframe on your lesson page. Generate a fresh iframe for each request.
+          The example token lasts one hour. For longer playback, use the embed SDK's
+          <code>refreshToken</code> callback to fetch a fresh token from your server.</p>
+      </details>
     </section>
 
     <WebhookPanel />

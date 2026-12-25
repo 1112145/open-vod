@@ -23,7 +23,7 @@ git push origin v0.1.0
 
 ## After it
 
-1. Make the five packages public on GHCR; that is needed once.
+1. Check that the four images and the chart can be pulled without signing in to GHCR. A package is private when it is published for the first time.
 2. Check a signature:
 
    ```sh

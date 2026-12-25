@@ -105,6 +105,26 @@ jobs:
       - name: Allow the automation of Safari
         run: sudo safaridriver --enable
 
+      # A simulator starts over 300 processes when it boots for the first time, and they can keep the
+      # Mac so busy that no video plays any more. launchd leaves out those in disabled.plist. The
+      # option --disabledJob of "simctl boot" is no replacement, because it has no effect.
+      - name: Turn off the services of iOS that a video does not need
+        if: matrix.platform != 'Safari on macOS'
+        run: |
+          for service in PosterBoard chronod apsd amsengagementd email.maild newsd calaccessd remindd homed \
+            assistantd siriactionsd linkd suggestd intelligenceplatformd intelligenceflowd searchd \
+            healthd healthappd fitcore nanotimekitcompaniond assetsd photoanalysisd mediaanalysisd \
+            diagnosticd mobileassetd assetsubscriptiond triald duetexpertd textunderstandingd \
+            knowledgeconstructiond generativeexperiencesd modelcatalogd finhealthd healthrecordsd \
+            fitnessintelligenced fitnesscoachingd weatherd tipsd parsecd cloudphotod nanonewscd; do
+            /usr/libexec/PlistBuddy -c "Add :com.apple.$service bool true" "$RUNNER_TEMP/disabled.plist"
+          done
+          for udid in $(xcrun simctl list devices available | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}'); do
+            store=/private/var/tmp/com.apple.CoreSimulator.SimDevice.$udid
+            mkdir -p "$store"
+            cp "$RUNNER_TEMP/disabled.plist" "$store"
+          done
+
       - name: Run the scenarios
         run: pnpm test:bdd:native -- --name "on ${{ matrix.platform }}$" --format html:report.html features/playback/compatibility.feature features/protection/strict_mode.feature
 

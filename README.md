@@ -31,6 +31,66 @@ Open the link it prints, choose a password and drop a video on the page. [Self-h
 
 AES-128 is not DRM. The [security model](docs/security.md) says what it stops and what it does not. The design keeps a path open to Widevine and FairPlay later without re-encoding.
 
+## Embed a video from your backend
+
+Store the plain embed URL once. Each time a viewer opens a lesson, your server checks access and signs a fresh iframe locally. No API call to Open VOD is needed to sign it.
+
+1. In **Settings**, add your site's origin (for example, `https://learn.example.com`) to **Sites that may embed the player** and save.
+2. Open a video and click **Copy embed URL**. Save the full URL in your database as `lesson.video_url`. It looks like `https://player.example.com/embed/my-library/<video-id>`.
+3. As a library owner, open **Settings → Embed secret → Show secret**. Configure the following variables on your backend only. Use the part before `/embed/` as the player URL. Keep the secret out of client bundles, logs and source control.
+
+```dotenv
+VOD_PLAYER_URL=https://player.example.com
+VOD_LIBRARY=my-library
+VOD_EMBED_KID=<key ID>
+VOD_EMBED_SECRET=<secret>
+```
+
+### Install the SDK in a separate Node.js project
+
+From the Open VOD repository with workspace dependencies installed, run:
+
+```sh
+cd packages/sdk-js
+pnpm build && pnpm pack
+```
+
+Copy the resulting archive to your backend project and run `npm install ./open-vod-sdk-0.1.0.tgz` there.
+
+### Return a signed iframe
+
+This TypeScript example uses an Express route. Supply your own authentication middleware and lesson lookup. The lookup must check the viewer's access and return the stored lesson only when authorized. Signing a URL supplied directly by a viewer could give them access to another video in the same library.
+
+```ts
+import { OpenVodEmbedSigner } from "@open-vod/sdk";
+
+const vod = new OpenVodEmbedSigner({
+  playerUrl: process.env.VOD_PLAYER_URL!,
+  library: process.env.VOD_LIBRARY!,
+  kid: process.env.VOD_EMBED_KID!,
+  secret: process.env.VOD_EMBED_SECRET!,
+});
+
+app.get("/lessons/:id/embed", requireUser, async (req, res) => {
+  const user = req.user;
+  const lesson = await getAuthorizedLesson(user.id, req.params.id);
+  if (!lesson) return res.sendStatus(403);
+
+  const iframe = await vod.createSignedEmbed(lesson.video_url, {
+    viewerId: String(user.id),
+    watermark: user.email, // optional
+    expiresIn: 3600, // seconds, defaults to one hour
+  });
+
+  res.set("Cache-Control", "private, no-store");
+  return res.json({ iframe });
+});
+```
+
+Render the returned iframe on the lesson page. Keep only the plain URL in the database. The signer accepts URLs for the configured player and library without a query string or fragment.
+
+For playback beyond the token lifetime, use the [embed SDK](packages/embed-sdk/src/player.ts) with a `refreshToken` callback. Have it call an authenticated backend route that checks access again and returns a fresh token using [signEmbedToken](packages/sdk-js/src/embed-token.ts).
+
 ## Design principles
 
 1. **Runs on one machine.** `docker compose up` starts everything; scale by adding workers.
