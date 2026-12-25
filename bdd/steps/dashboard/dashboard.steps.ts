@@ -66,7 +66,7 @@ When("I copy the embed code of {string}", async function (this: OpenVodWorld, ti
   const page = await this.openPage();
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await openDashboard(this, { session: session(this) });
-  await rowOf(this, title).getByRole("button", { name: /Copy the embed/ }).click();
+  await rowOf(this, title).getByRole("button", { name: /Copy the embed code of/ }).click();
 });
 
 Then(
