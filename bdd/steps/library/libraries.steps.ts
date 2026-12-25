@@ -3,6 +3,7 @@ import { Given, Then, When } from "@cucumber/cucumber";
 import type { EmbedSecret, Library, OpenVodClient, RenditionName } from "@open-vod/sdk";
 import type { Locator } from "playwright";
 import { clientFor, ensureInstance, openDashboard, signInAs } from "../../support/accounts.js";
+import { videoRow } from "../../support/dashboard.js";
 import type { HttpSession } from "../../support/http-session.js";
 import { embedUrl } from "../../support/playback.js";
 import { runMaintenanceJob } from "../../support/videos.js";
@@ -232,9 +233,6 @@ Then(
 
 // --- Dashboard ---
 
-const videoRow = (world: OpenVodWorld, title: string): Locator =>
-  world.page!.getByTestId("video-row").filter({ hasText: title });
-
 const switcher = (world: OpenVodWorld): Locator =>
   world.page!.getByRole("combobox", { name: "Library" });
 
@@ -279,10 +277,9 @@ When(
 When(
   /^I choose the renditions (\d+p) and (\d+p) in its settings$/,
   async function (this: LibrariesWorld, first: string, second: string) {
-    const boxes = this.page!.getByRole("group", { name: "Qualities" }).getByRole("checkbox");
-    await boxes.first().waitFor();
-    for (const box of await boxes.all()) {
-      await box.setChecked([first, second].includes(await box.inputValue()));
+    const qualities = this.page!.getByRole("group", { name: "Qualities" });
+    for (const name of ["360p", "480p", "720p", "1080p"]) {
+      await qualities.getByRole("checkbox", { name }).setChecked([first, second].includes(name));
     }
     await this.page!.getByRole("button", { name: "Save", exact: true }).click();
     await this.page!.getByText("Settings saved").waitFor();
@@ -301,7 +298,7 @@ Then(
 When("I delete the library in the dashboard", async function (this: LibrariesWorld) {
   const page = this.page!;
   await page.getByRole("button", { name: "Delete library" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Delete library" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete library" }).click();
 });
 
 Then(

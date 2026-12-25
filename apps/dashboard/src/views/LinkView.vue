@@ -2,8 +2,11 @@
 import type { LinkInfo, SignInResult, User } from "@open-vod/sdk";
 import { computed, onMounted, ref } from "vue";
 import { RouterLink, useRouter } from "vue-router";
+import ErrorAlert from "@/components/ErrorAlert.vue";
 import SecondStep from "@/components/SecondStep.vue";
 import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { api, errorText } from "@/lib/api";
 import { user } from "@/lib/session";
 
@@ -75,7 +78,7 @@ async function submit(): Promise<void> {
   <SecondStep v-if="challenge" :challenge="challenge" @done="enter" />
   <template v-else>
     <h1 class="text-xl font-semibold">{{ link ? title : "open-vod" }}</h1>
-    <p v-if="error" class="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-800" role="alert">{{ error }}</p>
+    <ErrorAlert class="mt-4" :text="error" />
     <template v-if="link">
       <p class="mt-2 text-sm text-muted-foreground">
         <template v-if="link.kind === 'invite'">You are invited as {{ link.role === "member" ? "a" : "an" }} {{ link.role }}: {{ link.email }}</template>
@@ -85,27 +88,22 @@ async function submit(): Promise<void> {
         <RouterLink class="underline" to="/sign-in">Sign in</RouterLink> with a provider account that uses this email
         address.
       </p>
-      <form v-else class="mt-5 space-y-4" @submit.prevent="submit">
+      <form v-else class="mt-6" @submit.prevent="submit">
         <input class="hidden" type="email" autocomplete="username" :value="link.email" readonly tabindex="-1" />
-        <div v-if="link.kind === 'invite'">
-          <label class="label" for="name">Your name (optional)</label>
-          <input id="name" v-model="name" class="field" autocomplete="name" maxlength="200" />
-        </div>
-        <div v-if="link.kind !== 'one_time_sign_in'">
-          <label class="label" for="password">Password</label>
-          <input
-            id="password"
-            v-model="password"
-            class="field"
-            type="password"
-            autocomplete="new-password"
-            required
-          />
-          <p class="hint">At least {{ MIN_PASSWORD_LENGTH }} characters. A few random words work well.</p>
-        </div>
-        <Button type="submit" class="w-full" :disabled="busy">
-          {{ link.kind === "one_time_sign_in" ? "Sign in" : "Save password and sign in" }}
-        </Button>
+        <FieldGroup class="gap-6">
+          <Field v-if="link.kind === 'invite'">
+            <FieldLabel for="name">Your name (optional)</FieldLabel>
+            <Input id="name" v-model="name" autocomplete="name" maxlength="200" />
+          </Field>
+          <Field v-if="link.kind !== 'one_time_sign_in'">
+            <FieldLabel for="password">Password</FieldLabel>
+            <Input id="password" v-model="password" type="password" autocomplete="new-password" required />
+            <FieldDescription>At least {{ MIN_PASSWORD_LENGTH }} characters. A few random words work well.</FieldDescription>
+          </Field>
+          <Button type="submit" :disabled="busy">
+            {{ link.kind === "one_time_sign_in" ? "Sign in" : "Save password and sign in" }}
+          </Button>
+        </FieldGroup>
       </form>
     </template>
     <p v-else-if="error" class="mt-4 text-sm"><RouterLink class="underline" to="/sign-in">Go to sign-in</RouterLink></p>

@@ -2,6 +2,9 @@
 import type { Video } from "@open-vod/sdk";
 import { ref } from "vue";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { attempt, confirmAction } from "@/lib/feedback";
 import { useLibrary } from "@/lib/library";
 
@@ -46,25 +49,31 @@ async function remove(track: Video["captions"][number]): Promise<void> {
 </script>
 
 <template>
-  <section class="panel p-5" aria-labelledby="captions-title">
-    <h2 id="captions-title" class="font-medium">Captions</h2>
-    <ul v-if="video.captions.length > 0" class="mt-2 divide-y text-sm">
-      <li v-for="track in video.captions" :key="track.language" class="flex items-center justify-between gap-2 py-1.5" data-testid="captions">
-        <span>{{ track.label }} <code class="ml-1 text-xs text-muted-foreground">{{ track.language }}</code></span>
-        <Button size="sm" variant="ghost" :aria-label="`Delete the captions ${track.label}`" @click="remove(track)">Delete</Button>
-      </li>
-    </ul>
-    <label class="label mt-3" for="captions-language">Language</label>
-    <div class="flex gap-2">
-      <input id="captions-language" v-model="language" class="field" list="captions-languages" maxlength="35" placeholder="en" />
-      <datalist id="captions-languages">
-        <option v-for="tag in LANGUAGES" :key="tag" :value="tag">{{ names.of(tag) }}</option>
-      </datalist>
-      <Button as="label" variant="outline" class="shrink-0 focus-within:ring-2" :class="busy || !language.trim() ? 'pointer-events-none opacity-50' : 'cursor-pointer'">
-        Choose file
-        <input class="sr-only" type="file" accept=".vtt,.srt,text/vtt" aria-label="Captions file" :disabled="busy || !language.trim()" @change="upload" />
-      </Button>
-    </div>
-    <p class="hint">A WebVTT (.vtt) or SubRip (.srt) file. A new file for the same language replaces the old one.</p>
+  <section aria-labelledby="captions-title">
+    <Card>
+      <CardHeader><CardTitle id="captions-title">Captions</CardTitle></CardHeader>
+      <CardContent class="space-y-4">
+        <ul v-if="video.captions.length > 0" class="divide-y text-sm">
+          <li v-for="track in video.captions" :key="track.language" class="flex items-center justify-between gap-2 py-1.5" data-testid="captions">
+            <span>{{ track.label }} <code class="ml-1 text-xs text-muted-foreground">{{ track.language }}</code></span>
+            <Button size="sm" variant="ghost" :aria-label="`Delete the captions ${track.label}`" @click="remove(track)">Delete</Button>
+          </li>
+        </ul>
+        <Field>
+          <FieldLabel for="captions-language">Language</FieldLabel>
+          <div class="flex gap-2">
+            <Input id="captions-language" v-model="language" list="captions-languages" maxlength="35" placeholder="en" />
+            <datalist id="captions-languages">
+              <option v-for="tag in LANGUAGES" :key="tag" :value="tag">{{ names.of(tag) }}</option>
+            </datalist>
+            <Button as="label" variant="outline" class="focus-within:ring-3 focus-within:ring-ring/50" :class="busy || !language.trim() ? 'pointer-events-none opacity-50' : 'cursor-pointer'">
+              Choose file
+              <input class="sr-only" type="file" accept=".vtt,.srt,text/vtt" aria-label="Captions file" :disabled="busy || !language.trim()" @change="upload" />
+            </Button>
+          </div>
+          <FieldDescription>A WebVTT (.vtt) or SubRip (.srt) file. A new file for the same language replaces the old one.</FieldDescription>
+        </Field>
+      </CardContent>
+    </Card>
   </section>
 </template>

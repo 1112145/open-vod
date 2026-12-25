@@ -1,8 +1,15 @@
 <script setup lang="ts">
 import type { LibraryAnalytics } from "@open-vod/sdk";
+import { ArrowDown, ChartColumn } from "@lucide/vue";
 import { ref, watch } from "vue";
 import { RouterLink } from "vue-router";
+import ListTable from "@/components/ListTable.vue";
 import StatsChart from "@/components/StatsChart.vue";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { lastDays, type Measure, MEASURES } from "@/lib/analytics";
 import { attempt } from "@/lib/feedback";
 import { useLibrary } from "@/lib/library";
@@ -37,32 +44,35 @@ watch([days, sort], load, { immediate: true });
       <h1 class="text-2xl font-semibold">Analytics</h1>
       <p class="mt-1 text-sm text-muted-foreground">A view counts when a video starts to play. Days are in UTC.</p>
     </div>
-    <select v-model="days" class="field !w-auto" aria-label="Period">
-      <option v-for="period in PERIODS" :key="period.days" :value="period.days">{{ period.label }}</option>
-    </select>
+    <NativeSelect v-model="days" aria-label="Period">
+      <NativeSelectOption v-for="period in PERIODS" :key="period.days" :value="period.days">{{ period.label }}</NativeSelectOption>
+    </NativeSelect>
   </div>
 
   <template v-if="analytics">
-    <section class="panel mt-5 p-5"><StatsChart :totals="analytics.totals" :days="analytics.days" /></section>
+    <Card class="mt-5"><CardContent><StatsChart :totals="analytics.totals" :days="analytics.days" /></CardContent></Card>
 
-    <div v-if="analytics.videos.length" class="panel mt-6 overflow-x-auto">
-      <table class="table-list">
-        <thead>
-          <tr>
-            <th>Video</th>
-            <th v-for="item in MEASURES" :key="item.name" class="text-right" :aria-sort="sort === item.name ? 'descending' : undefined">
-              <button type="button" class="whitespace-nowrap hover:text-foreground" :class="sort === item.name && 'text-foreground'" :title="`Sort by ${item.label.toLowerCase()}`" @click="sort = item.name">{{ item.label }}{{ sort === item.name ? " ↓" : "" }}</button>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="video in analytics.videos" :key="video.id" data-testid="video-stats">
-            <td><RouterLink :to="path(`videos/${video.id}`)" class="break-words font-medium hover:underline">{{ video.title }}</RouterLink></td>
-            <td v-for="item in MEASURES" :key="item.name" class="whitespace-nowrap text-right tabular-nums">{{ item.format(video[item.name]) }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    <p v-else class="mt-10 text-center text-sm text-muted-foreground">Nobody watched a video in this time.</p>
+    <ListTable v-if="analytics.videos.length" class="mt-6">
+      <TableHeader>
+        <TableRow>
+          <TableHead>Video</TableHead>
+          <TableHead v-for="item in MEASURES" :key="item.name" class="text-right" :aria-sort="sort === item.name ? 'descending' : undefined">
+            <Button variant="ghost" size="sm" class="-mr-3" :class="sort !== item.name && 'text-muted-foreground'" :title="`Sort by ${item.label.toLowerCase()}`" @click="sort = item.name">{{ item.label }}<ArrowDown v-if="sort === item.name" /></Button>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        <TableRow v-for="video in analytics.videos" :key="video.id" data-testid="video-stats">
+          <TableCell class="whitespace-normal"><RouterLink :to="path(`videos/${video.id}`)" class="break-words font-medium hover:underline">{{ video.title }}</RouterLink></TableCell>
+          <TableCell v-for="item in MEASURES" :key="item.name" class="text-right tabular-nums">{{ item.format(video[item.name]) }}</TableCell>
+        </TableRow>
+      </TableBody>
+    </ListTable>
+    <Empty v-else class="mt-6 border">
+      <EmptyHeader>
+        <EmptyMedia variant="icon"><ChartColumn /></EmptyMedia>
+        <EmptyTitle>Nobody watched a video in this time</EmptyTitle>
+      </EmptyHeader>
+    </Empty>
   </template>
 </template>

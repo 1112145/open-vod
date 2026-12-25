@@ -2,8 +2,11 @@
 import type { TwoFactorSetup, User } from "@open-vod/sdk";
 import { encode } from "uqr";
 import { computed, ref } from "vue";
+import ErrorAlert from "@/components/ErrorAlert.vue";
 import RecoveryCodes from "@/components/RecoveryCodes.vue";
 import { Button } from "@/components/ui/button";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { api, errorText } from "@/lib/api";
 
 const props = defineProps<{
@@ -52,11 +55,11 @@ async function enable(): Promise<void> {
       <p class="mt-2">Type this key into the app:</p>
       <code class="mt-1 block break-all font-mono text-xs" data-testid="totp-secret">{{ setup.secret }}</code>
     </details>
-    <div>
-      <label class="label" for="new-code">Code from the app</label>
-      <input id="new-code" v-model="code" class="field" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required />
-    </div>
-    <p v-if="error" class="rounded-md bg-red-50 p-3 text-sm text-red-800" role="alert">{{ error }}</p>
+    <Field>
+      <FieldLabel for="new-code">Code from the app</FieldLabel>
+      <Input id="new-code" v-model="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required />
+    </Field>
+    <ErrorAlert :text="error" />
     <Button type="submit" class="w-full" :disabled="busy">Turn on</Button>
   </form>
 </template>

@@ -1,16 +1,12 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { Given, Then, When } from "@cucumber/cucumber";
-import type { Locator } from "playwright";
 import { openDashboard } from "../../support/accounts.js";
+import { dropVideoFile, videoRow } from "../../support/dashboard.js";
 import { makeClip } from "../../support/media.js";
 import { uploadVideo } from "../../support/videos.js";
 import type { OpenVodWorld } from "../world.js";
 
 const session = (world: OpenVodWorld) => [...world.sessions.values()][0]!;
-
-const rowOf = (world: OpenVodWorld, title: string): Locator =>
-  world.page!.getByTestId("video-row").filter({ hasText: title });
 
 When("I drop a video file on the upload area", async function (this: OpenVodWorld) {
   const page = await openDashboard(this, { session: session(this) });
@@ -21,20 +17,11 @@ When("I drop a video file on the upload area", async function (this: OpenVodWorl
     if (route.request().method() === "PUT") await new Promise((done) => setTimeout(done, 3000));
     await route.continue();
   });
-  const bytes = await readFile(await makeClip({ width: 640, height: 360, seconds: 10 }));
-  const dataTransfer = await page.evaluateHandle((base64) => {
-    const data = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-    const transfer = new DataTransfer();
-    transfer.items.add(new File([data], "Lesson one.mp4", { type: "video/mp4" }));
-    return transfer;
-  }, bytes.toString("base64"));
-  for (const event of ["dragenter", "dragover", "drop"]) {
-    await area.dispatchEvent(event, { dataTransfer });
-  }
+  await dropVideoFile(area, "Lesson one.mp4");
 });
 
 Then("I see the upload progress", async function (this: OpenVodWorld) {
-  const progress = rowOf(this, "Lesson one").getByRole("progressbar");
+  const progress = videoRow(this, "Lesson one").getByRole("progressbar");
   await progress.waitFor();
   assert.match((await progress.getAttribute("aria-valuenow")) ?? "", /^\d+$/);
 });
@@ -42,9 +29,9 @@ Then("I see the upload progress", async function (this: OpenVodWorld) {
 Then(
   "the video appears in the list with status {string}",
   async function (this: OpenVodWorld, status: string) {
-    await rowOf(this, "Lesson one").locator(`[data-status="${status}"]`).waitFor();
+    await videoRow(this, "Lesson one").locator(`[data-status="${status}"]`).waitFor();
     // And it arrives: the list follows it without a reload.
-    await rowOf(this, "Lesson one").locator('[data-status="ready"]').waitFor({ timeout: 60_000 });
+    await videoRow(this, "Lesson one").locator('[data-status="ready"]').waitFor({ timeout: 60_000 });
   },
 );
 
@@ -59,14 +46,14 @@ When("I open the video list", async function (this: OpenVodWorld) {
 });
 
 Then("I see its processing percentage", async function (this: OpenVodWorld) {
-  await rowOf(this, "Busy").getByText(/^Processing [1-9]\d?%$/).waitFor({ timeout: 40_000 });
+  await videoRow(this, "Busy").getByText(/^Processing [1-9]\d?%$/).waitFor({ timeout: 40_000 });
 });
 
 When("I copy the embed code of {string}", async function (this: OpenVodWorld, title: string) {
   const page = await this.openPage();
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await openDashboard(this, { session: session(this) });
-  await rowOf(this, title).getByRole("button", { name: /Copy the embed code of/ }).click();
+  await videoRow(this, title).getByRole("button", { name: /Copy the embed code of/ }).click();
 });
 
 Then(

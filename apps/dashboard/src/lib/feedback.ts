@@ -1,22 +1,14 @@
-import { reactive, ref } from "vue";
+import { ref } from "vue";
+import { type Action, toast as sonner } from "vue-sonner";
 import { errorText } from "./api";
 
-export interface Toast {
-  id: number;
-  text: string;
-  isError: boolean;
+export function toast(text: string, action?: Action): void {
+  // There must be time to use the action.
+  sonner.success(text, { action, duration: action ? 8000 : 4000 });
 }
 
-export const toasts = reactive<Toast[]>([]);
-let nextId = 1;
-
-export function toast(text: string, isError = false): void {
-  const id = nextId++;
-  toasts.push({ id, text, isError });
-  setTimeout(() => {
-    const index = toasts.findIndex((entry) => entry.id === id);
-    if (index >= 0) toasts.splice(index, 1);
-  }, isError ? 8000 : 4000);
+export function toastError(error: unknown): void {
+  sonner.error(errorText(error), { duration: 8000 });
 }
 
 /** Runs an action and shows what went wrong. Returns whether it worked. */
@@ -26,7 +18,7 @@ export async function attempt(action: () => Promise<unknown>, success?: string):
     if (success) toast(success);
     return true;
   } catch (error) {
-    toast(errorText(error), true);
+    toastError(error);
     return false;
   }
 }
@@ -38,7 +30,9 @@ export interface Question {
   answer: (confirmed: boolean) => void;
 }
 
-export const question = ref<Question | null>(null);
+/** The latest question. It outlives its answer, because the dialog fades out with it. */
+export const question = ref<Question>();
+export const isAsking = ref(false);
 
 /** Asks before something that cannot be undone. */
 export function confirmAction(params: Omit<Question, "answer">): Promise<boolean> {
@@ -46,10 +40,11 @@ export function confirmAction(params: Omit<Question, "answer">): Promise<boolean
     question.value = {
       ...params,
       answer: (confirmed) => {
-        question.value = null;
+        isAsking.value = false;
         resolve(confirmed);
       },
     };
+    isAsking.value = true;
   });
 }
 

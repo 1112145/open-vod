@@ -3,7 +3,7 @@ import AwsS3 from "@uppy/aws-s3";
 import Uppy from "@uppy/core";
 import { computed, reactive } from "vue";
 import { apiOf, errorText } from "./api";
-import { toast } from "./feedback";
+import { toastError } from "./feedback";
 
 /** An upload goes on in its own library while the person works in another one. */
 type UploadMeta = { library: string; videoId: string; uploadId: string };
@@ -119,7 +119,7 @@ export async function uploadNewVideos(
       const video = await apiOf(library).videos.create({ title, collectionId });
       await uploadSource(library, video, file);
     } catch (error) {
-      toast(`${file.name}: ${errorText(error)}`, true);
+      toastError(`${file.name}: ${errorText(error)}`);
     }
   }
 }

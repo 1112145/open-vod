@@ -2,6 +2,9 @@
 import type { Video } from "@open-vod/sdk";
 import { ref, watch } from "vue";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Textarea } from "@/components/ui/textarea";
 import { formatChapters, parseChapters } from "@/lib/chapters";
 import { attempt } from "@/lib/feedback";
 import { useLibrary } from "@/lib/library";
@@ -28,10 +31,16 @@ const save = () =>
 </script>
 
 <template>
-  <form class="panel p-5" @submit.prevent="save">
-    <label class="font-medium" for="chapters">Chapters</label>
-    <textarea id="chapters" v-model="text" class="field mt-3 !h-28 py-2" placeholder="0:00 Welcome&#10;1:05 Practice" />
-    <p class="hint">One per line: the time it begins, then its title. The player marks them on the seek bar.</p>
-    <Button class="mt-3" type="submit" variant="outline" :disabled="text === saved">Save chapters</Button>
+  <form @submit.prevent="save">
+    <Card>
+      <CardContent>
+        <Field>
+          <FieldLabel for="chapters" class="text-base font-semibold">Chapters</FieldLabel>
+          <Textarea id="chapters" v-model="text" class="min-h-28" placeholder="0:00 Welcome&#10;1:05 Practice" />
+          <FieldDescription>One per line: the time it begins, then its title. The player marks them on the seek bar.</FieldDescription>
+          <div><Button type="submit" variant="outline" :disabled="text === saved">Save chapters</Button></div>
+        </Field>
+      </CardContent>
+    </Card>
   </form>
 </template>

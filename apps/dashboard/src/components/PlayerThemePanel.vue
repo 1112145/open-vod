@@ -2,6 +2,15 @@
 import type { Library } from "@open-vod/sdk";
 import { ref, watch } from "vue";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  FieldTitle,
+} from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { attempt } from "@/lib/feedback";
 import { useLibrary } from "@/lib/library";
 
@@ -33,27 +42,33 @@ async function chooseLogo(event: Event): Promise<void> {
 </script>
 
 <template>
-  <section class="panel space-y-5 p-5" aria-labelledby="player-title">
-    <h2 id="player-title" class="font-medium">Look of the player</h2>
-    <div>
-      <label class="label" for="accent-color">Colour</label>
-      <div class="flex items-center gap-2">
-        <input id="accent-color" v-model="color" class="field !w-16 cursor-pointer !px-1" type="color" />
-        <Button variant="outline" :disabled="color === (library.accentColor ?? DEFAULT_COLOR)" @click="saveColor(color)">Save colour</Button>
-        <Button v-if="library.accentColor" variant="ghost" @click="saveColor(null)">Use the original colour</Button>
-      </div>
-    </div>
-    <div>
-      <p class="label">Logo</p>
-      <div class="flex flex-wrap items-center gap-2">
-        <span v-if="library.logoUrl" class="rounded-md bg-neutral-800 p-2"><img :src="library.logoUrl" alt="Logo" class="max-h-10 max-w-40" /></span>
-        <Button as="label" variant="outline" class="cursor-pointer focus-within:ring-2">
-          {{ library.logoUrl ? "Replace logo" : "Choose logo" }}
-          <input class="sr-only" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Logo file" @change="chooseLogo" />
-        </Button>
-        <Button v-if="library.logoUrl" variant="ghost" @click="removeLogo">Remove logo</Button>
-      </div>
-      <p class="hint">PNG, JPEG or WebP, at most 256 KB. It appears in the top left corner together with the controls, so choose one that is readable on a dark picture.</p>
-    </div>
+  <section aria-labelledby="player-title">
+    <Card>
+      <CardHeader><CardTitle id="player-title">Look of the player</CardTitle></CardHeader>
+      <CardContent>
+        <FieldGroup>
+          <Field>
+            <FieldLabel for="accent-color">Colour</FieldLabel>
+            <div class="flex flex-wrap items-center gap-2">
+              <Input id="accent-color" v-model="color" class="w-16 cursor-pointer px-1" type="color" />
+              <Button variant="outline" :disabled="color === (library.accentColor ?? DEFAULT_COLOR)" @click="saveColor(color)">Save colour</Button>
+              <Button v-if="library.accentColor" variant="ghost" @click="saveColor(null)">Use the original colour</Button>
+            </div>
+          </Field>
+          <Field>
+            <FieldTitle>Logo</FieldTitle>
+            <div class="flex flex-wrap items-center gap-2">
+              <span v-if="library.logoUrl" class="rounded-md bg-neutral-800 p-2"><img :src="library.logoUrl" alt="Logo" class="max-h-10 max-w-40" /></span>
+              <Button as="label" variant="outline" class="cursor-pointer focus-within:ring-3 focus-within:ring-ring/50">
+                {{ library.logoUrl ? "Replace logo" : "Choose logo" }}
+                <input class="sr-only" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Logo file" @change="chooseLogo" />
+              </Button>
+              <Button v-if="library.logoUrl" variant="ghost" @click="removeLogo">Remove logo</Button>
+            </div>
+            <FieldDescription>PNG, JPEG or WebP, at most 256 KB. It appears in the top left corner together with the controls, so choose one that is readable on a dark picture.</FieldDescription>
+          </Field>
+        </FieldGroup>
+      </CardContent>
+    </Card>
   </section>
 </template>

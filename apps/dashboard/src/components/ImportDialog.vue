@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
-import AppDialog from "@/components/ui/AppDialog.vue";
+import AppDialog from "@/components/AppDialog.vue";
 import { Button } from "@/components/ui/button";
+import { DialogFooter } from "@/components/ui/dialog";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { attempt } from "@/lib/feedback";
 import { useLibrary } from "@/lib/library";
+
+// Not in the template: vue-tsc takes the // of an address there for a comment.
+const EXAMPLE = "https://files.example.com/lesson.mp4";
 
 const open = defineModel<boolean>("open", { required: true });
 const props = defineProps<{ collectionId: string | null }>();
@@ -13,7 +19,8 @@ const url = ref("");
 const title = ref("");
 const busy = ref(false);
 
-watch(open, () => {
+watch(open, (isOpen) => {
+  if (!isOpen) return;
   url.value = "";
   title.value = "";
 });
@@ -50,10 +57,21 @@ async function add(): Promise<void> {
 
 <template>
   <AppDialog v-model:open="open" title="Add from an address" description="The server fetches the file, so you can close this tab. The address must lead to the video file itself, not to a page that shows it.">
-    <form class="space-y-4" @submit.prevent="add">
-      <div><label class="label" for="import-url">Address</label><input id="import-url" v-model="url" class="field" type="url" required maxlength="8000" placeholder="https://files.example.com/lesson.mp4" /></div>
-      <div><label class="label" for="import-title">Title</label><input id="import-title" v-model="title" class="field" required maxlength="500" /></div>
-      <div class="flex justify-end gap-2"><Button variant="outline" @click="open = false">Cancel</Button><Button type="submit" :disabled="busy">Add video</Button></div>
+    <form @submit.prevent="add">
+      <FieldGroup>
+        <Field>
+          <FieldLabel for="import-url">Address</FieldLabel>
+          <Input id="import-url" v-model="url" type="url" required maxlength="8000" :placeholder="EXAMPLE" />
+        </Field>
+        <Field>
+          <FieldLabel for="import-title">Title</FieldLabel>
+          <Input id="import-title" v-model="title" required maxlength="500" />
+        </Field>
+        <DialogFooter>
+          <Button variant="outline" @click="open = false">Cancel</Button>
+          <Button type="submit" :disabled="busy">Add video</Button>
+        </DialogFooter>
+      </FieldGroup>
     </form>
   </AppDialog>
 </template>

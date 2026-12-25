@@ -59,6 +59,18 @@ Drop files on the **Videos** page. Big files go straight to the storage in parts
 
 open-vod makes 360p, 480p, 720p and 1080p versions, as far as the source is large enough. It never enlarges a video. Each library can choose [fewer qualities](#settings).
 
+## Collections
+
+Collections work like folders: they hold videos and other collections. **Videos** starts at the top level of the library. Choose a collection to see what is in it.
+
+- **Add one** with **New collection**. It goes into the collection that is open.
+- **Upload** into the open collection, or drop files from your computer on the one they belong in.
+- **Move** videos and collections by dragging them onto a collection, or out again onto a name in the path above the title. To move many at once, tick them first. Without a mouse, use **Move to…**. A move can be undone for a few seconds.
+- **Find a video:** the search and **All videos** go through the whole library and say which collection a video is in.
+- **Rename or delete** one in its menu **⋮**. When you delete a collection, the videos and collections in it move up to where it was. No video is deleted.
+
+Moving a video does not change its embed code.
+
 ## Analytics
 
 **Analytics** shows how often the videos of a library were watched, for how long and how much data that took. A video's page shows its own numbers of the last 30 days.

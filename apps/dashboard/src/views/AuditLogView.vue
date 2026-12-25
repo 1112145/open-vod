@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import type { AuditAction, AuditEntry } from "@open-vod/sdk";
-import { onMounted, reactive, ref } from "vue";
+import { Search } from "@lucide/vue";
+import { onMounted, reactive, ref, watch } from "vue";
+import ListTable from "@/components/ListTable.vue";
 import { Button } from "@/components/ui/button";
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api } from "@/lib/api";
 import { attempt } from "@/lib/feedback";
 import { formatDate } from "@/lib/format";
@@ -69,6 +76,16 @@ async function load(cursor?: string): Promise<void> {
 }
 onMounted(() => load());
 
+watch(() => [filter.action, filter.from, filter.to], () => void load());
+let typing: ReturnType<typeof setTimeout> | undefined;
+watch(
+  () => filter.person,
+  () => {
+    clearTimeout(typing);
+    typing = setTimeout(() => void load(), 250);
+  },
+);
+
 const show = (value: unknown): string => {
   if (value === null || value === undefined || value === "") return "none";
   if (Array.isArray(value)) return value.length ? value.map(show).join(", ") : "none";
@@ -89,40 +106,59 @@ function detailLines(details: Record<string, unknown>): string[] {
   <h1 class="text-2xl font-semibold">Audit log</h1>
   <p class="mt-1 text-sm text-muted-foreground">Who did what in this instance, from where and when. Entries cannot be changed.</p>
 
-  <form class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" @submit.prevent="load()">
-    <div><label class="label" for="audit-person">User, key or video</label><input id="audit-person" v-model="filter.person" class="field" type="search" @change="load()" /></div>
-    <div>
-      <label class="label" for="audit-action">Action</label>
-      <select id="audit-action" v-model="filter.action" class="field" @change="load()">
-        <option value="">Everything</option>
-        <option v-for="(label, action) in ACTIONS" :key="action" :value="action">{{ label }}</option>
-      </select>
-    </div>
-    <div><label class="label" for="audit-from">From</label><input id="audit-from" v-model="filter.from" class="field" type="date" @change="load()" /></div>
-    <div><label class="label" for="audit-to">To</label><input id="audit-to" v-model="filter.to" class="field" type="date" @change="load()" /></div>
+  <form class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4" @submit.prevent="load()">
+    <Field>
+      <FieldLabel for="audit-person">User, key or video</FieldLabel>
+      <Input id="audit-person" v-model="filter.person" type="search" />
+    </Field>
+    <Field>
+      <FieldLabel for="audit-action">Action</FieldLabel>
+      <NativeSelect id="audit-action" v-model="filter.action">
+        <NativeSelectOption value="">Everything</NativeSelectOption>
+        <NativeSelectOption v-for="(label, action) in ACTIONS" :key="action" :value="action">{{ label }}</NativeSelectOption>
+      </NativeSelect>
+    </Field>
+    <Field>
+      <FieldLabel for="audit-from">From</FieldLabel>
+      <Input id="audit-from" v-model="filter.from" type="date" />
+    </Field>
+    <Field>
+      <FieldLabel for="audit-to">To</FieldLabel>
+      <Input id="audit-to" v-model="filter.to" type="date" />
+    </Field>
   </form>
 
-  <div v-if="entries.length" class="panel mt-5 overflow-x-auto">
-    <table class="table-list">
-      <thead><tr><th>When</th><th>Who</th><th>What</th><th>IP address</th></tr></thead>
-      <tbody>
-        <tr v-for="entry in entries" :key="entry.id" data-testid="audit-entry">
-          <td class="whitespace-nowrap text-muted-foreground">{{ formatDate(entry.createdAt) }}</td>
-          <td>
-            <p class="break-all font-medium">{{ entry.actor.name }}</p>
-            <p v-if="entry.actor.type === 'api_key'" class="text-xs text-muted-foreground">API key</p>
-            <p v-else-if="entry.actor.type === 'unknown'" class="text-xs text-muted-foreground">not signed in</p>
-          </td>
-          <td>
-            <p>{{ ACTIONS[entry.action] ?? entry.action }}<template v-if="entry.target">: <span class="break-all font-medium">{{ entry.target.name }}</span></template></p>
-            <p v-if="entry.library" class="text-xs text-muted-foreground">in {{ entry.library.name }}</p>
-            <p v-for="line in detailLines(entry.details)" :key="line" class="break-words text-xs text-muted-foreground">{{ line }}</p>
-          </td>
-          <td class="whitespace-nowrap font-mono text-xs">{{ entry.ipAddress ?? "–" }}</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-  <p v-else-if="loaded" class="mt-10 text-center text-sm text-muted-foreground">Nothing matches.</p>
+  <ListTable v-if="entries.length" class="mt-5">
+    <TableHeader>
+      <TableRow>
+        <TableHead>When</TableHead>
+        <TableHead>Who</TableHead>
+        <TableHead>What</TableHead>
+        <TableHead>IP address</TableHead>
+      </TableRow>
+    </TableHeader>
+    <TableBody>
+      <TableRow v-for="entry in entries" :key="entry.id" data-testid="audit-entry">
+        <TableCell class="text-muted-foreground">{{ formatDate(entry.createdAt) }}</TableCell>
+        <TableCell class="min-w-48 whitespace-normal">
+          <p class="break-all font-medium">{{ entry.actor.name }}</p>
+          <p v-if="entry.actor.type === 'api_key'" class="text-xs text-muted-foreground">API key</p>
+          <p v-else-if="entry.actor.type === 'unknown'" class="text-xs text-muted-foreground">not signed in</p>
+        </TableCell>
+        <TableCell class="min-w-64 whitespace-normal">
+          <p>{{ ACTIONS[entry.action] ?? entry.action }}<template v-if="entry.target">: <span class="break-all font-medium">{{ entry.target.name }}</span></template></p>
+          <p v-if="entry.library" class="text-xs text-muted-foreground">in {{ entry.library.name }}</p>
+          <p v-for="line in detailLines(entry.details)" :key="line" class="break-words text-xs text-muted-foreground">{{ line }}</p>
+        </TableCell>
+        <TableCell class="font-mono text-xs">{{ entry.ipAddress ?? "–" }}</TableCell>
+      </TableRow>
+    </TableBody>
+  </ListTable>
+  <Empty v-else-if="loaded" class="mt-5 border">
+    <EmptyHeader>
+      <EmptyMedia variant="icon"><Search /></EmptyMedia>
+      <EmptyTitle>Nothing matches</EmptyTitle>
+    </EmptyHeader>
+  </Empty>
   <div v-if="nextCursor" class="mt-4 text-center"><Button variant="outline" @click="load(nextCursor)">Show more</Button></div>
 </template>
