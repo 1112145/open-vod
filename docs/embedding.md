@@ -11,11 +11,14 @@ A video plays on your site when three things are true:
   src="https://player.vod.example.com/embed/default/VIDEO_ID?token=TOKEN"
   allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
   allowfullscreen
-  style="width: 100%; aspect-ratio: 16 / 9; border: 0"
+  height="600px"
+  style="display: block; width: 100%; border: 0;"
 ></iframe>
 ```
 
 The dashboard has this code ready for every video, with `{token}` in place of the token.
+
+The player takes the full width and is 600 pixels high. To follow the shape of the video instead, remove `height` and add `aspect-ratio: 16 / 9` to `style`.
 
 ## Sign a token
 

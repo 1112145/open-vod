@@ -191,7 +191,7 @@ export function embedUrl(env: AppEnv, librarySlug: string, videoId: string): str
 
 /** The iframe to paste into a page. `{token}` is replaced by the site's server for every viewer. */
 export function embedHtml(url: string): string {
-  return `<iframe src="${url}?token={token}" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe>`;
+  return `<iframe src="${url}?token={token}" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen height="600px" style="display: block; width: 100%; border: 0;"></iframe>`;
 }
 
 export function posterUrls(

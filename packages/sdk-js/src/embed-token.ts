@@ -85,6 +85,6 @@ export class OpenVodEmbedSigner {
     }
     const token = await signEmbedToken({ ...viewer, videoId, kid: this.kid, secret: this.secret });
     const src = embedUrl.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
-    return `<iframe src="${src}?token=${token}" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe>`;
+    return `<iframe src="${src}?token=${token}" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen height="600px" style="display: block; width: 100%; border: 0;"></iframe>`;
   }
 }
