@@ -205,13 +205,12 @@ function dragVideo(event: DragEvent, video: Video): void {
   const isSelected = selected.value.includes(video.id);
   drag(event, (isSelected ? selectedVideos.value : [video]).map(placedVideo));
 }
+const hasFiles = (event: DragEvent): boolean => event.dataTransfer?.types.includes("Files") ?? false;
 /** Attributes of an element that takes files and, unless it is the whole page, what is moved. */
 function dropTarget(collectionId: string | null, isPage = false): Record<string, unknown> {
   const key = isPage ? "page" : (collectionId ?? "top");
   const takes = (event: DragEvent): boolean =>
-    dragged.value.length > 0
-      ? !isPage && canMove(dragged.value, collectionId, collections.value)
-      : (event.dataTransfer?.types.includes("Files") ?? false);
+    hasFiles(event) || (!isPage && canMove(dragged.value, collectionId, collections.value));
   return {
     "data-over": over.value === key ? "" : undefined,
     onDragover: (event: DragEvent) => {
@@ -229,8 +228,8 @@ function dropTarget(collectionId: string | null, isPage = false): Record<string,
       event.preventDefault();
       event.stopPropagation();
       over.value = "";
-      if (dragged.value.length > 0) void move(dragged.value, collectionId);
-      else void upload(event.dataTransfer?.files, collectionId);
+      if (hasFiles(event)) void upload(event.dataTransfer?.files, collectionId);
+      else void move(dragged.value, collectionId);
     },
   };
 }
