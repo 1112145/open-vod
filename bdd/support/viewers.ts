@@ -126,19 +126,6 @@ function simulatorViewer(session: WebDriverSession): Viewer {
   };
 }
 
-/**
- * Services of iOS that a video does not need: widgets, push messages, mail, photos, Siri, health
- * and so on. A simulator starts over 300 processes when it boots for the first time, and they can
- * keep a Mac of GitHub so busy that nothing plays any more.
- */
-const UNUSED_SERVICES = `
-  PosterBoard chronod diagnosticd apsd mobileassetd assetsubscriptiond amsengagementd
-  email.maild newsd remindd calaccessd homed assetsd photoanalysisd mediaanalysisd
-  assistantd siriactionsd suggestd searchd linkd duetexpertd triald
-  intelligenceplatformd intelligenceflowd textunderstandingd
-  healthd healthappd finhealthd fitcore fitnessintelligenced nanotimekitcompaniond
-`;
-
 /** Where to find each kind of Safari in the simulators of Xcode. Versions are 1701 for 17.1. */
 const SIMULATORS: Record<string, { kind: string; from: number; before: number }> = {
   "Safari on iOS 17.1 or later": { kind: "iPhone", from: 1701, before: Infinity },
@@ -210,9 +197,6 @@ async function startSimulator(platform: string): Promise<string> {
     .sort((a, b) => b.version - a.version);
   if (!newest) throw new Error(`Xcode has no simulator for ${platform}. See docs/compatibility.md`);
 
-  const unused = UNUSED_SERVICES.trim().split(/\s+/).map((name) => `--disabledJob=com.apple.${name}`);
-  // Fails when the simulator is running already.
-  await simctl("boot", newest.udid, ...unused).catch(() => undefined);
   await simctl("bootstatus", newest.udid, "-b");
   cleanups.push(() => simctl("shutdown", newest.udid));
   for (const setting of ["IsEnabled", "RemoteAutomationEnabled"]) {
