@@ -493,7 +493,10 @@ export class OpenVodWorld extends World {
     await this.closeDashboardProxy();
     const proxy = createHttpServer((req, res) => {
       const isApi = /^\/(v1(\/|$)|healthz$|readyz$)/.test(req.url ?? "");
-      const target = new URL(req.url ?? "/", isApi ? this.spawnedApiUrl : stack.OPEN_VOD_DASHBOARD_URL);
+      const base = isApi ? this.spawnedApiUrl : stack.OPEN_VOD_DASHBOARD_URL;
+      // A page may still ask while the scenario is being cleaned up.
+      if (!base) return void res.writeHead(502).end();
+      const target = new URL(req.url ?? "/", base);
       const forwarded = httpRequest(
         target,
         { method: req.method, headers: req.headers },
