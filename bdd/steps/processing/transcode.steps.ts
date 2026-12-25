@@ -210,6 +210,8 @@ Then("nothing unencrypted is written to the media bucket", async function (this:
   assert.ok(keys.length > 0);
   for (const key of keys) {
     if (/\/(poster\.(jpg|webp)|index\.m3u8|master\.m3u8)$/.test(key)) continue;
+    // Small pictures, one for every 10 seconds; docs/security.md says so.
+    if (/\/previews-v\d+\/(previews\.vtt|sheet_\d+\.jpg)$/.test(key)) continue;
     assert.match(key, /\.ts$/);
     const { body } = await readObject(this, "media", key);
     // Every packet of a readable MPEG-TS file starts with this byte.
