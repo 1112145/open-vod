@@ -66,7 +66,7 @@ function describe(user: User): string {
 async function changeRole(): Promise<void> {
   const user = changing.value!;
   const roles = role.value === "member" ? libraryRoles.value : {};
-  if (!(await attempt(() => api.users.setRole(user.id, role.value, roles), "Role changed"))) return;
+  if (!(await attempt(() => api.users.update(user.id, { role: role.value, libraryRoles: roles }), "Role changed"))) return;
   changing.value = null;
   if (user.id === me.value?.id) {
     // Someone who is no longer an owner has no business on this page.

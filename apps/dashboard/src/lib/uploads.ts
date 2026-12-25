@@ -36,7 +36,7 @@ uppy.use(AwsS3<UploadMeta, Record<string, never>>, {
   getChunkSize: ({ size }) => partSizeFor(size),
   createMultipartUpload: (file) => ({ uploadId: file.meta.uploadId, key: file.meta.videoId }),
   signPart: async ({ meta }, { uploadId, partNumber }) => {
-    const [part] = await apiOf(meta.library).uploads.signParts(uploadId, [partNumber]);
+    const [part] = await apiOf(meta.library).uploads.signParts(uploadId, { partNumbers: [partNumber] });
     return { method: "PUT", url: part!.url };
   },
   listParts: async ({ meta }, { uploadId }) => {

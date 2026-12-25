@@ -16,7 +16,8 @@
 - [Embedding](embedding.md): put a video on your site and control the player
 - [Native apps](native-apps.md): play videos in an app for iOS or Android
 - [Webhooks](webhooks.md): tell your server when a video is ready
-- [API reference](api.md)
+- [API guide](api.md): sign in, upload and handle errors
+- [API reference](api-reference.md): every request and type, also as [OpenAPI](openapi.json)
 - [Browsers and devices](compatibility.md)
 
 **Know it**

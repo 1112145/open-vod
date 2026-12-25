@@ -22,6 +22,7 @@ import {
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { clientIp } from "../client-ip.js";
+import * as contract from "../contract/schemas.js";
 import { ApiError, notFound, readBody, readIdParam } from "../http.js";
 import {
   captionUrls,
@@ -131,16 +132,7 @@ export function createPlayRoutes(services: ApiServices): {
   });
 
   play.post("/sessions", async (c) => {
-    const body = await readBody(
-      c,
-      z.object({
-        library: z.string().min(1).max(100),
-        video: z.string().min(1).max(100),
-        token: z.string().max(4000).default(""),
-        /** Origin of the page around the player, as far as the browser tells it. */
-        embedOrigin: z.string().max(300).optional(),
-      }),
-    );
+    const body = await readBody(c, contract.PlayerSessionRequest);
     const library = await findEmbedLibrary(pool, body.library);
     if (!library) throw notFound("video");
     const claims = verifyTokenForVideo(library, body.token, body.video);
@@ -193,14 +185,7 @@ export function createPlayRoutes(services: ApiServices): {
 
   // Extends a running session, so its URLs keep working and playback does not restart.
   play.post("/sessions/refresh", async (c) => {
-    const body = await readBody(
-      c,
-      z.object({
-        sessionToken: z.string().min(1).max(200),
-        video: z.uuid(),
-        token: z.string().min(1).max(4000),
-      }),
-    );
+    const body = await readBody(c, contract.PlayerSessionRenewal);
     const session = await requirePlaybackSession(pool, body.sessionToken, body.video, {
       allowExpired: true,
     });
@@ -223,10 +208,7 @@ export function createPlayRoutes(services: ApiServices): {
   });
 
   play.post("/sessions/heartbeat", async (c) => {
-    const body = await readBody(
-      c,
-      z.object({ sessionToken: z.string().min(1).max(200), video: z.uuid() }),
-    );
+    const body = await readBody(c, contract.PlayerHeartbeat);
     // A new embed token may still extend an expired session, which must not lose its place.
     const session = await requirePlaybackSession(pool, body.sessionToken, body.video, {
       allowExpired: true,
@@ -237,10 +219,7 @@ export function createPlayRoutes(services: ApiServices): {
 
   // Sent while the page closes, as text, because browsers send no preflight request by then.
   play.post("/sessions/end", async (c) => {
-    const { sessionToken } = await readBody(
-      c,
-      z.object({ sessionToken: z.string().min(1).max(200) }),
-    );
+    const { sessionToken } = await readBody(c, contract.PlayerGoodbye);
     await releasePlaybackSession(pool, sessionToken);
     return c.body(null, 204);
   });

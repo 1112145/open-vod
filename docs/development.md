@@ -70,6 +70,16 @@ They need FFmpeg on your machine. [`bdd/README.md`](../bdd/README.md) says how t
 
 [`storage.feature`](../bdd/features/delivery/storage.feature) also runs against Cloudflare R2 and AWS S3 when these variables are set, once with the prefix `S3_CONTRACT_R2_` and once with `S3_CONTRACT_AWS_`: `ENDPOINT`, `REGION`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`, `BUCKET_PRIVATE`, `BUCKET_MEDIA`, and optionally `FORCE_PATH_STYLE`. `S3_CONTRACT_REQUIRE_ALL=true` fails instead of skipping when they are missing.
 
+## API changes
+
+[`apps/api/src/contract`](../apps/api/src/contract) says what the API reads and sends. The routes check requests with it. After a change, run
+
+```sh
+pnpm generate
+```
+
+It writes `docs/openapi.json`, `docs/api-reference.md` and the types and methods of the SDK. Unit tests fail when a route is missing there or a generated file is old, and every BDD scenario compares the answers of the API with the document.
+
 ## Database changes
 
 Add a numbered file to `packages/core/src/db/migrations`. Never change one that was released. A migration must also work with the code of the release before it, because old containers keep running during an upgrade: add first, remove one release later.

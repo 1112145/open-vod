@@ -25,7 +25,7 @@ async function giveRoles(
   const owner = await signInAs(world, "owner@example.com", "owner");
   await owner.libraries.create({ name: "Training" });
   const member = await signInAs(world, email, "editor");
-  await owner.users.setRole((await member.auth.session()).id, "member", libraryRoles);
+  await owner.users.update((await member.auth.session()).id, { role: "member", libraryRoles });
   world.memberSession = world.sessions.get(email)!;
 }
 

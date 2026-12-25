@@ -48,6 +48,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { auditRequest } from "../audit.js";
 import { clientIp } from "../client-ip.js";
+import * as contract from "../contract/schemas.js";
 import { ApiError, readBody } from "../http.js";
 import { readHeaderIdentity } from "../providers.js";
 import { clearSessionCookie, requireUser, setSessionCookie } from "../principal.js";
@@ -186,10 +187,7 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
 
   routes.post("/sign-in", async (c) => {
     requireLocalSignIn();
-    const body = await readBody(
-      c,
-      z.object({ email: z.string().max(320), password: z.string().max(1000) }),
-    );
+    const body = await readBody(c, contract.Credentials);
     const user = await signInWithPassword(pool, {
       ...body,
       ipAddress: clientIp(c, trustedProxies),
@@ -207,12 +205,9 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
     return c.json(await afterPassword(c, user));
   });
 
-  const TicketSchema = z.string().min(1).max(1000);
-  const CodeSchema = z.string().min(1).max(100);
-
   routes.post("/two-factor/verify", async (c) => {
     requireLocalSignIn();
-    const body = await readBody(c, z.object({ ticket: TicketSchema, code: CodeSchema }));
+    const body = await readBody(c, contract.TwoFactorCode);
     const user = await resolveTwoFactorTicket(pool, body.ticket, masterKey);
     const twoFactor = await verifySecondFactor(pool, user, body.code, masterKey).catch(
       async (error: unknown) => {
@@ -232,13 +227,7 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
 
   routes.post("/two-factor/setup", async (c) => {
     requireLocalSignIn();
-    const body = await readBody(
-      c,
-      z.union([
-        z.object({ ticket: TicketSchema }),
-        z.object({ currentPassword: z.string().max(1000) }),
-      ]),
-    );
+    const body = await readBody(c, contract.TwoFactorSetupRequest);
     const user =
       "ticket" in body
         ? await resolveTwoFactorTicket(pool, body.ticket, masterKey)
@@ -250,10 +239,7 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
 
   routes.post("/two-factor/enable", async (c) => {
     requireLocalSignIn();
-    const { ticket, code } = await readBody(
-      c,
-      z.object({ ticket: TicketSchema.optional(), code: CodeSchema }),
-    );
+    const { ticket, code } = await readBody(c, contract.TwoFactorConfirmation);
     const principal = ticket === undefined ? requireUser(c) : null;
     const { user, recoveryCodes } = await withTransaction(pool, async (tx) => {
       const found = principal
@@ -274,10 +260,7 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
 
   routes.post("/two-factor/disable", async (c) => {
     requireLocalSignIn();
-    const { currentPassword } = await readBody(
-      c,
-      z.object({ currentPassword: z.string().max(1000) }),
-    );
+    const { currentPassword } = await readBody(c, contract.CurrentPassword);
     const user = await requireOwnPassword(requireUser(c).userId, currentPassword);
     if ((await getInstanceSettings(pool)).requireTwoFactor) {
       throw new AuthError(
@@ -292,10 +275,7 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
 
   routes.post("/two-factor/recovery-codes", async (c) => {
     requireLocalSignIn();
-    const { currentPassword } = await readBody(
-      c,
-      z.object({ currentPassword: z.string().max(1000) }),
-    );
+    const { currentPassword } = await readBody(c, contract.CurrentPassword);
     const user = await requireOwnPassword(requireUser(c).userId, currentPassword);
     const recoveryCodes = await renewRecoveryCodes(pool, user);
     await auditRequest(services, c, pool, { action: "recovery_codes_renewed" });
@@ -328,10 +308,7 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   routes.post("/password", async (c) => {
     requireLocalSignIn();
     const principal = requireUser(c);
-    const body = await readBody(
-      c,
-      z.object({ currentPassword: z.string().max(1000), newPassword: z.string().max(1000) }),
-    );
+    const body = await readBody(c, contract.PasswordChange);
     const user = await requireOwnPassword(principal.userId, body.currentPassword);
     await setUserPassword(pool, user.id, body.newPassword, principal.sessionId);
     await auditRequest(services, c, pool, { action: "password_changed" });
@@ -340,7 +317,7 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
 
   // Links from an owner or the CLI. The dashboard sends the token in the body, never in a URL.
   routes.post("/links/inspect", async (c) => {
-    const { token } = await readBody(c, z.object({ token: z.string().min(1).max(200) }));
+    const { token } = await readBody(c, contract.LinkToken);
     const link = await findUsableLink(pool, token);
     if (!link) {
       throw new AuthError("invalid_link", "This link has expired or was already used");
@@ -355,14 +332,7 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
 
   routes.post("/invitations/accept", async (c) => {
     requireLocalSignIn();
-    const body = await readBody(
-      c,
-      z.object({
-        token: z.string().min(1).max(200),
-        password: z.string().max(1000),
-        name: z.string().trim().max(200).optional(),
-      }),
-    );
+    const body = await readBody(c, contract.InvitationAnswer);
     const user = await withTransaction(pool, async (tx) => {
       const added = await acceptInvitation(tx, body);
       await auditRequest(services, c, tx, {
@@ -417,7 +387,7 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
     if (!mailer) {
       throw new ApiError(409, "mail_not_configured", "This instance cannot send mail. Ask an owner");
     }
-    const { email } = await readBody(c, z.object({ email: z.string().trim().min(1).max(320) }));
+    const { email } = await readBody(c, contract.PasswordResetRequest);
     const ip = clientIp(c, trustedProxies);
     const allowed =
       (ip === null || (await reserveAttempt(pool, `reset-ip:${ip}`, RESET_MAIL_IP_THROTTLE))) &&
@@ -435,10 +405,7 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
 
   routes.post("/reset-password", async (c) => {
     requireLocalSignIn();
-    const body = await readBody(
-      c,
-      z.object({ token: z.string().min(1).max(200), password: z.string().max(1000) }),
-    );
+    const body = await readBody(c, contract.PasswordReset);
     const user = await withTransaction(pool, async (tx) => {
       const changed = await resetPassword(tx, body);
       await auditRequest(services, c, tx, {
@@ -452,7 +419,7 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
 
   // Works even with local sign-in turned off: it is the way in when the provider is down.
   routes.post("/one-time-sign-in", async (c) => {
-    const { token } = await readBody(c, z.object({ token: z.string().min(1).max(200) }));
+    const { token } = await readBody(c, contract.LinkToken);
     const user = await withTransaction(pool, (tx) => useOneTimeSignInLink(tx, token));
     await startSession(c, user, "one_time_link");
     return c.json({ user: await describeUser(user) });

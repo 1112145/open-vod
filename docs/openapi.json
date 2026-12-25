@@ -1,0 +1,7579 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "open-vod",
+    "version": "0.1.0",
+    "description": "Upload videos, manage them and let viewers play them. The guide is in docs/api.md.",
+    "license": {
+      "name": "AGPL-3.0-only",
+      "identifier": "AGPL-3.0-only"
+    }
+  },
+  "tags": [
+    {
+      "name": "Videos",
+      "description": "Videos, their captions and how they are processed."
+    },
+    {
+      "name": "Uploads",
+      "description": "Files go straight to the storage, in parts."
+    },
+    {
+      "name": "Playback sessions",
+      "description": "For native apps and other players."
+    },
+    {
+      "name": "Collections",
+      "description": "Folders for videos."
+    },
+    {
+      "name": "Library",
+      "description": "Settings, embed secrets and the webhook of the library you work in."
+    },
+    {
+      "name": "Libraries",
+      "description": "All libraries of the instance."
+    },
+    {
+      "name": "API keys",
+      "description": "Keys for programs. Each belongs to one library."
+    },
+    {
+      "name": "People",
+      "description": "Who may sign in, and what they may do."
+    },
+    {
+      "name": "Instance",
+      "description": "What owners decide for all libraries."
+    },
+    {
+      "name": "Audit log",
+      "description": "Who did what, when and from which address."
+    },
+    {
+      "name": "Sign-in",
+      "description": "For the dashboard. Programs should use API keys."
+    },
+    {
+      "name": "About",
+      "description": "The version of the instance and this document."
+    },
+    {
+      "name": "Sign-in at a provider",
+      "description": "Addresses that a browser opens."
+    },
+    {
+      "name": "Playback",
+      "description": "What the player uses. No API key is needed, and no answer may be cached."
+    }
+  ],
+  "paths": {
+    "/v1/videos": {
+      "get": {
+        "operationId": "videos.list",
+        "tags": [
+          "Videos"
+        ],
+        "summary": "List videos, newest first",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "created",
+                "uploading",
+                "uploaded",
+                "processing",
+                "ready",
+                "failed"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Words from the title, with or without diacritics.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "collectionId",
+            "in": "query",
+            "required": false,
+            "description": "The ID of a collection, or \"none\" for videos outside every collection.",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "string",
+                  "const": "none"
+                }
+              ]
+            }
+          },
+          {
+            "name": "externalId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "`nextCursor` of the page before.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "editor"
+      },
+      "post": {
+        "operationId": "videos.create",
+        "tags": [
+          "Videos"
+        ],
+        "summary": "Create a video, without a file yet",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewVideo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "video": {
+                      "$ref": "#/components/schemas/Video"
+                    }
+                  },
+                  "required": [
+                    "video"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "editor",
+        "x-sdk-returns": "video"
+      }
+    },
+    "/v1/videos/{id}": {
+      "get": {
+        "operationId": "videos.get",
+        "tags": [
+          "Videos"
+        ],
+        "summary": "Get a video",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "video": {
+                      "$ref": "#/components/schemas/Video"
+                    }
+                  },
+                  "required": [
+                    "video"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "editor",
+        "x-sdk-returns": "video"
+      },
+      "patch": {
+        "operationId": "videos.update",
+        "tags": [
+          "Videos"
+        ],
+        "summary": "Change what is said about a video",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VideoChanges"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "video": {
+                      "$ref": "#/components/schemas/Video"
+                    }
+                  },
+                  "required": [
+                    "video"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "editor",
+        "x-sdk-returns": "video"
+      },
+      "delete": {
+        "operationId": "videos.remove",
+        "tags": [
+          "Videos"
+        ],
+        "summary": "Delete a video",
+        "description": "Playback stops at once. The files are removed later.",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedVideo"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "editor"
+      }
+    },
+    "/v1/videos/{id}/captions/{language}": {
+      "get": {
+        "operationId": "videos.captions",
+        "tags": [
+          "Videos"
+        ],
+        "summary": "Get the captions in a language",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "language",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "captions": {
+                      "$ref": "#/components/schemas/Captions"
+                    }
+                  },
+                  "required": [
+                    "captions"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "editor",
+        "x-sdk-returns": "captions"
+      },
+      "put": {
+        "operationId": "videos.setCaptions",
+        "tags": [
+          "Videos"
+        ],
+        "summary": "Add captions in a language, or replace them",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "language",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewCaptions"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "captions": {
+                      "$ref": "#/components/schemas/CaptionTrack"
+                    }
+                  },
+                  "required": [
+                    "captions"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "editor",
+        "x-sdk-returns": "captions"
+      },
+      "delete": {
+        "operationId": "videos.removeCaptions",
+        "tags": [
+          "Videos"
+        ],
+        "summary": "Delete the captions in a language",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "language",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "editor"
+      }
+    },
+    "/v1/videos/{id}/import": {
+      "post": {
+        "operationId": "videos.importFrom",
+        "tags": [
+          "Videos"
+        ],
+        "summary": "Have the server fetch the file from an address, instead of an upload",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VideoImport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "video": {
+                      "$ref": "#/components/schemas/Video"
+                    }
+                  },
+                  "required": [
+                    "video"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "editor",
+        "x-sdk-returns": "video"
+      }
+    },
+    "/v1/videos/{id}/retry": {
+      "post": {
+        "operationId": "videos.retry",
+        "tags": [
+          "Videos"
+        ],
+        "summary": "Run the processing stage that failed again",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "video": {
+                      "$ref": "#/components/schemas/Video"
+                    }
+                  },
+                  "required": [
+                    "video"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "editor",
+        "x-sdk-returns": "video"
+      }
+    },
+    "/v1/videos/{id}/repackage": {
+      "post": {
+        "operationId": "videos.repackage",
+        "tags": [
+          "Videos"
+        ],
+        "summary": "Build the encrypted files again with new keys, without encoding anything",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "video": {
+                      "$ref": "#/components/schemas/Video"
+                    }
+                  },
+                  "required": [
+                    "video"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "editor",
+        "x-sdk-returns": "video"
+      }
+    },
+    "/v1/videos/{id}/playback-sessions": {
+      "post": {
+        "operationId": "videos.createPlaybackSession",
+        "tags": [
+          "Videos"
+        ],
+        "summary": "Let a viewer play a video in a native app or another player",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPlaybackSession"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "session": {
+                      "$ref": "#/components/schemas/PlaybackSession"
+                    }
+                  },
+                  "required": [
+                    "session"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "playback",
+        "x-sdk-returns": "session"
+      }
+    },
+    "/v1/videos/{id}/preview": {
+      "post": {
+        "operationId": "videos.preview",
+        "tags": [
+          "Videos"
+        ],
+        "summary": "Get an address for the dashboard's preview",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "person"
+      }
+    },
+    "/v1/videos/{id}/uploads": {
+      "post": {
+        "operationId": "uploads.open",
+        "tags": [
+          "Uploads"
+        ],
+        "summary": "Start the upload of a file for a video",
+        "description": "On a video that has a file, this replaces it.",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewUpload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "upload": {
+                      "$ref": "#/components/schemas/Upload"
+                    }
+                  },
+                  "required": [
+                    "upload"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "editor",
+        "x-sdk-returns": "upload"
+      }
+    },
+    "/v1/uploads/{id}": {
+      "get": {
+        "operationId": "uploads.get",
+        "tags": [
+          "Uploads"
+        ],
+        "summary": "Get an upload, to continue it",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "upload": {
+                      "$ref": "#/components/schemas/Upload"
+                    }
+                  },
+                  "required": [
+                    "upload"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "editor",
+        "x-sdk-returns": "upload"
+      },
+      "delete": {
+        "operationId": "uploads.abort",
+        "tags": [
+          "Uploads"
+        ],
+        "summary": "Cancel an upload",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "editor"
+      }
+    },
+    "/v1/uploads/{id}/parts": {
+      "post": {
+        "operationId": "uploads.signParts",
+        "tags": [
+          "Uploads"
+        ],
+        "summary": "Get the addresses to send parts to",
+        "description": "At most 100 parts at once. The addresses work for one hour.",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartUrlRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "parts": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PartUrl"
+                      }
+                    }
+                  },
+                  "required": [
+                    "parts"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "editor",
+        "x-sdk-returns": "parts"
+      }
+    },
+    "/v1/uploads/{id}/complete": {
+      "post": {
+        "operationId": "uploads.complete",
+        "tags": [
+          "Uploads"
+        ],
+        "summary": "Finish an upload and start processing",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadCompletion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "video": {
+                      "$ref": "#/components/schemas/Video"
+                    }
+                  },
+                  "required": [
+                    "video"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "editor",
+        "x-sdk-returns": "video"
+      }
+    },
+    "/v1/playback-sessions/{id}": {
+      "delete": {
+        "operationId": "playbackSessions.revoke",
+        "tags": [
+          "Playback sessions"
+        ],
+        "summary": "End a playback session at its next key request",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "editor"
+      }
+    },
+    "/v1/collections": {
+      "get": {
+        "operationId": "collections.list",
+        "tags": [
+          "Collections"
+        ],
+        "summary": "List collections",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "collections": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Collection"
+                      }
+                    }
+                  },
+                  "required": [
+                    "collections"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "editor",
+        "x-sdk-returns": "collections"
+      },
+      "post": {
+        "operationId": "collections.create",
+        "tags": [
+          "Collections"
+        ],
+        "summary": "Create a collection",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewCollection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "collection": {
+                      "$ref": "#/components/schemas/Collection"
+                    }
+                  },
+                  "required": [
+                    "collection"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "editor",
+        "x-sdk-returns": "collection"
+      }
+    },
+    "/v1/collections/{id}": {
+      "patch": {
+        "operationId": "collections.update",
+        "tags": [
+          "Collections"
+        ],
+        "summary": "Rename or move a collection",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionChanges"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "collection": {
+                      "$ref": "#/components/schemas/Collection"
+                    }
+                  },
+                  "required": [
+                    "collection"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "editor",
+        "x-sdk-returns": "collection"
+      },
+      "delete": {
+        "operationId": "collections.remove",
+        "tags": [
+          "Collections"
+        ],
+        "summary": "Delete an empty collection",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "editor"
+      }
+    },
+    "/v1/library": {
+      "get": {
+        "operationId": "library.get",
+        "tags": [
+          "Library"
+        ],
+        "summary": "Get the library you work in",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "library": {
+                      "$ref": "#/components/schemas/Library"
+                    }
+                  },
+                  "required": [
+                    "library"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "editor",
+        "x-sdk-returns": "library"
+      },
+      "patch": {
+        "operationId": "library.update",
+        "tags": [
+          "Library"
+        ],
+        "summary": "Change the settings of the library",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryChanges"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "library": {
+                      "$ref": "#/components/schemas/Library"
+                    }
+                  },
+                  "required": [
+                    "library"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "owner",
+        "x-sdk-returns": "library"
+      }
+    },
+    "/v1/library/logo": {
+      "put": {
+        "operationId": "library.setLogo",
+        "tags": [
+          "Library"
+        ],
+        "summary": "Set the logo in the corner of the player",
+        "description": "The body is the image itself: PNG, JPEG or WebP, at most 256 KiB.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {}
+            },
+            "image/png": {
+              "schema": {}
+            },
+            "image/jpeg": {
+              "schema": {}
+            },
+            "image/webp": {
+              "schema": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "library": {
+                      "$ref": "#/components/schemas/Library"
+                    }
+                  },
+                  "required": [
+                    "library"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "owner",
+        "x-sdk-returns": "library"
+      },
+      "delete": {
+        "operationId": "library.removeLogo",
+        "tags": [
+          "Library"
+        ],
+        "summary": "Remove the logo",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "library": {
+                      "$ref": "#/components/schemas/Library"
+                    }
+                  },
+                  "required": [
+                    "library"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "owner",
+        "x-sdk-returns": "library"
+      }
+    },
+    "/v1/library/embed-secret": {
+      "get": {
+        "operationId": "library.embedSecret",
+        "tags": [
+          "Library"
+        ],
+        "summary": "Get the newest embed secret",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "embedSecret": {
+                      "$ref": "#/components/schemas/EmbedSecret"
+                    }
+                  },
+                  "required": [
+                    "embedSecret"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "owner",
+        "x-sdk-returns": "embedSecret"
+      }
+    },
+    "/v1/library/embed-secrets": {
+      "get": {
+        "operationId": "library.embedSecrets",
+        "tags": [
+          "Library"
+        ],
+        "summary": "List the embed secrets, oldest first",
+        "description": "Tokens signed with any of them are accepted.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "embedSecrets": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/EmbedSecret"
+                      }
+                    }
+                  },
+                  "required": [
+                    "embedSecrets"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "owner",
+        "x-sdk-returns": "embedSecrets"
+      },
+      "post": {
+        "operationId": "library.addEmbedSecret",
+        "tags": [
+          "Library"
+        ],
+        "summary": "Add an embed secret",
+        "description": "A library has at most two.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewEmbedSecret"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "embedSecret": {
+                      "$ref": "#/components/schemas/EmbedSecret"
+                    }
+                  },
+                  "required": [
+                    "embedSecret"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "owner",
+        "x-sdk-returns": "embedSecret"
+      }
+    },
+    "/v1/library/embed-secrets/{kid}": {
+      "delete": {
+        "operationId": "library.retireEmbedSecret",
+        "tags": [
+          "Library"
+        ],
+        "summary": "Delete an embed secret",
+        "description": "Tokens signed with it are refused from now on. Never the last one.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "owner"
+      }
+    },
+    "/v1/library/webhook": {
+      "get": {
+        "operationId": "library.webhook",
+        "tags": [
+          "Library"
+        ],
+        "summary": "Get the webhook",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "webhook": {
+                      "$ref": "#/components/schemas/Webhook"
+                    }
+                  },
+                  "required": [
+                    "webhook"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "owner",
+        "x-sdk-returns": "webhook"
+      },
+      "put": {
+        "operationId": "library.setWebhook",
+        "tags": [
+          "Library"
+        ],
+        "summary": "Set the webhook",
+        "description": "Null turns it off. The secret stays the same.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Webhook"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "webhook": {
+                      "$ref": "#/components/schemas/Webhook"
+                    }
+                  },
+                  "required": [
+                    "webhook"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "owner",
+        "x-sdk-returns": "webhook"
+      }
+    },
+    "/v1/library/webhook/secret": {
+      "get": {
+        "operationId": "library.webhookSecret",
+        "tags": [
+          "Library"
+        ],
+        "summary": "Get the secret that webhooks are signed with",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "secret": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "secret"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "owner",
+        "x-sdk-returns": "secret"
+      },
+      "post": {
+        "operationId": "library.replaceWebhookSecret",
+        "tags": [
+          "Library"
+        ],
+        "summary": "Replace the secret that webhooks are signed with",
+        "description": "The old secret stops being used at once.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "secret": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "secret"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "owner",
+        "x-sdk-returns": "secret"
+      }
+    },
+    "/v1/library/webhook/deliveries": {
+      "get": {
+        "operationId": "library.webhookDeliveries",
+        "tags": [
+          "Library"
+        ],
+        "summary": "List the last deliveries, newest first",
+        "description": "They are kept for 30 days.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deliveries": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WebhookDelivery"
+                      }
+                    }
+                  },
+                  "required": [
+                    "deliveries"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "owner",
+        "x-sdk-returns": "deliveries"
+      }
+    },
+    "/v1/libraries": {
+      "get": {
+        "operationId": "libraries.list",
+        "tags": [
+          "Libraries"
+        ],
+        "summary": "List the libraries you may work in, oldest first",
+        "description": "An API key only sees its own.",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "libraries": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Library"
+                      }
+                    }
+                  },
+                  "required": [
+                    "libraries"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "editor",
+        "x-sdk-returns": "libraries"
+      },
+      "post": {
+        "operationId": "libraries.create",
+        "tags": [
+          "Libraries"
+        ],
+        "summary": "Create a library",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewLibrary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "library": {
+                      "$ref": "#/components/schemas/Library"
+                    }
+                  },
+                  "required": [
+                    "library"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "owner",
+        "x-sdk-returns": "library"
+      }
+    },
+    "/v1/libraries/{slug}": {
+      "delete": {
+        "operationId": "libraries.remove",
+        "tags": [
+          "Libraries"
+        ],
+        "summary": "Delete a library without videos",
+        "description": "Never the last one.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "owner"
+      }
+    },
+    "/v1/api-keys": {
+      "get": {
+        "operationId": "apiKeys.list",
+        "tags": [
+          "API keys"
+        ],
+        "summary": "List API keys",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "apiKeys": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ApiKey"
+                      }
+                    }
+                  },
+                  "required": [
+                    "apiKeys"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "owner",
+        "x-sdk-returns": "apiKeys"
+      },
+      "post": {
+        "operationId": "apiKeys.create",
+        "tags": [
+          "API keys"
+        ],
+        "summary": "Create an API key",
+        "description": "The key is shown only once.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewApiKey"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "apiKey": {
+                      "$ref": "#/components/schemas/ApiKey"
+                    },
+                    "key": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "apiKey",
+                    "key"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "owner"
+      }
+    },
+    "/v1/api-keys/{id}": {
+      "delete": {
+        "operationId": "apiKeys.revoke",
+        "tags": [
+          "API keys"
+        ],
+        "summary": "Revoke an API key",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "owner"
+      }
+    },
+    "/v1/users": {
+      "get": {
+        "operationId": "users.list",
+        "tags": [
+          "People"
+        ],
+        "summary": "List people and open invitations",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "users": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/User"
+                      }
+                    },
+                    "invitations": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Invitation"
+                      }
+                    }
+                  },
+                  "required": [
+                    "users",
+                    "invitations"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "owner"
+      },
+      "post": {
+        "operationId": "users.invite",
+        "tags": [
+          "People"
+        ],
+        "summary": "Invite someone",
+        "description": "The link is shown only once. Send it to the person yourself.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewUser"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "invitation": {
+                      "$ref": "#/components/schemas/Invitation"
+                    },
+                    "link": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "invitation",
+                    "link"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "owner"
+      }
+    },
+    "/v1/users/{id}": {
+      "patch": {
+        "operationId": "users.update",
+        "tags": [
+          "People"
+        ],
+        "summary": "Change someone's role",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserChanges"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "$ref": "#/components/schemas/User"
+                    }
+                  },
+                  "required": [
+                    "user"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "owner",
+        "x-sdk-returns": "user"
+      },
+      "delete": {
+        "operationId": "users.remove",
+        "tags": [
+          "People"
+        ],
+        "summary": "Remove someone",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "owner"
+      }
+    },
+    "/v1/users/{id}/two-factor": {
+      "delete": {
+        "operationId": "users.resetTwoFactor",
+        "tags": [
+          "People"
+        ],
+        "summary": "Turn two-factor authentication off for someone who lost their device",
+        "description": "Signs them out everywhere.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "owner"
+      }
+    },
+    "/v1/users/invitations/{id}": {
+      "delete": {
+        "operationId": "users.revokeInvitation",
+        "tags": [
+          "People"
+        ],
+        "summary": "Withdraw an invitation",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "owner"
+      }
+    },
+    "/v1/instance": {
+      "get": {
+        "operationId": "instance.get",
+        "tags": [
+          "Instance"
+        ],
+        "summary": "Get what owners decide for the whole instance",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "instance": {
+                      "$ref": "#/components/schemas/InstanceSettings"
+                    }
+                  },
+                  "required": [
+                    "instance"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "owner",
+        "x-sdk-returns": "instance"
+      },
+      "patch": {
+        "operationId": "instance.update",
+        "tags": [
+          "Instance"
+        ],
+        "summary": "Change what owners decide for the whole instance",
+        "description": "Requiring two-factor authentication signs out who came in with a password alone.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstanceChanges"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "instance": {
+                      "$ref": "#/components/schemas/InstanceSettings"
+                    }
+                  },
+                  "required": [
+                    "instance"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "owner",
+        "x-sdk-returns": "instance"
+      }
+    },
+    "/v1/audit-log": {
+      "get": {
+        "operationId": "auditLog.list",
+        "tags": [
+          "Audit log"
+        ],
+        "summary": "List who did what, newest first",
+        "description": "Entries cannot be changed: other methods answer 405.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "person",
+            "in": "query",
+            "required": false,
+            "description": "Part of the name of who did it, or of what it was done to.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 320
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AuditAction"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Exclusive.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "`nextCursor` of the page before.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "owner"
+      }
+    },
+    "/v1/auth/providers": {
+      "get": {
+        "operationId": "auth.options",
+        "tags": [
+          "Sign-in"
+        ],
+        "summary": "List the ways to sign in",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInOptions"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "anyone"
+      }
+    },
+    "/v1/auth/session": {
+      "get": {
+        "operationId": "auth.session",
+        "tags": [
+          "Sign-in"
+        ],
+        "summary": "Get who is signed in",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "$ref": "#/components/schemas/User"
+                    }
+                  },
+                  "required": [
+                    "user"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "person",
+        "x-sdk-returns": "user"
+      }
+    },
+    "/v1/auth/sign-in": {
+      "post": {
+        "operationId": "auth.signIn",
+        "tags": [
+          "Sign-in"
+        ],
+        "summary": "Sign in with a password",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Credentials"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "anyone"
+      }
+    },
+    "/v1/auth/two-factor/verify": {
+      "post": {
+        "operationId": "auth.verifyTwoFactor",
+        "tags": [
+          "Sign-in"
+        ],
+        "summary": "Take the second step of a sign-in",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwoFactorCode"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "$ref": "#/components/schemas/User"
+                    }
+                  },
+                  "required": [
+                    "user"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "anyone",
+        "x-sdk-returns": "user"
+      }
+    },
+    "/v1/auth/two-factor/setup": {
+      "post": {
+        "operationId": "auth.beginTwoFactorSetup",
+        "tags": [
+          "Sign-in"
+        ],
+        "summary": "Get what an authenticator app needs",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwoFactorSetupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwoFactorSetup"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "anyone"
+      }
+    },
+    "/v1/auth/two-factor/enable": {
+      "post": {
+        "operationId": "auth.enableTwoFactor",
+        "tags": [
+          "Sign-in"
+        ],
+        "summary": "Turn two-factor authentication on",
+        "description": "The recovery codes are shown only once.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwoFactorConfirmation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "$ref": "#/components/schemas/User"
+                    },
+                    "recoveryCodes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "user",
+                    "recoveryCodes"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "anyone"
+      }
+    },
+    "/v1/auth/two-factor/disable": {
+      "post": {
+        "operationId": "auth.disableTwoFactor",
+        "tags": [
+          "Sign-in"
+        ],
+        "summary": "Turn two-factor authentication off",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CurrentPassword"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "person"
+      }
+    },
+    "/v1/auth/two-factor/recovery-codes": {
+      "post": {
+        "operationId": "auth.renewRecoveryCodes",
+        "tags": [
+          "Sign-in"
+        ],
+        "summary": "Replace the recovery codes",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CurrentPassword"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "recoveryCodes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "recoveryCodes"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "person",
+        "x-sdk-returns": "recoveryCodes"
+      }
+    },
+    "/v1/auth/sign-out": {
+      "post": {
+        "operationId": "auth.signOut",
+        "tags": [
+          "Sign-in"
+        ],
+        "summary": "Sign out",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "redirectUrl": {
+                      "description": "Where to send the browser to sign out at the identity provider too, or null.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "redirectUrl"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "anyone"
+      }
+    },
+    "/v1/auth/password": {
+      "post": {
+        "operationId": "auth.changePassword",
+        "tags": [
+          "Sign-in"
+        ],
+        "summary": "Change your password",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "person"
+      }
+    },
+    "/v1/auth/links/inspect": {
+      "post": {
+        "operationId": "auth.inspectLink",
+        "tags": [
+          "Sign-in"
+        ],
+        "summary": "Get what a link is for",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkToken"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "anyone"
+      }
+    },
+    "/v1/auth/invitations/accept": {
+      "post": {
+        "operationId": "auth.acceptInvitation",
+        "tags": [
+          "Sign-in"
+        ],
+        "summary": "Create your account from an invitation",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationAnswer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "anyone"
+      }
+    },
+    "/v1/auth/forgot-password": {
+      "post": {
+        "operationId": "auth.forgotPassword",
+        "tags": [
+          "Sign-in"
+        ],
+        "summary": "Send a link if someone with this email has a password",
+        "description": "The answer does not tell.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "anyone"
+      }
+    },
+    "/v1/auth/reset-password": {
+      "post": {
+        "operationId": "auth.resetPassword",
+        "tags": [
+          "Sign-in"
+        ],
+        "summary": "Set a new password through a link",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordReset"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "anyone"
+      }
+    },
+    "/v1/auth/one-time-sign-in": {
+      "post": {
+        "operationId": "auth.oneTimeSignIn",
+        "tags": [
+          "Sign-in"
+        ],
+        "summary": "Sign in through a link",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkToken"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "$ref": "#/components/schemas/User"
+                    }
+                  },
+                  "required": [
+                    "user"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "anyone",
+        "x-sdk-returns": "user"
+      }
+    },
+    "/v1": {
+      "get": {
+        "operationId": "about.version",
+        "tags": [
+          "About"
+        ],
+        "summary": "Get the version of open-vod",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "service": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "service",
+                    "version"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "anyone",
+        "x-sdk-skip": true
+      }
+    },
+    "/v1/openapi.json": {
+      "get": {
+        "operationId": "about.document",
+        "tags": [
+          "About"
+        ],
+        "summary": "Get the OpenAPI document of this instance",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "anyone",
+        "x-sdk-skip": true
+      }
+    },
+    "/v1/auth/providers/{name}/login": {
+      "get": {
+        "operationId": "browser.startSignIn",
+        "tags": [
+          "Sign-in at a provider"
+        ],
+        "summary": "Sign in at an identity provider",
+        "description": "Open it in the browser, which is sent on to the provider.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "returnTo",
+            "in": "query",
+            "required": false,
+            "description": "A path in the dashboard.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Go on there"
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "anyone",
+        "x-sdk-skip": true
+      }
+    },
+    "/v1/auth/providers/{name}/callback": {
+      "get": {
+        "operationId": "browser.finishSignIn",
+        "tags": [
+          "Sign-in at a provider"
+        ],
+        "summary": "Where the identity provider sends the browser back to",
+        "security": [],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Go on there"
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "anyone",
+        "x-sdk-skip": true
+      }
+    },
+    "/play/sessions": {
+      "post": {
+        "operationId": "player.start",
+        "tags": [
+          "Playback"
+        ],
+        "summary": "Exchange an embed token for a session",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayerSessionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayerSession"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "viewer",
+        "x-sdk-skip": true
+      }
+    },
+    "/play/sessions/refresh": {
+      "post": {
+        "operationId": "player.refresh",
+        "tags": [
+          "Playback"
+        ],
+        "summary": "Extend a session with a new embed token",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayerSessionRenewal"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "segmentQuery": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "expiresAt",
+                    "segmentQuery"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "viewer",
+        "x-sdk-skip": true
+      }
+    },
+    "/play/sessions/heartbeat": {
+      "post": {
+        "operationId": "player.heartbeat",
+        "tags": [
+          "Playback"
+        ],
+        "summary": "Report that the player is still open",
+        "description": "Every `heartbeatSeconds`, when the session has that.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayerHeartbeat"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "ok"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "viewer",
+        "x-sdk-skip": true
+      }
+    },
+    "/play/sessions/end": {
+      "post": {
+        "operationId": "player.end",
+        "tags": [
+          "Playback"
+        ],
+        "summary": "Report that the player was closed",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayerGoodbye"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "viewer",
+        "x-sdk-skip": true
+      }
+    },
+    "/play/embed-policy": {
+      "get": {
+        "operationId": "player.embedPolicy",
+        "tags": [
+          "Playback"
+        ],
+        "summary": "Get which sites may embed the player, in the header `X-Frame-Ancestors`",
+        "description": "Asked by the web server in front of the player.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "library",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "anyone",
+        "x-sdk-skip": true
+      }
+    },
+    "/play/{videoId}/master.m3u8": {
+      "get": {
+        "operationId": "player.masterPlaylist",
+        "tags": [
+          "Playback"
+        ],
+        "summary": "Get the master playlist",
+        "security": [],
+        "parameters": [
+          {
+            "name": "videoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "description": "The token of a playback session.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/vnd.apple.mpegurl": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "viewer",
+        "x-sdk-skip": true
+      }
+    },
+    "/play/{videoId}/{rendition}/index.m3u8": {
+      "get": {
+        "operationId": "player.mediaPlaylist",
+        "tags": [
+          "Playback"
+        ],
+        "summary": "Get the playlist of one quality",
+        "security": [],
+        "parameters": [
+          {
+            "name": "videoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "rendition",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "description": "The token of a playback session.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/vnd.apple.mpegurl": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "viewer",
+        "x-sdk-skip": true
+      }
+    },
+    "/play/{videoId}/previews.vtt": {
+      "get": {
+        "operationId": "player.previews",
+        "tags": [
+          "Playback"
+        ],
+        "summary": "Get the small pictures of the seek bar",
+        "security": [],
+        "parameters": [
+          {
+            "name": "videoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "description": "The token of a playback session.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "text/vtt": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "viewer",
+        "x-sdk-skip": true
+      }
+    },
+    "/play/{videoId}/captions/{file}": {
+      "get": {
+        "operationId": "player.captions",
+        "tags": [
+          "Playback"
+        ],
+        "summary": "Get captions as WebVTT",
+        "description": "`file` is the language with `.vtt` at the end.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "videoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "description": "The token of a playback session.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "text/vtt": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "viewer",
+        "x-sdk-skip": true
+      }
+    },
+    "/keys/{videoId}/{index}": {
+      "get": {
+        "operationId": "player.key",
+        "tags": [
+          "Playback"
+        ],
+        "summary": "Get a content key",
+        "description": "16 bytes. In strict mode it is wrapped for the session.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "videoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "description": "The token of a playback session.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/octet-stream": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "viewer",
+        "x-sdk-skip": true
+      }
+    },
+    "/logos/{id}/{version}": {
+      "get": {
+        "operationId": "player.logo",
+        "tags": [
+          "Playback"
+        ],
+        "summary": "Get the logo of a library",
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "image/*": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/ErrorInfo"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-access": "anyone",
+        "x-sdk-skip": true
+      }
+    }
+  },
+  "webhooks": {
+    "video": {
+      "post": {
+        "operationId": "webhook.video",
+        "summary": "Something happened to a video",
+        "description": "Signed as in Standard Webhooks. See docs/webhooks.md.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Received"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ApiKey": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ApiKeyScope"
+          },
+          "prefix": {
+            "type": "string",
+            "description": "The first characters of the key, to recognise it. The key itself is shown only once."
+          },
+          "lastUsedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revokedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "scope",
+          "prefix",
+          "lastUsedAt",
+          "expiresAt",
+          "revokedAt",
+          "createdAt"
+        ]
+      },
+      "ApiKeyScope": {
+        "type": "string",
+        "enum": [
+          "full",
+          "playback"
+        ],
+        "description": "`full` manages videos; `playback` can only create playback sessions."
+      },
+      "AuditAction": {
+        "type": "string",
+        "enum": [
+          "signed_in",
+          "sign_in_failed",
+          "password_changed",
+          "password_link_created",
+          "two_factor_enabled",
+          "two_factor_disabled",
+          "two_factor_reset",
+          "recovery_codes_renewed",
+          "instance_settings_changed",
+          "sign_in_link_created",
+          "user_invited",
+          "invitation_withdrawn",
+          "user_added",
+          "user_role_changed",
+          "user_removed",
+          "api_key_created",
+          "api_key_revoked",
+          "library_created",
+          "library_changed",
+          "library_deleted",
+          "embed_secret_shown",
+          "embed_secret_added",
+          "embed_secret_retired",
+          "webhook_changed",
+          "webhook_secret_shown",
+          "webhook_secret_replaced",
+          "video_deleted"
+        ]
+      },
+      "AuditEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actor": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "api_key",
+                  "operator",
+                  "unknown"
+                ]
+              },
+              "id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id",
+              "name"
+            ],
+            "description": "`operator` is someone on the server, `unknown` someone who did not get in."
+          },
+          "action": {
+            "$ref": "#/components/schemas/AuditAction"
+          },
+          "library": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it was done to."
+          },
+          "details": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          },
+          "ipAddress": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "actor",
+          "action",
+          "library",
+          "target",
+          "details",
+          "ipAddress",
+          "createdAt"
+        ]
+      },
+      "AuditFilter": {
+        "type": "object",
+        "properties": {
+          "person": {
+            "description": "Part of the name of who did it, or of what it was done to.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 320
+          },
+          "action": {
+            "$ref": "#/components/schemas/AuditAction"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "description": "Exclusive.",
+            "type": "string",
+            "format": "date-time"
+          },
+          "limit": {
+            "default": 50,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "cursor": {
+            "description": "`nextCursor` of the page before.",
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "AuditPage": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEntry"
+            }
+          },
+          "nextCursor": {
+            "description": "Pass it as `cursor` to get the next page. Null on the last one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "entries",
+          "nextCursor"
+        ]
+      },
+      "CaptionTrack": {
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": "string",
+            "description": "BCP 47, such as `en` or `pt-BR`."
+          },
+          "label": {
+            "type": "string",
+            "description": "What viewers see in the menu."
+          }
+        },
+        "required": [
+          "language",
+          "label"
+        ]
+      },
+      "Captions": {
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": "string",
+            "description": "BCP 47, such as `en` or `pt-BR`."
+          },
+          "label": {
+            "type": "string",
+            "description": "What viewers see in the menu."
+          },
+          "content": {
+            "type": "string",
+            "description": "WebVTT."
+          }
+        },
+        "required": [
+          "language",
+          "label",
+          "content"
+        ]
+      },
+      "Chapter": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000,
+            "description": "Seconds from the beginning of the video."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "start",
+          "title"
+        ]
+      },
+      "Collection": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parentId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "videoCount": {
+            "description": "Only in the list of collections.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "parentId",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CollectionChanges": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "parentId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Credentials": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 320
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ]
+      },
+      "CurrentPassword": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "currentPassword"
+        ]
+      },
+      "DeletedVideo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "const": "deleted"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ]
+      },
+      "DeliveryFilter": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "default": 20,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        }
+      },
+      "EmbedSecret": {
+        "type": "object",
+        "properties": {
+          "kid": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kid",
+          "secret",
+          "createdAt"
+        ]
+      },
+      "ErrorInfo": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Stable, so programs can act on it."
+          },
+          "message": {
+            "type": "string",
+            "description": "For people. It may change."
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ]
+      },
+      "InstanceChanges": {
+        "type": "object",
+        "properties": {
+          "requireTwoFactor": {
+            "type": "boolean",
+            "description": "Everyone who signs in with a password must also use two-factor authentication."
+          }
+        }
+      },
+      "InstanceSettings": {
+        "type": "object",
+        "properties": {
+          "requireTwoFactor": {
+            "type": "boolean",
+            "description": "Everyone who signs in with a password must also use two-factor authentication."
+          }
+        },
+        "required": [
+          "requireTwoFactor"
+        ]
+      },
+      "Invitation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "role",
+          "expiresAt",
+          "createdAt"
+        ]
+      },
+      "InvitationAnswer": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "What follows the # in the link."
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "token",
+          "password"
+        ]
+      },
+      "Library": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string",
+            "description": "The short name in embed codes. It never changes."
+          },
+          "allowedOrigins": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sites that may embed the player, for example \"https://learn.example.com\"."
+          },
+          "watermarkEnabled": {
+            "type": "boolean"
+          },
+          "strictMode": {
+            "type": "boolean",
+            "description": "Whether keys only work in open-vod's own player, or in an app that unwraps them."
+          },
+          "renditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RenditionName"
+            },
+            "description": "What new uploads are encoded into, never larger than the source."
+          },
+          "maxConcurrentSessions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many sessions one viewer may have at the same time, or null for no limit."
+          },
+          "accentColor": {
+            "description": "The colour of the player's controls, such as \"#d92d20\", or null for open-vod's own.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "logoUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "allowedOrigins",
+          "watermarkEnabled",
+          "strictMode",
+          "renditions",
+          "maxConcurrentSessions",
+          "accentColor",
+          "logoUrl",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "LibraryChanges": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "allowedOrigins": {
+            "description": "Sites that may embed the player, for example \"https://learn.example.com\".",
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 300
+            }
+          },
+          "watermarkEnabled": {
+            "type": "boolean"
+          },
+          "strictMode": {
+            "description": "Whether keys only work in open-vod's own player, or in an app that unwraps them.",
+            "type": "boolean"
+          },
+          "renditions": {
+            "description": "What new uploads are encoded into, never larger than the source.",
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RenditionName"
+            }
+          },
+          "maxConcurrentSessions": {
+            "description": "How many sessions one viewer may have at the same time, or null for no limit.",
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "accentColor": {
+            "description": "The colour of the player's controls, such as \"#d92d20\", or null for open-vod's own.",
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "LibraryRole": {
+        "type": "string",
+        "enum": [
+          "owner",
+          "editor"
+        ]
+      },
+      "LibraryRoles": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/LibraryRole"
+        },
+        "description": "Short name of a library to the role in it."
+      },
+      "LinkInfo": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/LinkKind"
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "kind",
+          "email",
+          "role",
+          "expiresAt"
+        ]
+      },
+      "LinkKind": {
+        "type": "string",
+        "enum": [
+          "invite",
+          "password_reset",
+          "one_time_sign_in"
+        ]
+      },
+      "LinkToken": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "What follows the # in the link."
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "NewApiKey": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ApiKeyScope"
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "scope"
+        ]
+      },
+      "NewCaptions": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "WebVTT or SubRip (.srt), which is converted."
+          },
+          "label": {
+            "description": "The name of the language in that language by default.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "content"
+        ]
+      },
+      "NewCollection": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "parentId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "NewEmbedSecret": {
+        "type": "object",
+        "properties": {
+          "kid": {
+            "description": "Its name in the tokens. Made up when left out.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          }
+        }
+      },
+      "NewLibrary": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "slug": {
+            "description": "a-z, 0-9 and hyphens. Made from the name when left out: \"Internal training\" becomes \"internal-training\".",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "NewPlaybackSession": {
+        "type": "object",
+        "properties": {
+          "viewerId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "The viewer's ID in your own system."
+          },
+          "watermark": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "expiresIn": {
+            "description": "Seconds, one hour by default.",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "viewerId"
+        ]
+      },
+      "NewUpload": {
+        "type": "object",
+        "properties": {
+          "filename": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "fileSize": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Bytes."
+          },
+          "contentType": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "filename",
+          "fileSize"
+        ]
+      },
+      "NewUser": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 320,
+            "format": "email"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "libraryRoles": {
+            "default": {},
+            "$ref": "#/components/schemas/LibraryRoles"
+          }
+        },
+        "required": [
+          "email",
+          "role"
+        ]
+      },
+      "NewVideo": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "collectionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "externalId": {
+            "description": "Your own ID for the video, unique in the library.",
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "metadata": {
+            "description": "Whatever you like, at most 16 KiB of JSON.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "additionalProperties": {}
+          },
+          "chapters": {
+            "description": "Replaces all chapters.",
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Chapter"
+            }
+          }
+        },
+        "required": [
+          "title"
+        ]
+      },
+      "PartUrl": {
+        "type": "object",
+        "properties": {
+          "partNumber": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "url": {
+            "type": "string",
+            "description": "Send the bytes of the part here with PUT."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "partNumber",
+          "url",
+          "expiresAt"
+        ]
+      },
+      "PartUrlRequest": {
+        "type": "object",
+        "properties": {
+          "partNumbers": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "description": "Starting at 1."
+          },
+          "network": {
+            "default": "public",
+            "description": "\"internal\" gives addresses for programs next to the storage, in the server's own network.",
+            "type": "string",
+            "enum": [
+              "public",
+              "internal"
+            ]
+          }
+        },
+        "required": [
+          "partNumbers"
+        ]
+      },
+      "PasswordChange": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "newPassword": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ]
+      },
+      "PasswordReset": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "What follows the # in the link."
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "token",
+          "password"
+        ]
+      },
+      "PasswordResetRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 320
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
+      "PlayableCaptions": {
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": "string",
+            "description": "BCP 47, such as `en` or `pt-BR`."
+          },
+          "label": {
+            "type": "string",
+            "description": "What viewers see in the menu."
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "language",
+          "label",
+          "url"
+        ]
+      },
+      "PlaybackSession": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "videoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "viewerId": {
+            "type": "string"
+          },
+          "watermark": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "token": {
+            "type": "string"
+          },
+          "manifestUrl": {
+            "type": "string",
+            "description": "Hand this to any HLS player, unless the library uses strict mode."
+          },
+          "keySecret": {
+            "description": "In strict mode: what your app needs to unwrap the keys, in Base64. Otherwise null.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "captions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlayableCaptions"
+            },
+            "description": "WebVTT files to add to your player."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "videoId",
+          "version",
+          "viewerId",
+          "watermark",
+          "token",
+          "manifestUrl",
+          "keySecret",
+          "captions",
+          "expiresAt"
+        ]
+      },
+      "PlayerGoodbye": {
+        "type": "object",
+        "properties": {
+          "sessionToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "sessionToken"
+        ]
+      },
+      "PlayerHeartbeat": {
+        "type": "object",
+        "properties": {
+          "sessionToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "video": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "sessionToken",
+          "video"
+        ]
+      },
+      "PlayerSession": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sessionToken": {
+            "type": "string"
+          },
+          "keySecret": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "manifestUrl": {
+            "type": "string"
+          },
+          "segmentQuery": {
+            "description": "The signature in the query of every segment, or null when the CDN asks for none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "previewsUrl": {
+            "description": "WebVTT that maps times to small pictures, or null while there are none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "captions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlayableCaptions"
+            }
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "viewerId": {
+            "type": "string"
+          },
+          "watermark": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "heartbeatSeconds": {
+            "description": "How often to report that the player is still open, or null when nobody counts.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "theme": {
+            "type": "object",
+            "properties": {
+              "accentColor": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "logoUrl": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "accentColor",
+              "logoUrl"
+            ]
+          },
+          "video": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "title": {
+                "type": "string"
+              },
+              "chapters": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Chapter"
+                }
+              },
+              "durationSeconds": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "width": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "height": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "posterUrl": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PosterUrls"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "chapters",
+              "durationSeconds",
+              "width",
+              "height",
+              "posterUrl"
+            ]
+          }
+        },
+        "required": [
+          "sessionId",
+          "sessionToken",
+          "keySecret",
+          "manifestUrl",
+          "segmentQuery",
+          "previewsUrl",
+          "captions",
+          "expiresAt",
+          "viewerId",
+          "watermark",
+          "heartbeatSeconds",
+          "theme",
+          "video"
+        ]
+      },
+      "PlayerSessionRenewal": {
+        "type": "object",
+        "properties": {
+          "sessionToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "video": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "sessionToken",
+          "video",
+          "token"
+        ]
+      },
+      "PlayerSessionRequest": {
+        "type": "object",
+        "properties": {
+          "library": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Short name or ID."
+          },
+          "video": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "token": {
+            "default": "",
+            "description": "The embed token.",
+            "type": "string",
+            "maxLength": 4000
+          },
+          "embedOrigin": {
+            "description": "Origin of the page around the player, as far as the browser tells it.",
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "library",
+          "video"
+        ]
+      },
+      "PosterUrls": {
+        "type": "object",
+        "properties": {
+          "webp": {
+            "type": "string"
+          },
+          "jpeg": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "webp",
+          "jpeg"
+        ]
+      },
+      "Preview": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Embed URL for the dashboard, with a token in the name of the person who asked."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "url",
+          "expiresAt"
+        ]
+      },
+      "ProcessingPriority": {
+        "type": "string",
+        "enum": [
+          "interactive",
+          "normal",
+          "bulk"
+        ],
+        "description": "People waiting in front of a screen come first, bulk imports last."
+      },
+      "Rendition": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "averageBandwidth": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "width",
+          "height",
+          "averageBandwidth"
+        ]
+      },
+      "RenditionName": {
+        "type": "string",
+        "enum": [
+          "360p",
+          "480p",
+          "720p",
+          "1080p"
+        ],
+        "description": "The renditions a library can choose from."
+      },
+      "Role": {
+        "type": "string",
+        "enum": [
+          "owner",
+          "editor",
+          "member"
+        ],
+        "description": "Owners and editors have that role in every library, members only where they are given one."
+      },
+      "SignInOptions": {
+        "type": "object",
+        "properties": {
+          "local": {
+            "type": "boolean",
+            "description": "Whether people can sign in with an email and a password."
+          },
+          "passwordResetByEmail": {
+            "type": "boolean",
+            "description": "Whether a forgotten password can be replaced through a mail."
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignInProvider"
+            }
+          },
+          "needsFirstOwner": {
+            "type": "boolean"
+          },
+          "firstOwnerFromProvider": {
+            "type": "boolean",
+            "description": "Whether a provider's role mapping can make someone the first owner."
+          }
+        },
+        "required": [
+          "local",
+          "passwordResetByEmail",
+          "providers",
+          "needsFirstOwner",
+          "firstOwnerFromProvider"
+        ]
+      },
+      "SignInProvider": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "driver": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signInUrl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "driver",
+          "label",
+          "icon",
+          "signInUrl"
+        ]
+      },
+      "SignInResult": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "user": {
+                "$ref": "#/components/schemas/User"
+              }
+            },
+            "required": [
+              "user"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "twoFactor": {
+                "type": "string",
+                "enum": [
+                  "code",
+                  "setup"
+                ]
+              },
+              "ticket": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "twoFactor",
+              "ticket"
+            ]
+          }
+        ],
+        "description": "What comes after the right password. With `twoFactor` nobody is signed in yet: `code` asks for a code from the authenticator app, `setup` means that the person must set one up first."
+      },
+      "TwoFactorCode": {
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "From the authenticator app, or a recovery code."
+          }
+        },
+        "required": [
+          "ticket",
+          "code"
+        ]
+      },
+      "TwoFactorConfirmation": {
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "From the authenticator app, or a recovery code."
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "TwoFactorSetup": {
+        "type": "object",
+        "properties": {
+          "secret": {
+            "type": "string",
+            "description": "To type into the app by hand."
+          },
+          "uri": {
+            "type": "string",
+            "description": "To show as a QR code."
+          }
+        },
+        "required": [
+          "secret",
+          "uri"
+        ]
+      },
+      "TwoFactorSetupRequest": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "ticket": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              }
+            },
+            "required": [
+              "ticket"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "currentPassword": {
+                "type": "string",
+                "maxLength": 1000
+              }
+            },
+            "required": [
+              "currentPassword"
+            ]
+          }
+        ],
+        "description": "The ticket of a sign-in that asks for it, or else the current password."
+      },
+      "Upload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "videoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/UploadStatus"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "fileSize": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "partSize": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Every part has this size, except the last one."
+          },
+          "partCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "parts": {
+            "description": "Parts that are in storage. Only when a single open upload is requested.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UploadPart"
+            }
+          },
+          "remainingPartNumbers": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "videoId",
+          "status",
+          "filename",
+          "contentType",
+          "fileSize",
+          "partSize",
+          "partCount",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "UploadCompletion": {
+        "type": "object",
+        "properties": {
+          "parts": {
+            "description": "What you believe to have uploaded, to compare with the storage.",
+            "maxItems": 10000,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "partNumber": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "etag": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "partNumber",
+                "etag"
+              ]
+            }
+          },
+          "priority": {
+            "$ref": "#/components/schemas/ProcessingPriority"
+          }
+        }
+      },
+      "UploadPart": {
+        "type": "object",
+        "properties": {
+          "partNumber": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "etag": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "partNumber",
+          "etag",
+          "size"
+        ]
+      },
+      "UploadStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "completed",
+          "aborted",
+          "expired"
+        ]
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "libraryRoles": {
+            "description": "Adds to `role`: whichever is stronger counts.",
+            "$ref": "#/components/schemas/LibraryRoles"
+          },
+          "roleManagedBy": {
+            "description": "Name of the identity provider that decides the role, or null when owners set it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hasPassword": {
+            "type": "boolean"
+          },
+          "twoFactorEnabled": {
+            "type": "boolean",
+            "description": "Whether signing in with the password also needs a code from an authenticator app."
+          },
+          "lastSignInAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "name",
+          "role",
+          "libraryRoles",
+          "roleManagedBy",
+          "hasPassword",
+          "twoFactorEnabled",
+          "lastSignInAt",
+          "createdAt"
+        ]
+      },
+      "UserChanges": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "libraryRoles": {
+            "description": "Replaces all of them. Left out, they stay.",
+            "$ref": "#/components/schemas/LibraryRoles"
+          }
+        },
+        "required": [
+          "role"
+        ]
+      },
+      "Video": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/VideoStatus"
+          },
+          "progress": {
+            "type": "number",
+            "description": "0 to 100 over the whole processing of a video that is not playable yet."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "collectionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "externalId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "metadata": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          },
+          "chapters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Chapter"
+            },
+            "description": "In order of their start."
+          },
+          "captions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaptionTrack"
+            }
+          },
+          "durationSeconds": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version viewers get, or null while there is nothing to play."
+          },
+          "latestVersion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VideoVersion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "renditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Rendition"
+            }
+          },
+          "posterUrl": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PosterUrls"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "embed": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string"
+              },
+              "html": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "url",
+              "html"
+            ],
+            "description": "The embed URL without a token, and an iframe with the placeholder `{token}`."
+          },
+          "upload": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Upload"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The upload that is still open, if any."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "status",
+          "progress",
+          "error",
+          "collectionId",
+          "externalId",
+          "metadata",
+          "chapters",
+          "captions",
+          "durationSeconds",
+          "width",
+          "height",
+          "version",
+          "latestVersion",
+          "renditions",
+          "posterUrl",
+          "embed",
+          "upload",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "VideoChanges": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "collectionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "externalId": {
+            "description": "Your own ID for the video, unique in the library.",
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "metadata": {
+            "description": "Whatever you like, at most 16 KiB of JSON.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "additionalProperties": {}
+          },
+          "chapters": {
+            "description": "Replaces all chapters.",
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Chapter"
+            }
+          }
+        }
+      },
+      "VideoFilter": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "created",
+              "uploading",
+              "uploaded",
+              "processing",
+              "ready",
+              "failed"
+            ]
+          },
+          "q": {
+            "description": "Words from the title, with or without diacritics.",
+            "type": "string",
+            "maxLength": 200
+          },
+          "collectionId": {
+            "description": "The ID of a collection, or \"none\" for videos outside every collection.",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "string",
+                "const": "none"
+              }
+            ]
+          },
+          "externalId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "limit": {
+            "default": 50,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "cursor": {
+            "description": "`nextCursor` of the page before.",
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "VideoImport": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 8000,
+            "description": "An http(s) address."
+          },
+          "priority": {
+            "$ref": "#/components/schemas/ProcessingPriority"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "VideoPage": {
+        "type": "object",
+        "properties": {
+          "videos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Video"
+            }
+          },
+          "nextCursor": {
+            "description": "Pass it as `cursor` to get the next page. Null on the last one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "videos",
+          "nextCursor"
+        ]
+      },
+      "VideoStatus": {
+        "type": "string",
+        "enum": [
+          "created",
+          "uploading",
+          "uploaded",
+          "processing",
+          "ready",
+          "failed",
+          "deleted"
+        ]
+      },
+      "VideoVersion": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "uploaded",
+              "processing",
+              "ready",
+              "failed"
+            ]
+          },
+          "progress": {
+            "type": "number",
+            "description": "0 to 100."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "readyAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "version",
+          "status",
+          "progress",
+          "error",
+          "createdAt",
+          "readyAt"
+        ]
+      },
+      "Webhook": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where events are sent, or null while the webhook is off."
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "WebhookDelivery": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The same as in the header `webhook-id`."
+          },
+          "event": {
+            "$ref": "#/components/schemas/WebhookEventType"
+          },
+          "videoId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "delivered",
+              "failed",
+              "exhausted"
+            ],
+            "description": "\"failed\" is tried again, \"exhausted\" is not."
+          },
+          "attempts": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "lastStatusCode": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastAttemptAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "event",
+          "videoId",
+          "status",
+          "attempts",
+          "lastStatusCode",
+          "lastError",
+          "createdAt",
+          "lastAttemptAt"
+        ]
+      },
+      "WebhookEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/WebhookEventType"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "library": {
+                "type": "string",
+                "description": "Short name of the library."
+              },
+              "video": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "externalId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "description": "Stays \"ready\" while a new version of a video that already plays is made.",
+                    "$ref": "#/components/schemas/VideoStatus"
+                  },
+                  "version": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The version this is about, or null when it is about the video as a whole."
+                  },
+                  "durationSeconds": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "error": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ErrorInfo"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "externalId",
+                  "title",
+                  "status",
+                  "version",
+                  "durationSeconds",
+                  "error"
+                ]
+              }
+            },
+            "required": [
+              "library",
+              "video"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "timestamp",
+          "data"
+        ],
+        "description": "The body of a webhook."
+      },
+      "WebhookEventType": {
+        "type": "string",
+        "enum": [
+          "video.created",
+          "video.uploaded",
+          "video.processing",
+          "video.ready",
+          "video.failed",
+          "video.deleted"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "apiKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "An API key, or an access token of your identity provider."
+      },
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "ovod_session",
+        "description": "The session of someone who signed in to the dashboard."
+      }
+    }
+  }
+}

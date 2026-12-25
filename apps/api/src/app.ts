@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { createOpenApiDocument, type OpenApiDocument } from "./contract/document.js";
 import { ApiError, toErrorResponse } from "./http.js";
 import {
   createEmptyMetricsSnapshot,
@@ -19,6 +20,7 @@ import { createUploadRoutes } from "./routes/uploads.js";
 import { createUserRoutes } from "./routes/users.js";
 import { createVideoRoutes } from "./routes/videos.js";
 import type { ApiHonoEnv, ApiServices } from "./services.js";
+import { API_VERSION } from "./version.js";
 
 const MAX_BODY_BYTES = 1024 * 1024;
 
@@ -57,7 +59,9 @@ export function createApp(deps: AppDependencies): Hono<ApiHonoEnv> {
     });
   });
 
-  app.get("/v1", (c) => c.json({ service: "open-vod", version: "0.1.0" }));
+  app.get("/v1", (c) => c.json({ service: "open-vod", version: API_VERSION }));
+  let document: OpenApiDocument | undefined;
+  app.get("/v1/openapi.json", (c) => c.json((document ??= createOpenApiDocument(API_VERSION))));
 
   const { services } = deps;
   if (services) {

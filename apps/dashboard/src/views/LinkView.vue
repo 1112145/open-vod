@@ -31,7 +31,7 @@ onMounted(async () => {
   window.history.replaceState(window.history.state, "", window.location.pathname);
   try {
     [link.value, { local: localEnabled.value }] = await Promise.all([
-      api.auth.inspectLink(token),
+      api.auth.inspectLink({ token }),
       api.auth.options(),
     ]);
   } catch (cause) {
@@ -51,7 +51,7 @@ async function submit(): Promise<void> {
   try {
     let result: SignInResult;
     if (link.value.kind === "one_time_sign_in") {
-      result = { user: await api.auth.oneTimeSignIn(token) };
+      result = { user: await api.auth.oneTimeSignIn({ token }) };
     } else if (link.value.kind === "password_reset") {
       result = await api.auth.resetPassword({ token, password: password.value });
     } else {

@@ -21,6 +21,7 @@ import { OpenVodClient, OpenVodError, type Video } from "@open-vod/sdk";
 import { Pool } from "pg";
 import { PgBoss } from "pg-boss";
 import type { BrowserContext, FrameLocator, Page } from "playwright";
+import { checkedFetch } from "../support/contract.js";
 import { createDatabase, dropDatabase } from "../support/databases.js";
 import type { HttpSession } from "../support/http-session.js";
 import type { MockOidcProvider } from "../support/oidc-provider.js";
@@ -578,7 +579,11 @@ export class OpenVodWorld extends World {
   }
 
   get client(): OpenVodClient {
-    return new OpenVodClient({ baseUrl: this.apiUrl, apiKey: this.library.key });
+    return new OpenVodClient({
+      baseUrl: this.apiUrl,
+      apiKey: this.library.key,
+      fetch: checkedFetch(),
+    });
   }
 
   videoId(name: string): string {

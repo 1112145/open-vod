@@ -76,7 +76,7 @@ export async function putParts(
   const file = path ? await open(path) : undefined;
   const done: { partNumber: number; etag: string }[] = [];
   try {
-    const urls = await world.client.uploads.signParts(upload.id, partNumbers);
+    const urls = await world.client.uploads.signParts(upload.id, { partNumbers });
     const queue = [...urls];
     const send = async (): Promise<void> => {
       for (let part = queue.shift(); part; part = queue.shift()) {

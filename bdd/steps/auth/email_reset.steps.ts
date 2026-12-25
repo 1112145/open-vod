@@ -53,7 +53,7 @@ Then(
     const token = link[1]!;
 
     const visitor = clientFor(this, new HttpSession(this.dashboardUrl));
-    const { expiresAt } = await visitor.auth.inspectLink(token);
+    const { expiresAt } = await visitor.auth.inspectLink({ token });
     assert.ok(Math.abs(Date.parse(expiresAt) - Date.now() - 30 * 60_000) < 60_000, expiresAt);
     const { rows } = await this.getPool().query("SELECT * FROM invitations");
     assert.ok(!JSON.stringify(rows).includes(token));

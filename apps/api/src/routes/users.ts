@@ -4,7 +4,7 @@ import {
   findUserById,
   type InvitationRow,
   inviteUser,
-  LibraryRoleSchema,
+  type LibraryRole,
   type LibraryRoles,
   listLibraryRoles,
   type QueryExecutor,
@@ -12,14 +12,13 @@ import {
   resetTwoFactor,
   resolveLibraryRoles,
   type Role,
-  RoleSchema,
   setLibraryRoles,
   type UserRow,
   withTransaction,
 } from "@open-vod/core";
 import { Hono } from "hono";
-import { z } from "zod";
 import { auditRequest } from "../audit.js";
+import * as contract from "../contract/schemas.js";
 import { ApiError, notFound, readBody, readIdParam } from "../http.js";
 import { requireInstanceOwner } from "../principal.js";
 import {
@@ -30,11 +29,9 @@ import {
 } from "../resources.js";
 import type { ApiHonoEnv, ApiServices } from "../services.js";
 
-const LibraryRolesSchema = z.record(z.string(), LibraryRoleSchema);
-
 async function readLibraryRoles(
   db: QueryExecutor,
-  bySlug: z.infer<typeof LibraryRolesSchema>,
+  bySlug: Record<string, LibraryRole>,
 ): Promise<LibraryRoles> {
   const { roles, unknown } = await resolveLibraryRoles(db, bySlug);
   if (unknown.length > 0) {
@@ -77,14 +74,7 @@ export function createUserRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   // the link, or sign in through a provider that vouches for this email.
   routes.post("/", async (c) => {
     const principal = requireInstanceOwner(c);
-    const body = await readBody(
-      c,
-      z.object({
-        email: z.email().max(320),
-        role: RoleSchema,
-        libraryRoles: LibraryRolesSchema.default({}),
-      }),
-    );
+    const body = await readBody(c, contract.NewUser);
     const { token, invitation } = await withTransaction(pool, async (tx) => {
       const libraryRoles = await readLibraryRoles(tx, body.libraryRoles);
       requireSomeAccess(body.role, Object.keys(libraryRoles).length);
@@ -131,10 +121,7 @@ export function createUserRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   routes.patch("/:id", async (c) => {
     requireInstanceOwner(c);
     const id = readIdParam(c, "user");
-    const { role, libraryRoles } = await readBody(
-      c,
-      z.object({ role: RoleSchema, libraryRoles: LibraryRolesSchema.optional() }),
-    );
+    const { role, libraryRoles } = await readBody(c, contract.UserChanges);
     const updated = await withTransaction(pool, async (tx) => {
       const user = await findUserById(tx, id);
       if (!user) throw notFound("user");

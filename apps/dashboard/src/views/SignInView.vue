@@ -48,7 +48,7 @@ async function askForLink(): Promise<void> {
   busy.value = true;
   error.value = "";
   try {
-    await api.auth.forgotPassword(email.value);
+    await api.auth.forgotPassword({ email: email.value });
     forgot.value = "sent";
   } catch (cause) {
     error.value = errorText(cause);

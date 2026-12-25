@@ -107,7 +107,7 @@ Given("an open upload", async function (this: UploadWorld) {
 When(
   "I request presigned URLs for parts {int} to {int}",
   async function (this: UploadWorld, from: number, to: number) {
-    this.urls = await this.client.uploads.signParts(this.upload.id, range(from, to));
+    this.urls = await this.client.uploads.signParts(this.upload.id, { partNumbers: range(from, to) });
   },
 );
 
@@ -130,7 +130,7 @@ Given(
   "presigned URLs for parts {int} to {int}",
   async function (this: UploadWorld, from: number, to: number) {
     await openUpload(this, to * PART);
-    this.urls = await this.client.uploads.signParts(this.upload.id, range(from, to));
+    this.urls = await this.client.uploads.signParts(this.upload.id, { partNumbers: range(from, to) });
   },
 );
 
@@ -172,7 +172,7 @@ Given(
 
 When("the dashboard uploads a part", async function (this: UploadWorld) {
   await openUpload(this, MIB);
-  const [part] = await this.client.uploads.signParts(this.upload.id, [1]);
+  const [part] = await this.client.uploads.signParts(this.upload.id, { partNumbers: [1] });
   const page = await this.openPage();
   await page.goto(this.dashboardUrl);
   this.exposedEtag = await page.evaluate(

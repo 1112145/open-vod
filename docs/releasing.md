@@ -11,7 +11,7 @@ Pull requests that change a Dockerfile, the dependencies or the workflow build t
 3. The storage tests ran against [R2 and S3](development.md#storage-tests-against-the-cloud).
 4. The quickstart takes less than five minutes on a machine that never had open-vod.
 5. [`CHANGELOG.md`](../CHANGELOG.md) has the version, the date and what operators must do.
-6. `version` in every `package.json` is the new one.
+6. `version` in every `package.json` and in `apps/api/src/version.ts` is the new one, and `pnpm generate` ran.
 
 ## The tag
 
@@ -32,4 +32,5 @@ git push origin v0.1.0
    ```
 
 3. Start the release from the images, with `docker-compose.release.yml`.
-4. Publish the GitHub release with the text of the changelog.
+4. Publish the SDK: `pnpm --filter @open-vod/sdk build && pnpm --filter @open-vod/sdk publish`. It needs an account in the npm organisation `open-vod`.
+5. Publish the GitHub release with the text of the changelog.

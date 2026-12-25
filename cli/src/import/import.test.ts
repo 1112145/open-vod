@@ -3,7 +3,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { OpenVodClient, Upload } from "@open-vod/sdk";
+import type { OpenVodClient, PartUrlRequest, Upload } from "@open-vod/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createLimiter } from "./limiter.js";
 import { formatMapping } from "./mapping.js";
@@ -91,7 +91,7 @@ describe("uploading parts", () => {
     const file = (await scanFolder(folder)).videos[0]!;
     const client = {
       uploads: {
-        signParts: async (_id: string, [partNumber]: number[]) => [
+        signParts: async (_id: string, { partNumbers: [partNumber] }: PartUrlRequest) => [
           { partNumber, url: `http://127.0.0.1:${port}/${partNumber}`, expiresAt: "" },
         ],
       },

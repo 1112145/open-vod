@@ -1,14 +1,12 @@
 import { PART_URL_TTL_SECONDS, type UploadedPart, type UploadRow } from "@open-vod/core";
 import { Hono } from "hono";
-import { z } from "zod";
+import * as contract from "../contract/schemas.js";
 import { ApiError, notFound, readBody, readIdParam } from "../http.js";
 import { requireLibrary, requirePrincipal } from "../principal.js";
 import { uploadResource, videoResource } from "../resources.js";
 import type { ApiHonoEnv, ApiServices } from "../services.js";
 import { assertOpen, cancelUpload, findUpload, finishUpload } from "../uploads.js";
 import { findVideo } from "../videos.js";
-
-const MAX_PART_URLS_PER_REQUEST = 100;
 
 export function createUploadRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   const { env, pool, storage, publicStorage, cdn } = services;
@@ -34,14 +32,7 @@ export function createUploadRoutes(services: ApiServices): Hono<ApiHonoEnv> {
 
   routes.post("/:id/parts", async (c) => {
     const library = await requireLibrary(c, pool, "update", "upload");
-    const body = await readBody(
-      c,
-      z.object({
-        partNumbers: z.array(z.number().int().positive()).min(1).max(MAX_PART_URLS_PER_REQUEST),
-        /** "internal" signs for the address storage has inside the server's own network. */
-        network: z.enum(["public", "internal"]).default("public"),
-      }),
-    );
+    const body = await readBody(c, contract.PartUrlRequest);
     const upload = await findUpload(pool, library, readIdParam(c, "upload"));
     assertOpen(upload);
     const tooHigh = body.partNumbers.find((partNumber) => partNumber > upload.part_count);
@@ -74,16 +65,7 @@ export function createUploadRoutes(services: ApiServices): Hono<ApiHonoEnv> {
 
   routes.post("/:id/complete", async (c) => {
     const library = await requireLibrary(c, pool, "update", "upload");
-    const body = await readBody(
-      c,
-      z.object({
-        parts: z
-          .array(z.object({ partNumber: z.number().int().positive(), etag: z.string().min(1) }))
-          .max(10_000)
-          .optional(),
-        priority: z.enum(["interactive", "normal", "bulk"]).optional(),
-      }),
-    );
+    const body = await readBody(c, contract.UploadCompletion);
     const upload = await findUpload(pool, library, readIdParam(c, "upload"));
     const isPerson = requirePrincipal(c).type === "user";
     await finishUpload(services, library, upload, {

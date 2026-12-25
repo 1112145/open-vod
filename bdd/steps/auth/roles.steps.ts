@@ -86,7 +86,7 @@ const visitor = (world: RolesWorld): OpenVodClient =>
   clientFor(world, new HttpSession(world.dashboardUrl));
 
 Then("the link works once and expires after 48 hours", async function (this: RolesWorld) {
-  const { expiresAt } = await visitor(this).auth.inspectLink(tokenOf(this.inviteLink));
+  const { expiresAt } = await visitor(this).auth.inspectLink({ token: tokenOf(this.inviteLink) });
   assert.ok(Math.abs(Date.parse(expiresAt) - Date.now() - 48 * 3_600_000) < 60_000);
 
   const accept = { token: tokenOf(this.inviteLink), password: "a good long password" };
@@ -97,7 +97,7 @@ Then("the link works once and expires after 48 hours", async function (this: Rol
   await this.me.users.remove(user!.id);
   this.inviteLink = (await this.me.users.invite(this.invited)).link;
   await this.getPool().query("UPDATE invitations SET expires_at = expires_at - interval '48 hours'");
-  await assert.rejects(visitor(this).auth.inspectLink(tokenOf(this.inviteLink)), { code: "invalid_link" });
+  await assert.rejects(visitor(this).auth.inspectLink({ token: tokenOf(this.inviteLink) }), { code: "invalid_link" });
 });
 
 Then(
@@ -131,7 +131,7 @@ When(
     const { id } = await this.me.auth.session();
     await this.attempt(() => this.me.users.remove(id));
     assert.equal(this.lastError?.code, "last_owner");
-    await this.attempt(() => this.me.users.setRole(id, role));
+    await this.attempt(() => this.me.users.update(id, { role }));
   },
 );
 

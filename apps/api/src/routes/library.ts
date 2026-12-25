@@ -22,14 +22,13 @@ import {
   withTransaction,
 } from "@open-vod/core";
 import { type Context, Hono } from "hono";
-import { z } from "zod";
 import { auditRequest, changedFields } from "../audit.js";
+import * as contract from "../contract/schemas.js";
 import { ApiError, notFound, readBody, readIdParam, readQuery } from "../http.js";
 import { requireInstanceOwner, requireLibrary, visibleLibraries } from "../principal.js";
 import { libraryResource, logoUrl, webhookDeliveryResource } from "../resources.js";
 import type { ApiHonoEnv, ApiServices } from "../services.js";
 
-const NameSchema = z.string().trim().min(1).max(200);
 const MAX_LOGO_BYTES = 256 * 1024;
 
 /** What the database keeps for a choice of renditions: null for all, so later ones are included. */
@@ -50,23 +49,7 @@ export function createLibraryRoutes(services: ApiServices): Hono<ApiHonoEnv> {
 
   routes.patch("/", async (c) => {
     const library = await requireLibrary(c, pool, "update", "library");
-    const body = await readBody(
-      c,
-      z.object({
-        name: NameSchema.optional(),
-        allowedOrigins: z.array(z.string().max(300)).max(100).optional(),
-        watermarkEnabled: z.boolean().optional(),
-        strictMode: z.boolean().optional(),
-        renditions: z.array(RenditionNameSchema).min(1).optional(),
-        maxConcurrentSessions: z.number().int().min(1).max(1000).nullable().optional(),
-        accentColor: z
-          .string()
-          .regex(/^#[0-9a-f]{6}$/i, 'must be a colour such as "#d92d20"')
-          .toLowerCase()
-          .nullable()
-          .optional(),
-      }),
-    );
+    const body = await readBody(c, contract.LibraryChanges);
     const allowedOrigins = body.allowedOrigins?.map((raw) => {
       const origin = normalizeOrigin(raw);
       if (!origin) {
@@ -186,15 +169,7 @@ export function createLibraryRoutes(services: ApiServices): Hono<ApiHonoEnv> {
 
   routes.post("/embed-secrets", async (c) => {
     const library = await requireLibrary(c, pool, "create", "embed_secret");
-    const { kid } = await readBody(
-      c,
-      z.object({
-        kid: z
-          .string()
-          .regex(/^[A-Za-z0-9_-]{1,64}$/, "Use at most 64 letters, digits, _ and -")
-          .optional(),
-      }),
-    );
+    const { kid } = await readBody(c, contract.NewEmbedSecret);
     const embedSecret = await addEmbedSecret(pool, { libraryId: library.id, masterKey, kid });
     if (!embedSecret) throw notFound("library");
     await auditRequest(services, c, pool, {
@@ -225,7 +200,7 @@ export function createLibraryRoutes(services: ApiServices): Hono<ApiHonoEnv> {
 
   routes.put("/webhook", async (c) => {
     const library = await requireLibrary(c, pool, "update", "webhook");
-    const body = await readBody(c, z.object({ url: z.string().trim().max(2000).nullable() }));
+    const body = await readBody(c, contract.Webhook);
     let url: string | null = null;
     try {
       if (body.url) url = parseOutboundUrl(body.url).href;
@@ -279,10 +254,7 @@ export function createLibraryRoutes(services: ApiServices): Hono<ApiHonoEnv> {
 
   routes.get("/webhook/deliveries", async (c) => {
     const library = await requireLibrary(c, pool, "read", "webhook");
-    const { limit } = readQuery(
-      c,
-      z.object({ limit: z.coerce.number().int().min(1).max(100).default(20) }),
-    );
+    const { limit } = readQuery(c, contract.DeliveryFilter);
     const deliveries = await listDeliveries(pool, library.id, limit);
     return c.json({ deliveries: deliveries.map(webhookDeliveryResource) });
   });
@@ -302,10 +274,7 @@ export function createLibrariesRoutes(services: ApiServices): Hono<ApiHonoEnv> {
 
   routes.post("/", async (c) => {
     requireInstanceOwner(c);
-    const body = await readBody(
-      c,
-      z.object({ name: NameSchema, slug: z.string().trim().optional() }),
-    );
+    const body = await readBody(c, contract.NewLibrary);
     const library = await createLibrary(pool, {
       name: body.name,
       slug: body.slug ?? slugify(body.name),

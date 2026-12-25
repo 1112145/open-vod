@@ -16,12 +16,11 @@ import {
   unwrapEmbedSecrets,
   type UploadRow,
   uuidv7,
-  VideoStatusSchema,
   withTransaction,
 } from "@open-vod/core";
 import { type Context, Hono } from "hono";
-import { z } from "zod";
 import { auditRequest } from "../audit.js";
+import * as contract from "../contract/schemas.js";
 import { ApiError, notFound, readBody, readIdParam, readQuery } from "../http.js";
 import { createPlaybackSession, playbackSessionResource } from "../playback.js";
 import { requireLibrary, requirePrincipal, requireUser } from "../principal.js";
@@ -31,23 +30,6 @@ import { openUpload } from "../uploads.js";
 import { findVideo, findVideos } from "../videos.js";
 
 const PREVIEW_TTL_SECONDS = 3600;
-
-const TitleSchema = z.string().trim().min(1).max(500);
-const ExternalIdSchema = z.string().trim().min(1).max(255);
-const MetadataSchema = z.record(z.string().max(100), z.unknown()).refine(
-  (value) => JSON.stringify(value).length <= 16_384,
-  "must be at most 16 KiB of JSON",
-);
-const ChaptersSchema = z
-  .array(
-    z.object({ start: z.number().min(0).max(1_000_000), title: z.string().trim().min(1).max(200) }),
-  )
-  .max(500)
-  .transform((chapters) => chapters.sort((a, b) => a.start - b.start))
-  .refine(
-    (chapters) => chapters.every(({ start }, index) => start !== chapters[index - 1]?.start),
-    "must not begin at the same time",
-  );
 
 function readLanguageParam(c: Context<ApiHonoEnv>): string {
   const language = normalizeLanguage(c.req.param("language") ?? "");
@@ -87,17 +69,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
 
   routes.get("/", async (c) => {
     const library = await requireLibrary(c, pool, "read", "video");
-    const query = readQuery(
-      c,
-      z.object({
-        status: VideoStatusSchema.exclude(["deleted"]).optional(),
-        q: z.string().max(200).optional(),
-        collectionId: z.union([z.uuid(), z.literal("none")]).optional(),
-        externalId: ExternalIdSchema.optional(),
-        limit: z.coerce.number().int().min(1).max(100).default(50),
-        cursor: z.uuid().optional(),
-      }),
-    );
+    const query = readQuery(c, contract.VideoFilter);
     const videos = await findVideos(pool, {
       libraryId: library.id,
       status: query.status,
@@ -116,16 +88,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
 
   routes.post("/", async (c) => {
     const library = await requireLibrary(c, pool, "create", "video");
-    const body = await readBody(
-      c,
-      z.object({
-        title: TitleSchema,
-        collectionId: z.uuid().nullish(),
-        externalId: ExternalIdSchema.nullish(),
-        metadata: MetadataSchema.optional(),
-        chapters: ChaptersSchema.optional(),
-      }),
-    );
+    const body = await readBody(c, contract.NewVideo);
     const id = uuidv7();
     await withTransaction(pool, async (tx) => {
       await tx.query(
@@ -154,16 +117,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   routes.patch("/:id", async (c) => {
     const library = await requireLibrary(c, pool, "update", "video");
     const id = readIdParam(c, "video");
-    const body = await readBody(
-      c,
-      z.object({
-        title: TitleSchema.optional(),
-        collectionId: z.uuid().nullable().optional(),
-        externalId: ExternalIdSchema.nullable().optional(),
-        metadata: MetadataSchema.optional(),
-        chapters: ChaptersSchema.optional(),
-      }),
-    );
+    const body = await readBody(c, contract.VideoChanges);
     const res = await pool
       .query(
         `UPDATE videos SET
@@ -244,10 +198,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
     const library = await requireLibrary(c, pool, "update", "video");
     const id = readIdParam(c, "video");
     const language = readLanguageParam(c);
-    const body = await readBody(
-      c,
-      z.object({ content: z.string(), label: z.string().trim().min(1).max(100).optional() }),
-    );
+    const body = await readBody(c, contract.NewCaptions);
     const content = toWebVtt(body.content);
     if (!content) {
       throw new ApiError(
@@ -284,14 +235,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   routes.post("/:id/uploads", async (c) => {
     const library = await requireLibrary(c, pool, "create", "upload");
     const videoId = readIdParam(c, "video");
-    const body = await readBody(
-      c,
-      z.object({
-        filename: z.string().trim().min(1).max(500),
-        fileSize: z.number().int().positive(),
-        contentType: z.string().trim().max(200).optional(),
-      }),
-    );
+    const body = await readBody(c, contract.NewUpload);
     const upload = await openUpload(services, library, videoId, body);
     return c.json({ upload: uploadResource(upload, []) }, 201);
   });
@@ -299,13 +243,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   routes.post("/:id/import", async (c) => {
     const library = await requireLibrary(c, pool, "create", "upload");
     const id = readIdParam(c, "video");
-    const body = await readBody(
-      c,
-      z.object({
-        url: z.string().trim().max(8000),
-        priority: z.enum(["interactive", "normal", "bulk"]).optional(),
-      }),
-    );
+    const body = await readBody(c, contract.VideoImport);
     let url: string;
     try {
       url = parseOutboundUrl(body.url).href;
@@ -349,14 +287,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   routes.post("/:id/playback-sessions", async (c) => {
     const library = await requireLibrary(c, pool, "create", "playback_session");
     const id = readIdParam(c, "video");
-    const body = await readBody(
-      c,
-      z.object({
-        viewerId: z.string().trim().min(1).max(255),
-        watermark: z.string().max(200).optional(),
-        expiresIn: z.number().int().positive().optional(),
-      }),
-    );
+    const body = await readBody(c, contract.NewPlaybackSession);
     const ttlSeconds = Math.min(body.expiresIn ?? 3600, env.PLAYBACK_SESSION_MAX_TTL);
     const session = await createPlaybackSession(services, {
       library,

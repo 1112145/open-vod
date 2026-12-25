@@ -22,6 +22,7 @@ Notable changes for people who run or embed open-vod.
 - **TUS uploads:** tools that already speak TUS can upload to `/tus`, when `TUS_ENABLED` is on.
 - **Captions and chapters:** captions in any number of languages, from WebVTT or SubRip files, and named parts of a video on the seek bar.
 - **Look of the player:** each library can have its own colour and logo.
+- **OpenAPI:** each instance describes its API at `/v1/openapi.json`. The SDK and the API reference are generated from it.
 - **CDN drivers** for CloudFront and Bunny CDN, signed segment addresses against other sites that use your bandwidth, and removal of deleted videos from the CDN.
 - **Watermark:** it comes back within a second when a viewer removes or changes it with the browser's tools.
 

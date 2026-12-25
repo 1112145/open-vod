@@ -7,8 +7,8 @@ import {
   withTransaction,
 } from "@open-vod/core";
 import { Hono } from "hono";
-import { z } from "zod";
 import { auditRequest, changedFields } from "../audit.js";
+import * as contract from "../contract/schemas.js";
 import { readBody } from "../http.js";
 import { requireInstanceOwner } from "../principal.js";
 import type { ApiHonoEnv, ApiServices } from "../services.js";
@@ -24,7 +24,7 @@ export function createInstanceRoutes(services: ApiServices): Hono<ApiHonoEnv> {
 
   routes.patch("/", async (c) => {
     const principal = requireInstanceOwner(c);
-    const body = await readBody(c, z.object({ requireTwoFactor: z.boolean().optional() }));
+    const body = await readBody(c, contract.InstanceChanges);
     const instance = await withTransaction(pool, async (tx) => {
       const before = await getInstanceSettings(tx);
       if (body.requireTwoFactor && !before.requireTwoFactor) {

@@ -9,6 +9,7 @@ import {
 import { OpenVodClient } from "@open-vod/sdk";
 import type { BrowserContext, Page } from "playwright";
 import type { OpenVodWorld } from "../steps/world.js";
+import { checkedFetch } from "./contract.js";
 import { HttpSession } from "./http-session.js";
 
 export const PASSWORD = "correct horse battery";
@@ -32,7 +33,7 @@ export function clientFor(
   session: HttpSession,
   library?: string,
 ): OpenVodClient {
-  return new OpenVodClient({ baseUrl: world.dashboardUrl, fetch: session.fetch, library });
+  return new OpenVodClient({ baseUrl: world.dashboardUrl, fetch: checkedFetch(session.fetch), library });
 }
 
 /** Signs in through the API, like one more browser. The first session of a person is remembered. */

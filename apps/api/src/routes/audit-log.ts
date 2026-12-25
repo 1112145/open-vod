@@ -1,29 +1,17 @@
-import { AuditActionSchema, findAuditEntries } from "@open-vod/core";
+import { findAuditEntries } from "@open-vod/core";
 import { Hono } from "hono";
-import { z } from "zod";
+import * as contract from "../contract/schemas.js";
 import { ApiError, readQuery } from "../http.js";
 import { requireInstanceOwner } from "../principal.js";
 import { auditEntryResource } from "../resources.js";
 import type { ApiHonoEnv, ApiServices } from "../services.js";
-
-const TimeSchema = z.iso.datetime({ offset: true }).transform((value) => new Date(value));
 
 export function createAuditLogRoutes({ pool }: ApiServices): Hono<ApiHonoEnv> {
   const routes = new Hono<ApiHonoEnv>();
 
   routes.get("/", async (c) => {
     requireInstanceOwner(c);
-    const { cursor, limit, ...filter } = readQuery(
-      c,
-      z.object({
-        person: z.string().trim().min(1).max(320).optional(),
-        action: AuditActionSchema.optional(),
-        from: TimeSchema.optional(),
-        to: TimeSchema.optional(),
-        limit: z.coerce.number().int().min(1).max(100).default(50),
-        cursor: z.uuid().optional(),
-      }),
-    );
+    const { cursor, limit, ...filter } = readQuery(c, contract.AuditFilter);
     const rows = await findAuditEntries(pool, { ...filter, after: cursor, limit: limit + 1 });
     const page = rows.slice(0, limit);
     return c.json({

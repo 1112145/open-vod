@@ -1,7 +1,7 @@
 import { type ApiKeyRow, ApiKeyScopeSchema, createApiKey, withTransaction } from "@open-vod/core";
 import { Hono } from "hono";
-import { z } from "zod";
 import { auditRequest } from "../audit.js";
+import * as contract from "../contract/schemas.js";
 import { notFound, readBody, readIdParam } from "../http.js";
 import { requireLibrary, requirePrincipal } from "../principal.js";
 import { apiKeyResource } from "../resources.js";
@@ -22,14 +22,7 @@ export function createApiKeyRoutes(services: ApiServices): Hono<ApiHonoEnv> {
 
   routes.post("/", async (c) => {
     const library = await requireLibrary(c, pool, "create", "api_key");
-    const body = await readBody(
-      c,
-      z.object({
-        name: z.string().trim().min(1).max(200),
-        scope: ApiKeyScopeSchema,
-        expiresAt: z.iso.datetime({ offset: true }).nullish(),
-      }),
-    );
+    const body = await readBody(c, contract.NewApiKey);
     const principal = requirePrincipal(c);
     const { key, apiKey } = await withTransaction(pool, async (tx) => {
       const created = await createApiKey(tx, {
