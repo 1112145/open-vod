@@ -17,6 +17,7 @@ Notable changes for people who run or embed open-vod.
 - **Sign out** also ends the session at an OpenID Connect provider. With refresh tokens, people who lose access there lose their open sessions within 15 minutes.
 - **Access tokens** of an OpenID Connect provider can be used instead of API keys.
 - **Audit log:** owners can see who did what, when and from which address.
+- **CDN drivers** for CloudFront and Bunny CDN, signed segment addresses against other sites that use your bandwidth, and removal of deleted videos from the CDN.
 - **Watermark:** it comes back within a second when a viewer removes or changes it with the browser's tools.
 
 ## 0.1.0 (unreleased)

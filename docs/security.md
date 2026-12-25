@@ -19,6 +19,7 @@ Content keys are stored in the database only, encrypted with the master key. The
 | --- | --- |
 | Opening the storage or CDN address of a segment | It is encrypted |
 | Changing the video, viewer or watermark in the embed address | The token is signed |
+| Using your bandwidth from other sites | Only with [signed addresses](cdn.md#signed-addresses): the CDN refuses segments without a valid signature |
 | Sharing an embed address | It stops working when the token expires. Until then it works, so keep tokens short |
 | Sharing an account with many people | A library can limit how many players one viewer has open. Someone who changes the player can still finish a video whose key they already have |
 | Embedding the player on another site | Browsers refuse to show it outside the allowed origins |

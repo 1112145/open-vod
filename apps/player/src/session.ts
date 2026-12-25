@@ -23,6 +23,8 @@ export function readEmbedRequest(location: Pick<Location, "pathname" | "search">
 export interface PlaySession {
   sessionToken: string;
   manifestUrl: string;
+  /** The signature in the query of every segment, or null when the CDN asks for none. */
+  segmentQuery: string | null;
   /** Unwraps the keys in strict mode. */
   keySecret: string | null;
   expiresAt: string;
@@ -82,7 +84,7 @@ export function refreshPlaySession(
   apiUrl: string,
   session: PlaySession,
   token: string,
-): Promise<{ expiresAt: string }> {
+): Promise<Pick<PlaySession, "expiresAt" | "segmentQuery">> {
   return post(`${apiUrl}/play/sessions/refresh`, {
     sessionToken: session.sessionToken,
     video: session.video.id,
@@ -130,7 +132,7 @@ export function refreshDelay(expiresAt: number, now: number): number {
   return Math.max(0, remaining - Math.min(MAX_LEAD_MS, remaining / 2));
 }
 
-/** Asks for tokens in time and keeps the session alive until `stop` is called. */
+/** Asks for tokens in time and keeps the session, which it updates, alive. */
 export function keepSessionAlive(params: {
   apiUrl: string;
   session: PlaySession;
@@ -147,8 +149,8 @@ export function keepSessionAlive(params: {
     window.clearTimeout(timer);
     let delay = RETRY_MS;
     try {
-      const { expiresAt } = await refreshPlaySession(apiUrl, session, await requestToken());
-      const expiry = Date.parse(expiresAt);
+      Object.assign(session, await refreshPlaySession(apiUrl, session, await requestToken()));
+      const expiry = Date.parse(session.expiresAt);
       // A host page that answers with the old token would otherwise be asked without pause.
       delay = Math.max(RETRY_MS, refreshDelay(expiry, Date.now()));
       onRefreshed();

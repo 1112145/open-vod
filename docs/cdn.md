@@ -4,8 +4,10 @@ Viewers load encrypted segments and poster images from `CDN_BASE_URL`, the publi
 
 | `CDN_DRIVER` | Use it for | `CDN_BASE_URL` |
 | --- | --- | --- |
-| `generic` (default) | Any CDN or proxy in front of any storage: CloudFront, Bunny, Fastly, nginx… | Required |
+| `generic` (default) | Any CDN or proxy in front of any storage: Fastly, nginx… | Required |
 | `cloudflare` | Cloudflare in front of an R2 bucket | Required |
+| `cloudfront` | CloudFront in front of an S3 bucket | Required |
+| `bunny` | Bunny CDN in front of any storage | Required |
 | `none` | No CDN, straight from the storage | Optional: without it, the address follows from `S3_ENDPOINT` and `S3_BUCKET_MEDIA` |
 
 Every segment has its own name and never changes, and is stored with `Cache-Control: public, max-age=31536000, immutable`. The CDN needs three things:
@@ -73,7 +75,7 @@ Check it: the second request for a segment should answer `cf-cache-status: HIT`.
 ## AWS S3 and CloudFront
 
 ```sh
-CDN_DRIVER=generic
+CDN_DRIVER=cloudfront
 CDN_BASE_URL=https://media.example.com
 S3_ENDPOINT=https://s3.eu-central-1.amazonaws.com
 ```
@@ -87,12 +89,10 @@ S3_ENDPOINT=https://s3.eu-central-1.amazonaws.com
    - Response headers policy: **SimpleCORS**. It allows every site to read the segments. That is fine, because they are encrypted.
 4. Add `media.example.com` as an alternate domain name with a certificate, and point its DNS at the distribution.
 
-Do not add signed URLs or cookies: v0.1 does not sign segment addresses. A driver for that is planned for v0.2.
-
 ## Bunny CDN
 
 ```sh
-CDN_DRIVER=generic
+CDN_DRIVER=bunny
 CDN_BASE_URL=https://media.example.com
 ```
 
@@ -103,6 +103,68 @@ CDN_BASE_URL=https://media.example.com
 5. Add `media.example.com` as a custom hostname and turn on **Force SSL**.
 
 The Volume network has far fewer locations than the Standard one. Try it with viewers in your regions before you decide.
+
+## Signed addresses
+
+Segments are encrypted, so nobody can watch them without a key. But anyone who knows an address can load the file, and you pay for the traffic. With `CDN_SIGNING`, the CDN only answers addresses that the API has signed for a playback session. A signature opens the files of one video and expires with the session. When the player extends the session, it gets a new one and goes on.
+
+- Only segments are signed. Poster images stay public, because pages show them without a session.
+- A signature cannot be taken back: after you end a session, its addresses work until they expire. The keys stop at once.
+- On iPhones and iPads the system player has to load the video again whenever a session is extended, which viewers may notice as a short pause. Give tokens there a lifetime longer than the video.
+
+Do it in this order: set the variables, restart the API, and only then let the CDN check signatures. A CDN that does not check them yet ignores them. Players that were open before the restart have addresses without a signature, so choose a quiet moment, or wait until their sessions have ended.
+
+### Cloudflare, and other CDNs that run scripts
+
+```sh
+CDN_SIGNING=hmac
+CDN_SIGNING_KEY=<openssl rand -hex 32>
+```
+
+1. Create a Worker with the code of [`verify-segments.js`](../deploy/cloudflare/verify-segments.js).
+2. Give it a secret with the name `SIGNING_KEY` and the value of `CDN_SIGNING_KEY`.
+3. Add the route `media.example.com/videos/*` in your zone.
+
+The Worker runs for every segment, also for cached ones. The free plan ends at 100,000 requests a day, about 160 hours of video. The paid plan costs $5 a month with 10 million requests and $0.30 for each further million.
+
+On another CDN, check the same thing in its own language. The query has `path`, the folder that is open, `expires` in Unix seconds, and `signature`: HMAC-SHA256 of `path`, a line break and `expires`, in base64url. Leave the query out of the cache key.
+
+### CloudFront
+
+```sh
+CDN_SIGNING=cloudfront
+CDN_SIGNING_KEY=<base64 of private_key.pem>
+CDN_SIGNING_KEY_ID=K2JCJMDEHXQW5F
+```
+
+1. Create a key pair: `openssl genrsa -out private_key.pem 2048`, then `openssl rsa -pubout -in private_key.pem -out public_key.pem`.
+2. In CloudFront, add `public_key.pem` under **Public keys** and put it into a **key group**. Its ID is `CDN_SIGNING_KEY_ID`.
+3. Add a behaviour for the path `/videos/*` with the settings of the default one, and choose **Restrict viewer access: Yes** with your key group.
+4. `base64 -w0 private_key.pem` prints the value of `CDN_SIGNING_KEY`.
+
+### Bunny CDN
+
+```sh
+CDN_SIGNING=bunny
+CDN_SIGNING_KEY=<token authentication key of the pull zone>
+```
+
+1. In the pull zone, turn on **Security → Token Authentication** and copy its key. Leave the validation of IP addresses off.
+2. Token authentication covers the whole zone. Add an edge rule with the action **Disable Token Authentication** for `https://media.example.com/images/*`, so that poster images stay public.
+
+## Deleted videos
+
+Seven days after somebody deletes a video, its files leave the storage and its keys are destroyed. Copies at the CDN can stay longer, up to a year. Nobody can decrypt the segments any more, but the poster images are readable. Give open-vod access to the CDN, and it removes both:
+
+| Driver | Variables | Access it needs |
+| --- | --- | --- |
+| `cloudflare` | `CDN_ZONE_ID`, `CDN_API_TOKEN` | An API token with the permission **Cache Purge** for the zone |
+| `cloudfront` | `CDN_ZONE_ID`: the distribution ID | The S3 access key also needs `cloudfront:CreateInvalidation` for the distribution. AWS charges for more than 1,000 paths a month; a video takes two |
+| `bunny` | `CDN_API_TOKEN` | An API key. A scoped key with `PullZone.Purge` is enough |
+
+When the CDN does not answer, the worker tries again ten minutes later. `generic` has no such access.
+
+The automated tests check the signatures and these requests against the documentation of each CDN, not against real accounts. Try both with your own account before you rely on them.
 
 ## Your own storage without a CDN
 

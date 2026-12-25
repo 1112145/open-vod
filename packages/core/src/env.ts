@@ -5,9 +5,10 @@ import {
   isCloudflareR2Endpoint,
   isValidHttpUrl,
 } from "./cdn.js";
+import { parseSigningPrivateKey } from "./cdn-signing.js";
 import { parseMasterKey } from "./crypto.js";
 import { isLoopbackHost } from "./net.js";
-import { CdnDriverSchema, StorageDriverSchema } from "./schemas.js";
+import { type CdnDriver, CdnDriverSchema, type CdnSigning, CdnSigningSchema, StorageDriverSchema } from "./schemas.js";
 import { parseByteSize, parseDurationSeconds } from "./units.js";
 
 const BooleanStringSchema = z
@@ -77,6 +78,15 @@ export const X264_PRESETS = [
   "veryslow",
 ] as const;
 
+/** The ways to sign segment URLs that something in front of the bucket can check. */
+const SIGNINGS: Record<CdnDriver, readonly CdnSigning[]> = {
+  none: ["none"],
+  generic: ["none", "hmac"],
+  cloudflare: ["none", "hmac"],
+  cloudfront: ["none", "cloudfront"],
+  bunny: ["none", "bunny"],
+};
+
 /** The secrets of deploy/compose/.env.example, which everybody can read. */
 const EXAMPLE_SECRETS = {
   KEY_ENCRYPTION_KEY: "0123456789abcdef".repeat(4),
@@ -121,6 +131,13 @@ export const EnvSchema = z
     S3_MANAGE_CORS: withDefault("true").pipe(z.enum(["true", "false"])).transform((v) => v === "true"),
     CDN_DRIVER: CdnDriverSchema.default("generic"),
     CDN_BASE_URL: OptionalTrimmedStringSchema,
+    CDN_SIGNING: withDefault("none").pipe(CdnSigningSchema),
+    CDN_SIGNING_KEY: OptionalTrimmedStringSchema,
+    CDN_SIGNING_KEY_ID: OptionalTrimmedStringSchema,
+    CDN_ZONE_ID: OptionalTrimmedStringSchema,
+    CDN_API_TOKEN: OptionalTrimmedStringSchema,
+    /** Only for tests: where the purge API of the CDN listens instead. */
+    CDN_API_URL: OptionalTrimmedStringSchema,
     PUBLIC_API_URL: publicUrl("http://localhost:3000"),
     PUBLIC_DASHBOARD_URL: publicUrl("http://localhost:5173"),
     PUBLIC_PLAYER_URL: publicUrl("http://localhost:5174"),
@@ -194,6 +211,32 @@ export const EnvSchema = z
         path: ["CDN_BASE_URL"],
         message: "CDN_BASE_URL must be a valid http(s) URL without query or fragment",
       });
+    }
+
+    const refuse = (name: string, message: string): void =>
+      ctx.addIssue({ code: "custom", path: [name], message });
+    if (!SIGNINGS[data.CDN_DRIVER].includes(data.CDN_SIGNING)) {
+      const allowed = SIGNINGS[data.CDN_DRIVER].join(" or ");
+      refuse("CDN_SIGNING", `must be ${allowed} with CDN_DRIVER=${data.CDN_DRIVER}`);
+    } else if (data.CDN_SIGNING !== "none" && !data.CDN_SIGNING_KEY) {
+      refuse("CDN_SIGNING_KEY", `is required with CDN_SIGNING=${data.CDN_SIGNING}`);
+    } else if (data.CDN_SIGNING === "hmac" && data.CDN_SIGNING_KEY!.length < 32) {
+      refuse("CDN_SIGNING_KEY", "is too short. Create one with: openssl rand -hex 32");
+    } else if (data.CDN_SIGNING === "cloudfront") {
+      if (!data.CDN_SIGNING_KEY_ID) {
+        refuse("CDN_SIGNING_KEY_ID", "is required with CDN_SIGNING=cloudfront");
+      }
+      try {
+        parseSigningPrivateKey(data.CDN_SIGNING_KEY!);
+      } catch (error) {
+        refuse("CDN_SIGNING_KEY", (error as Error).message);
+      }
+    }
+    if (data.CDN_DRIVER === "cloudflare" && !data.CDN_ZONE_ID !== !data.CDN_API_TOKEN) {
+      refuse(
+        data.CDN_ZONE_ID ? "CDN_API_TOKEN" : "CDN_ZONE_ID",
+        "CDN_ZONE_ID and CDN_API_TOKEN belong together: set both or neither",
+      );
     }
 
     if (data.S3_PUBLIC_ENDPOINT !== undefined && !isValidHttpUrl(data.S3_PUBLIC_ENDPOINT)) {

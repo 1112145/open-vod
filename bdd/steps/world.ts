@@ -525,6 +525,25 @@ export class OpenVodWorld extends World {
     this.apiUrl = this.spawnedApiUrl!;
   }
 
+  /** Starts a worker of this source tree that works for the database of this scenario. */
+  startWorkerProcess(env: Record<string, string | undefined>): void {
+    const child = spawn(
+      process.execPath,
+      ["--import", "tsx", "--conditions=development", "src/index.ts"],
+      {
+        cwd: resolve(repoRoot, "apps/worker"),
+        env: { ...process.env, ...this.buildApiEnv(env), NODE_OPTIONS: "" },
+        stdio: ["ignore", "ignore", "inherit"],
+      },
+    );
+    const ended = new Promise((done) => child.once("exit", done));
+    // The database of the scenario is dropped afterwards, so nothing has to end in good order.
+    this.cleanups.push(async () => {
+      child.kill("SIGKILL");
+      await ended;
+    });
+  }
+
   private dashboardProxy?: HttpServer | undefined;
 
   async closeDashboardProxy(): Promise<void> {

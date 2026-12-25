@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import {
   type AppEnv,
+  createCdnClientFromEnv,
+  createCdnPurge,
   MAINTENANCE_CRON,
   MAINTENANCE_QUEUE,
   type ObjectStorage,
@@ -257,7 +259,11 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
         );
       }
 
-      await boss.work(MAINTENANCE_QUEUE, polling, () => runMaintenance({ env, pool, boss, storage }));
+      const cdn = createCdnClientFromEnv(env);
+      const purgeCdn = createCdnPurge(env);
+      await boss.work(MAINTENANCE_QUEUE, polling, () =>
+        runMaintenance({ env, pool, boss, storage, cdn, purgeCdn }),
+      );
       await boss.schedule(MAINTENANCE_QUEUE, MAINTENANCE_CRON);
     },
     async stop(): Promise<void> {

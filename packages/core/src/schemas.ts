@@ -99,8 +99,12 @@ export type EmbedSecretEntry = z.infer<typeof EmbedSecretEntrySchema>;
 export const StorageDriverSchema = z.enum(["s3"]);
 export type StorageDriver = z.infer<typeof StorageDriverSchema>;
 
-export const CdnDriverSchema = z.enum(["none", "cloudflare", "generic"]);
+export const CdnDriverSchema = z.enum(["none", "cloudflare", "cloudfront", "bunny", "generic"]);
 export type CdnDriver = z.infer<typeof CdnDriverSchema>;
+
+/** How segment URLs are signed: open-vod's own format, or the one of a CDN. */
+export const CdnSigningSchema = z.enum(["none", "hmac", "cloudfront", "bunny"]);
+export type CdnSigning = z.infer<typeof CdnSigningSchema>;
 
 export const AuthProviderDriverSchema = z.enum(["local", "openid", "oauth2", "header"]);
 export type AuthProviderDriver = z.infer<typeof AuthProviderDriverSchema>;

@@ -2,6 +2,8 @@ export * from "./api-keys.js";
 export * from "./audit.js";
 export * from "./auth/index.js";
 export * from "./cdn.js";
+export * from "./cdn-purge.js";
+export * from "./cdn-signing.js";
 export * from "./content-keys.js";
 export * from "./crypto.js";
 export * from "./db/client.js";

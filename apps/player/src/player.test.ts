@@ -22,7 +22,8 @@ vi.mock("hls.js", () => ({
 describe("a video that stands still", () => {
   const video = { canPlayType: () => "", HAVE_FUTURE_DATA: 3, readyState: 3, currentTime: 5 };
   const onError = vi.fn();
-  createEngine(video as never, "/master.m3u8", { onQualities: () => undefined, onError });
+  const session = { manifestUrl: "/master.m3u8", segmentQuery: null, expiresAt: "" };
+  createEngine(video as never, session, { onQualities: () => undefined, onError });
   const reportStall = () => hlsListeners.get("error")!("error", { details: "stalled", fatal: false });
 
   it("is moved on when it has what it needs to play", () => {

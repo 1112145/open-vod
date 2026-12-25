@@ -1,9 +1,12 @@
 import {
   announceVideoEvent,
   type AppEnv,
+  type CdnClient,
   type JobSender,
   lockVideo,
+  MAX_PURGE_FOLDERS,
   type ObjectStorage,
+  type PurgeFolders,
   type StorageBucket,
   type UploadRow,
   withTransaction,
@@ -21,6 +24,9 @@ export interface MaintenanceDeps {
   pool: Pool;
   boss: JobSender;
   storage: ObjectStorage;
+  cdn: Pick<CdnClient, "resolveUrl">;
+  /** Null when copies at the CDN can only wait for their end. */
+  purgeCdn: PurgeFolders | null;
 }
 
 export interface MaintenanceReport extends Record<string, unknown> {
@@ -98,7 +104,12 @@ function storagePrefixes(videoId: string): [StorageBucket, string][] {
   ];
 }
 
-async function purgeDeletedVideos({ env, pool, storage }: MaintenanceDeps): Promise<number> {
+async function purgeDeletedVideos({
+  env,
+  pool,
+  storage,
+  purgeCdn,
+}: MaintenanceDeps): Promise<number> {
   const res = await pool.query<{ id: string }>(
     `SELECT id FROM videos
      WHERE deleted_at <= now() - make_interval(secs => $1) AND purged_at IS NULL
@@ -110,8 +121,36 @@ async function purgeDeletedVideos({ env, pool, storage }: MaintenanceDeps): Prom
       await storage.deletePrefix(bucket, prefix);
     }
     await pool.query("DELETE FROM content_keys WHERE video_id = $1", [id]);
-    await pool.query("UPDATE videos SET purged_at = now() WHERE id = $1", [id]);
+    await pool.query("UPDATE videos SET purged_at = now(), cdn_purge_due = $2 WHERE id = $1", [
+      id,
+      purgeCdn !== null,
+    ]);
   });
+}
+
+/** Tries again at the next run when the CDN does not answer. */
+async function purgeCdnCopies({ pool, cdn, purgeCdn }: MaintenanceDeps): Promise<void> {
+  if (!purgeCdn) return;
+  const perVideo = ["videos", "images"];
+  for (;;) {
+    const { rows } = await pool.query<{ id: string }>(
+      "SELECT id FROM videos WHERE cdn_purge_due ORDER BY purged_at LIMIT $1",
+      [Math.floor(MAX_PURGE_FOLDERS / perVideo.length)],
+    );
+    if (rows.length === 0) return;
+    const folders = rows.flatMap(({ id }) =>
+      perVideo.map((folder) => `${cdn.resolveUrl(`${folder}/${id}`)}/`),
+    );
+    try {
+      await purgeCdn(folders);
+    } catch (error) {
+      console.error(`Maintenance: could not purge ${rows.length} videos from the CDN:`, error);
+      return;
+    }
+    await pool.query("UPDATE videos SET cdn_purge_due = false WHERE id = ANY($1)", [
+      rows.map(({ id }) => id),
+    ]);
+  }
 }
 
 async function deleteOldRows({ env, pool }: MaintenanceDeps): Promise<void> {
@@ -141,6 +180,7 @@ async function deleteOldRows({ env, pool }: MaintenanceDeps): Promise<void> {
 export async function runMaintenance(deps: MaintenanceDeps): Promise<MaintenanceReport> {
   const expiredUploads = await expireUploads(deps);
   const purgedVideos = await purgeDeletedVideos(deps);
+  await purgeCdnCopies(deps);
   await deleteOldRows(deps);
   return { expiredUploads, purgedVideos };
 }

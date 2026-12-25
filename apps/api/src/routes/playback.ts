@@ -113,6 +113,13 @@ export function createPlayRoutes(services: ApiServices): {
   const sessionExpiry = (claims: EmbedTokenClaims): Date =>
     new Date(Math.min(claims.exp * 1000, Date.now() + env.PLAYBACK_SESSION_MAX_TTL * 1000));
 
+  const segmentQuery = (version: VideoVersionRow, expiresAt: Date): string | null =>
+    cdn.signPrefix(version.media_prefix!, expiresAt);
+  const findVersion = async (id: string): Promise<VideoVersionRow> => {
+    const res = await pool.query<VideoVersionRow>("SELECT * FROM video_versions WHERE id = $1", [id]);
+    return res.rows[0]!;
+  };
+
   const play = new Hono<ApiHonoEnv>();
   play.use(allowPlayerOrigin(playerOrigin));
   play.use(async (c, next) => {
@@ -151,6 +158,8 @@ export function createPlayRoutes(services: ApiServices): {
         sessionToken: session.token,
         keySecret: session.keySecret,
         manifestUrl: masterPlaylistUrl(env, session.video.id, session.token),
+        /** The signature in the query of every segment, or null when the CDN asks for none. */
+        segmentQuery: segmentQuery(session.version, session.row.expires_at),
         expiresAt: session.row.expires_at.toISOString(),
         viewerId: session.row.viewer_id,
         watermark: session.row.watermark_text,
@@ -193,7 +202,11 @@ export function createPlayRoutes(services: ApiServices): {
       session.id,
       expiresAt,
     ]);
-    return c.json({ expiresAt: expiresAt.toISOString() });
+    const version = await findVersion(session.video_version_id);
+    return c.json({
+      expiresAt: expiresAt.toISOString(),
+      segmentQuery: segmentQuery(version, expiresAt),
+    });
   });
 
   play.post("/sessions/heartbeat", async (c) => {
@@ -238,7 +251,7 @@ export function createPlayRoutes(services: ApiServices): {
 
   const findSessionVersion = async (
     c: Context<ApiHonoEnv>,
-  ): Promise<{ version: VideoVersionRow; token: string }> => {
+  ): Promise<{ version: VideoVersionRow; token: string; expiresAt: Date }> => {
     const token = c.req.query("token") ?? "";
     let session;
     try {
@@ -248,10 +261,8 @@ export function createPlayRoutes(services: ApiServices): {
       counters.rejectedTokens += 1;
       throw error;
     }
-    const res = await pool.query<VideoVersionRow>("SELECT * FROM video_versions WHERE id = $1", [
-      session.video_version_id,
-    ]);
-    return { version: res.rows[0]!, token };
+    const version = await findVersion(session.video_version_id);
+    return { version, token, expiresAt: session.expires_at };
   };
 
   play.get("/:videoId/master.m3u8", async (c) => {
@@ -280,7 +291,7 @@ export function createPlayRoutes(services: ApiServices): {
   };
 
   play.get("/:videoId/:rendition/index.m3u8", async (c) => {
-    const { version, token } = await findSessionVersion(c);
+    const { version, token, expiresAt } = await findSessionVersion(c);
     const rendition = version.renditions.find(({ name }) => name === c.req.param("rendition"));
     if (!rendition) throw notFound("rendition");
     const mediaPrefix = `${version.media_prefix}${rendition.name}`;
@@ -288,6 +299,7 @@ export function createPlayRoutes(services: ApiServices): {
       template: await loadTemplate(`${mediaPrefix}/index.m3u8`),
       mediaPrefix,
       cdn,
+      segmentQuery: segmentQuery(version, expiresAt),
       resolveKeyUri: (index) =>
         `${env.PUBLIC_API_URL}/keys/${version.video_id}/${index}?token=${encodeURIComponent(token)}`,
     });

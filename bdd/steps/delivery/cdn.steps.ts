@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHmac,
+  createVerify,
+  generateKeyPairSync,
+  randomBytes,
+} from "node:crypto";
 import { Given, Then, When } from "@cucumber/cucumber";
 import {
   createCdnClientFromEnv,
@@ -8,11 +15,25 @@ import {
   parseEnv,
   renderMediaPlaylist,
 } from "@open-vod/core";
+import { type PurgeApi, type SigningEdge, startPurgeApi, startSigningEdge } from "../../support/cdn.js";
+import { sendToPlayer, useSharedVideo } from "../../support/playback.js";
 import type { OpenVodWorld } from "../world.js";
 
 const SAMPLE_R2_ENDPOINT =
   "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com";
-const SAMPLE_MEDIA_PREFIX = "videos/vid_01/v1/720p";
+const SAMPLE_VERSION_PREFIX = "videos/vid_01/v1/";
+const SAMPLE_MEDIA_PREFIX = `${SAMPLE_VERSION_PREFIX}720p`;
+const SIGNING_KEY = "bdd-signing-key-0123456789abcdef";
+const cloudFrontKeys = generateKeyPairSync("rsa", {
+  modulusLength: 2048,
+  publicKeyEncoding: { type: "spki", format: "pem" },
+  privateKeyEncoding: { type: "pkcs8", format: "pem" },
+});
+
+interface SigningWorld extends OpenVodWorld {
+  sessionExpiresAt: Date;
+  edge: SigningEdge;
+}
 
 function createMpegTsPayload(marker: number): Buffer {
   // Valid 188-byte MPEG-TS packet starting with 0x47 sync byte
@@ -61,6 +82,15 @@ Given("CDN_DRIVER is {string}", function (this: OpenVodWorld, driver: string) {
   }
 });
 
+Given("CDN_SIGNING is {string}", function (this: OpenVodWorld, signing: string) {
+  Object.assign(this.apiEnvOverrides, {
+    CDN_BASE_URL: "https://media.example.com",
+    CDN_SIGNING: signing,
+    CDN_SIGNING_KEY: signing === "cloudfront" ? cloudFrontKeys.privateKey : SIGNING_KEY,
+    CDN_SIGNING_KEY_ID: signing === "cloudfront" ? "K2JCJMDEHXQW5F" : undefined,
+  });
+});
+
 Given("CDN_BASE_URL is {string}", function (this: OpenVodWorld, baseUrl: string) {
   this.apiEnvOverrides.CDN_BASE_URL = baseUrl;
 });
@@ -98,7 +128,8 @@ Then(
 
 When(
   "a media playlist is generated for a playback session",
-  function (this: OpenVodWorld) {
+  function (this: SigningWorld) {
+    this.sessionExpiresAt = new Date(Date.now() + 3600_000);
     const env = parseEnv(this.buildApiEnv(this.apiEnvOverrides));
     const cdn = createCdnClientFromEnv(env);
     const template = buildSampleTemplate("00112233445566778899aabbccddeeff");
@@ -108,10 +139,7 @@ When(
       cdn,
       resolveKeyUri: (keyId) =>
         `https://api.example.com/keys/vid_01/${keyId}?token=session_bdd`,
-      session: {
-        sessionId: "sess_bdd",
-        expiresAt: new Date(Date.now() + 3600_000),
-      },
+      segmentQuery: cdn.signPrefix(SAMPLE_VERSION_PREFIX, this.sessionExpiresAt),
     });
   },
 );
@@ -285,3 +313,138 @@ Then(
     }
   },
 );
+
+// --- Signed segment URLs ---
+
+const hmac = (message: string): string =>
+  createHmac("sha256", SIGNING_KEY).update(message).digest("base64url");
+
+/** Checks a signature as the CDN does. Returns when it expires, and the folder that it opens. */
+function readSignature(signing: string, url: URL): { expires: number; folder: string } {
+  const query = url.searchParams;
+  if (signing === "cloudfront") {
+    const decode = (name: string): Buffer =>
+      Buffer.from(
+        query.get(name)!.replaceAll("-", "+").replaceAll("_", "=").replaceAll("~", "/"),
+        "base64",
+      );
+    const policy = decode("Policy");
+    const isValid = createVerify("RSA-SHA1")
+      .update(policy)
+      .verify(cloudFrontKeys.publicKey, decode("Signature"));
+    assert.ok(isValid, "CloudFront would not accept this signature");
+    const [statement] = JSON.parse(policy.toString()).Statement;
+    return {
+      expires: statement.Condition.DateLessThan["AWS:EpochTime"],
+      folder: statement.Resource.replace(/\*$/, ""),
+    };
+  }
+  const expires = query.get("expires")!;
+  if (signing === "bunny") {
+    const path = query.get("token_path")!;
+    assert.equal(query.get("token"), `HS256-${hmac(`${path}${expires}token_path=${path}`)}`);
+    return { expires: Number(expires), folder: `${url.origin}${path}` };
+  }
+  const path = query.get("path")!;
+  assert.equal(query.get("signature"), hmac(`${path}\n${expires}`));
+  return { expires: Number(expires), folder: `${url.origin}${path}` };
+}
+
+Then(
+  "every segment URL carries a signature that expires with the session",
+  function (this: SigningWorld) {
+    const urls = extractPlaylistSegmentUrls(this.generatedMediaPlaylist!);
+    assert.ok(urls.length > 0);
+    for (const url of urls) {
+      const signature = readSignature(this.apiEnvOverrides.CDN_SIGNING!, new URL(url));
+      assert.equal(signature.expires, Math.floor(this.sessionExpiresAt.getTime() / 1000));
+      assert.equal(signature.folder, `https://media.example.com/${SAMPLE_VERSION_PREFIX}`);
+      assert.ok(url.startsWith(signature.folder));
+    }
+  },
+);
+
+Given(
+  "a CDN that refuses segments without a valid signature",
+  async function (this: SigningWorld) {
+    await useSharedVideo(this, "v1", { seconds: 900 });
+    this.edge = await startSigningEdge(SIGNING_KEY);
+    this.cleanups.push(this.edge.close);
+    await this.startInstance({
+      CDN_BASE_URL: this.edge.url,
+      CDN_SIGNING: "hmac",
+      CDN_SIGNING_KEY: SIGNING_KEY,
+    });
+    // The player of the Compose stack, but with the API of this scenario.
+    const page = await this.openPage();
+    await page.route("**/config.js", (route) =>
+      route.fulfill({
+        contentType: "text/javascript",
+        body: `window.__OPEN_VOD__ = ${JSON.stringify({ apiUrl: this.spawnedApiUrl })};`,
+      }),
+    );
+  },
+);
+
+Then(
+  "a part that was not loaded before plays with the new signature",
+  async function (this: SigningWorld) {
+    // The player loads at most ten minutes ahead.
+    await sendToPlayer(this, "setCurrentTime", 800);
+    await this.waitForPlayback("the end of the video to play", (state) => state.time > 801);
+    const { served, refused } = this.edge;
+    assert.equal(new Set(served).size, 2, `signatures: ${[...new Set(served)].join(", ")}`);
+    assert.deepEqual(refused, []);
+  },
+);
+
+// --- Purge ---
+
+interface PurgeWorld extends OpenVodWorld {
+  purgeApi: PurgeApi;
+  purgeDriver: string;
+}
+
+Given(
+  "an instance that may purge the CDN {string}",
+  async function (this: PurgeWorld, driver: string) {
+    this.purgeDriver = driver;
+    this.purgeApi = await startPurgeApi();
+    this.cleanups.push(this.purgeApi.close);
+    await this.useOwnDatabase();
+    const env = {
+      CDN_DRIVER: driver,
+      CDN_ZONE_ID: driver === "cloudfront" ? "E2EXAMPLE" : undefined,
+      CDN_API_TOKEN: driver === "bunny" ? "bunny-api-key" : undefined,
+      CDN_API_URL: this.purgeApi.url,
+    };
+    await this.startInstance(env);
+    this.startWorkerProcess({ ...env, WORKER_POLL_INTERVAL_SECONDS: "0.5" });
+  },
+);
+
+Given("the purge API of the CDN is down", function (this: PurgeWorld) {
+  this.purgeApi.isDown = true;
+});
+
+When("the purge API of the CDN is back", function (this: PurgeWorld) {
+  assert.deepEqual(this.purgeApi.requests, []);
+  this.purgeApi.isDown = false;
+});
+
+Then("the CDN purge API is called for the video's media prefix", function (this: PurgeWorld) {
+  const base = this.buildApiEnv().CDN_BASE_URL!;
+  const { requests } = this.purgeApi;
+  assert.ok(requests.length > 0, "The purge API was not called");
+  const folder = `/videos/${this.currentVideoId}/*`;
+  if (this.purgeDriver === "bunny") {
+    const purged = requests.map(({ query }) => query.get("url"));
+    assert.ok(purged.includes(`${base}${folder}`), purged.join(", "));
+    assert.ok(requests.every(({ path, headers }) => path === "/purge" && headers.accesskey === "bunny-api-key"));
+    return;
+  }
+  const [request] = requests;
+  assert.equal(request!.path, "/2020-05-31/distribution/E2EXAMPLE/invalidation");
+  assert.ok(request!.body.includes(`<Path>${folder}</Path>`), request!.body);
+  assert.match(String(request!.headers.authorization), /^AWS4-HMAC-SHA256 /);
+});

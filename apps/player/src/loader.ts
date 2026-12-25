@@ -16,8 +16,18 @@ export function createUnwrapKey(secret: string): UnwrapKey {
     );
 }
 
-/** The loader of hls.js, except that keys are unwrapped before hls.js sees them. */
-export function createUnwrappingLoader(unwrap: UnwrapKey): HlsConfig["loader"] {
+export interface SessionLoaderOptions {
+  /** Unwraps the keys in strict mode. */
+  unwrapKey: UnwrapKey | null;
+  /** The signature that segments need now, which can be newer than the one in the playlist. */
+  segmentQuery: () => string | null;
+}
+
+/** The loader of hls.js, with what a playback session adds to keys and segments. */
+export function createSessionLoader({
+  unwrapKey,
+  segmentQuery,
+}: SessionLoaderOptions): HlsConfig["loader"] {
   const Loader = Hls.DefaultConfig.loader;
   return class extends Loader {
     private isStopped = false;
@@ -27,14 +37,17 @@ export function createUnwrappingLoader(unwrap: UnwrapKey): HlsConfig["loader"] {
       config: LoaderConfiguration,
       callbacks: LoaderCallbacks<LoaderContext>,
     ): void {
-      if (!("keyInfo" in context)) {
+      const isKey = "keyInfo" in context;
+      if (!isKey || !unwrapKey) {
+        const query = !isKey && "frag" in context ? segmentQuery() : null;
+        if (query) context.url = `${context.url.split("?")[0]}?${query}`;
         super.load(context, config, callbacks);
         return;
       }
       super.load(context, config, {
         ...callbacks,
         onSuccess: (response, stats, loaded, details) => {
-          unwrap(response.data as ArrayBuffer).then(
+          unwrapKey(response.data as ArrayBuffer).then(
             (data) => {
               if (!this.isStopped) callbacks.onSuccess({ ...response, data }, stats, loaded, details);
             },

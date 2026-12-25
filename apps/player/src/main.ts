@@ -3,7 +3,7 @@ import { HostBridge } from "./bridge.js";
 import { createEngine, type EngineCallbacks } from "./engine.js";
 import { type Messages, pickLanguage } from "./i18n.js";
 import { createResumeStore, trackPosition } from "./resume.js";
-import { createUnwrapKey } from "./session-keys.js";
+import { createUnwrapKey } from "./loader.js";
 import {
   createPlaySession,
   type EmbedRequest,
@@ -104,7 +104,7 @@ function startPlayer(request: EmbedRequest, session: PlaySession, messages: Mess
   };
   const engine = createEngine(
     video,
-    session.manifestUrl,
+    session,
     callbacks,
     session.keySecret ? createUnwrapKey(session.keySecret) : null,
   );
@@ -131,7 +131,10 @@ function startPlayer(request: EmbedRequest, session: PlaySession, messages: Mess
     session,
     requestToken: () => bridge.requestToken(),
     onRefreshed: () => {
-      if (!retryAfterRefresh) return;
+      if (!retryAfterRefresh) {
+        engine.renew();
+        return;
+      }
       retryAfterRefresh = false;
       hideMessage(root);
       engine.recover();

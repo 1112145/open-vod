@@ -155,6 +155,7 @@ export interface VideoRow {
   metadata: Record<string, unknown>;
   deleted_at: Date | null;
   purged_at: Date | null;
+  cdn_purge_due: boolean;
   created_at: Date;
   updated_at: Date;
 }

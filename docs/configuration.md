@@ -40,7 +40,12 @@ See [Storage](storage.md) for the values of common providers.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `CDN_DRIVER` | `generic` | `generic`, `cloudflare` or `none`. See [CDN delivery](cdn.md) |
+| `CDN_DRIVER` | `generic` | `generic`, `cloudflare`, `cloudfront`, `bunny` or `none`. See [CDN delivery](cdn.md) |
+| `CDN_SIGNING` | `none` | Sign segment addresses, so that other sites cannot use your bandwidth: `hmac` with `cloudflare` and `generic`, `cloudfront`, or `bunny`. See [Signed addresses](cdn.md#signed-addresses) |
+| `CDN_SIGNING_KEY` | | The secret for `hmac` (`openssl rand -hex 32`), the token authentication key of the Bunny pull zone, or the private key for CloudFront: a PEM file with `\n` for line breaks, or in base64 |
+| `CDN_SIGNING_KEY_ID` | | ID of the public key at CloudFront |
+| `CDN_ZONE_ID` | | For [removing deleted videos](cdn.md#deleted-videos): the zone ID at Cloudflare, or the distribution ID at CloudFront |
+| `CDN_API_TOKEN` | | For the same: an API token of Cloudflare, or the API key of Bunny |
 
 ## Sign-in
 
