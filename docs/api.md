@@ -43,7 +43,7 @@ Programs should look at `code`; messages may change. [All codes](#error-codes) a
 | `POST /v1/videos/:id/retry` | Editor | Process a failed version again |
 | `POST /v1/videos/:id/repackage` | Editor | Encrypt again with new keys → 202 |
 | `POST /v1/videos/:id/preview` | Editor | `{url, expiresAt}` for the dashboard's preview |
-| `POST /v1/videos/:id/playback-sessions` | Editor, `playback` key | `{viewerId, watermark?, expiresIn?}` → 201 `{session}` with `manifestUrl`, for [native apps](embedding.md#native-apps) |
+| `POST /v1/videos/:id/playback-sessions` | Editor, `playback` key | `{viewerId, watermark?, expiresIn?}` → 201 `{session}` with `manifestUrl`, for [native apps](native-apps.md). `keySecret` is set in strict mode |
 | `DELETE /v1/playback-sessions/:id` | Editor | End a session at its next key request → 204 |
 
 `externalId` is your own ID, unique among the videos of the library.
@@ -120,7 +120,7 @@ API keys may read their library. Everything else here needs a signed-in owner. T
 | Request | Who | |
 | --- | --- | --- |
 | `GET /v1/library` | Editor | `{library}` |
-| `PATCH /v1/library` | Owner | `{name?, allowedOrigins?, watermarkEnabled?, renditions?, maxConcurrentSessions?}`. `renditions` is a list of `360p`, `480p`, `720p` and `1080p`, for new uploads. `maxConcurrentSessions` is `null` for no limit |
+| `PATCH /v1/library` | Owner | `{name?, allowedOrigins?, watermarkEnabled?, strictMode?, renditions?, maxConcurrentSessions?}`. `renditions` is a list of `360p`, `480p`, `720p` and `1080p`, for new uploads. `maxConcurrentSessions` is `null` for no limit |
 | `GET /v1/library/embed-secret` | Owner | `{embedSecret: {kid, secret}}`, the newest |
 | `GET /v1/library/embed-secrets` | Owner | `{embedSecrets}`, oldest first. Tokens signed with any of them work |
 | `POST /v1/library/embed-secrets` | Owner | `{kid?}` → 201 `{embedSecret}`. A library has at most two |

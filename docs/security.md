@@ -30,12 +30,26 @@ Content keys are stored in the database only, encrypted with the master key. The
 | Attempt | What helps |
 | --- | --- |
 | Recording the screen | The watermark shows whose session it was |
-| A downloader that runs inside a real session, or takes the playlist address from the browser's tools | The key limit per session, short sessions and the logs make it visible, not impossible. Strict mode, planned for v0.2, makes it harder |
+| A downloader that runs inside a real session, or takes the playlist address from the browser's tools | The key limit per session, short sessions and the logs make it visible, not impossible. [Strict mode](#strict-mode) makes it harder |
 | Hiding the watermark with the browser's tools | The player puts it back within a second. A viewer who also stops the player's code can still hide it, so it only deters casual leaks |
 | Reading the key out of the browser's memory | Only DRM such as Widevine or FairPlay answers this |
 | Pretending to be an allowed site outside a browser | Origins are a rule for browsers. The token is what protects the video |
 
 If a contract requires DRM, open-vod is not enough today. The clean renditions are kept so that DRM can be added later without encoding again.
+
+## Strict mode
+
+Without it, anything that speaks HLS can play a session: a downloader only needs the address of the playlist, which the browser's tools show. With strict mode, an owner's choice in the settings of a library, the key server encrypts each key for one session. The player gets the secret to undo that when it starts the session. A downloader that only has the address gets a key that decrypts nothing.
+
+It stops ready-made tools, not somebody who studies how the player works: the code is public, and the secret reaches the browser. It is still not DRM.
+
+It costs some reach:
+
+- iPhones and iPads need iOS 17.1 or newer. Older ones get a message. AirPlay no longer works.
+- The player needs HTTPS, except on localhost.
+- Your own apps have to [unwrap the keys](native-apps.md#strict-mode).
+
+A session that is already open goes on as it began.
 
 ## Your part
 

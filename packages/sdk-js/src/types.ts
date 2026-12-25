@@ -156,6 +156,8 @@ export interface Library {
   /** Sites that may embed the player, for example "https://learn.example.com". */
   allowedOrigins: string[];
   watermarkEnabled: boolean;
+  /** Whether keys only work in open-vod's own player, or in an app that unwraps them. */
+  strictMode: boolean;
   /** What new uploads are encoded into, never larger than the source. */
   renditions: RenditionName[];
   /** How many sessions one viewer may have at the same time, or null for no limit. */
@@ -173,7 +175,12 @@ export interface NewLibrary {
 export type LibraryChanges = Partial<
   Pick<
     Library,
-    "name" | "allowedOrigins" | "watermarkEnabled" | "renditions" | "maxConcurrentSessions"
+    | "name"
+    | "allowedOrigins"
+    | "watermarkEnabled"
+    | "strictMode"
+    | "renditions"
+    | "maxConcurrentSessions"
   >
 >;
 
@@ -326,8 +333,10 @@ export interface PlaybackSession {
   viewerId: string;
   watermark: string | null;
   token: string;
-  /** Hand this to any HLS player. */
+  /** Hand this to any HLS player, unless the library uses strict mode. */
   manifestUrl: string;
+  /** In strict mode: what your app needs to unwrap the keys, in Base64. Otherwise null. */
+  keySecret: string | null;
   expiresAt: string;
 }
 

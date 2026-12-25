@@ -51,6 +51,7 @@ export function createLibraryRoutes(services: ApiServices): Hono<ApiHonoEnv> {
         name: NameSchema.optional(),
         allowedOrigins: z.array(z.string().max(300)).max(100).optional(),
         watermarkEnabled: z.boolean().optional(),
+        strictMode: z.boolean().optional(),
         renditions: z.array(RenditionNameSchema).min(1).optional(),
         maxConcurrentSessions: z.number().int().min(1).max(1000).nullable().optional(),
       }),
@@ -78,7 +79,8 @@ export function createLibraryRoutes(services: ApiServices): Hono<ApiHonoEnv> {
            allowed_origins = COALESCE($3::text[], allowed_origins),
            watermark_enabled = COALESCE($4, watermark_enabled),
            encoding_ladder = CASE WHEN $5 THEN $6::jsonb ELSE encoding_ladder END,
-           max_concurrent_sessions = CASE WHEN $7 THEN $8 ELSE max_concurrent_sessions END
+           max_concurrent_sessions = CASE WHEN $7 THEN $8 ELSE max_concurrent_sessions END,
+           strict_mode = COALESCE($9, strict_mode)
          WHERE id = $1
          RETURNING *`,
         [
@@ -90,6 +92,7 @@ export function createLibraryRoutes(services: ApiServices): Hono<ApiHonoEnv> {
           JSON.stringify(body.renditions ? storedRenditions(body.renditions) : null),
           body.maxConcurrentSessions !== undefined,
           body.maxConcurrentSessions ?? null,
+          body.strictMode ?? null,
         ],
       );
       const after = res.rows[0]!;

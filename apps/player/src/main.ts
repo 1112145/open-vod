@@ -1,8 +1,9 @@
 import "./style.css";
 import { HostBridge } from "./bridge.js";
-import { createEngine, type EngineError } from "./engine.js";
+import { createEngine, type EngineCallbacks } from "./engine.js";
 import { type Messages, pickLanguage } from "./i18n.js";
 import { createResumeStore, trackPosition } from "./resume.js";
+import { createUnwrapKey } from "./session-keys.js";
 import {
   createPlaySession,
   type EmbedRequest,
@@ -44,6 +45,7 @@ function errorText(code: string, messages: Messages): string {
     session_revoked: messages.revoked,
     too_many_sessions: messages.tooManySessions,
     unsupported: messages.unsupported,
+    unsupported_protected: messages.unsupportedProtected,
   };
   return texts[code] ?? messages.unavailable;
 }
@@ -88,9 +90,9 @@ function startPlayer(request: EmbedRequest, session: PlaySession, messages: Mess
   };
 
   let retryAfterRefresh = false;
-  const engine = createEngine(video, session.manifestUrl, {
+  const callbacks: EngineCallbacks = {
     onQualities: (qualities) => ui.setQualities(qualities),
-    onError: (error: EngineError) => {
+    onError: (error) => {
       if (error === "expired" && !retryAfterRefresh) {
         // Ask once more before giving up: the host page may have been asleep.
         retryAfterRefresh = true;
@@ -99,7 +101,13 @@ function startPlayer(request: EmbedRequest, session: PlaySession, messages: Mess
       const canRetry = error === "unavailable";
       reportError(error, messages, canRetry ? () => engine?.recover() : undefined);
     },
-  });
+  };
+  const engine = createEngine(
+    video,
+    session.manifestUrl,
+    callbacks,
+    session.keySecret ? createUnwrapKey(session.keySecret) : null,
+  );
   const ui = new PlayerUi({
     root,
     video,
@@ -112,7 +120,7 @@ function startPlayer(request: EmbedRequest, session: PlaySession, messages: Mess
     onQuality: (index) => engine?.setQuality(index),
   });
   if (!engine) {
-    reportError("unsupported", messages);
+    reportError(session.keySecret ? "unsupported_protected" : "unsupported", messages);
     return;
   }
   root.dataset.engine = engine.name;

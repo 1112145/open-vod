@@ -17,6 +17,7 @@ const library = ref<Library | null>(null);
 const name = ref("");
 const origins = ref("");
 const watermark = ref(true);
+const strictMode = ref(false);
 const renditions = ref<RenditionName[]>([]);
 const sessionLimit = ref<number | "">("");
 const secrets = ref<EmbedSecret[]>([]);
@@ -26,6 +27,7 @@ function show(next: Library): void {
   name.value = next.name;
   origins.value = next.allowedOrigins.join("\n");
   watermark.value = next.watermarkEnabled;
+  strictMode.value = next.strictMode;
   renditions.value = next.renditions;
   sessionLimit.value = next.maxConcurrentSessions ?? "";
   libraries.value = libraries.value.map((entry) => (entry.id === next.id ? next : entry));
@@ -40,6 +42,7 @@ const save = () =>
           name: name.value,
           allowedOrigins: origins.value.split(/[\s,]+/).filter(Boolean),
           watermarkEnabled: watermark.value,
+          strictMode: strictMode.value,
           renditions: renditions.value,
           maxConcurrentSessions: sessionLimit.value || null,
         }),
@@ -101,6 +104,10 @@ async function remove(): Promise<void> {
       <label class="flex items-start gap-2 text-sm">
         <input v-model="watermark" type="checkbox" class="mt-0.5 size-4" />
         <span><span class="font-medium">Show watermarks</span><span class="hint !mt-0.5 block">The text comes from the token of each viewer, such as their email address.</span></span>
+      </label>
+      <label class="flex items-start gap-2 text-sm">
+        <input v-model="strictMode" type="checkbox" class="mt-0.5 size-4" />
+        <span><span class="font-medium">Strict mode</span><span class="hint !mt-0.5 block">Keys only work in this player, so common download tools fail. iPhones and iPads need iOS 17.1 or newer, and lose AirPlay. Applies to players opened from now on.</span></span>
       </label>
       <div>
         <label class="label" for="session-limit">Players one viewer may have open at a time</label>

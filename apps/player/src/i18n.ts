@@ -22,6 +22,8 @@ const en = {
   tooManySessions: "You are already watching in other places. Close one of them and try again.",
   unavailable: "The video cannot be loaded right now. Check your connection and try again.",
   unsupported: "This browser cannot play this video. Please use a newer browser.",
+  unsupportedProtected:
+    "This device cannot play protected video. An iPhone or iPad needs iOS 17.1 or newer; you can also watch on a computer.",
 };
 export type Messages = typeof en;
 
@@ -49,6 +51,8 @@ const vi: Messages = {
   tooManySessions: "Bạn đang xem ở nơi khác. Hãy đóng bớt một nơi rồi thử lại.",
   unavailable: "Hiện không tải được video. Hãy kiểm tra kết nối mạng rồi thử lại.",
   unsupported: "Trình duyệt này không phát được video. Hãy dùng trình duyệt mới hơn.",
+  unsupportedProtected:
+    "Thiết bị này không phát được video được bảo vệ. iPhone và iPad cần iOS 17.1 trở lên; bạn cũng có thể xem trên máy tính.",
 };
 
 const LANGUAGES: Record<string, Messages> = { en, vi };

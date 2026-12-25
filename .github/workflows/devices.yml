@@ -1,6 +1,6 @@
 name: Devices
 
-# Runs bdd/features/playback/compatibility.feature in real Safari and in Chrome on Android. Not one
+# Runs the scenarios for browsers and devices in real Safari and in Chrome on Android. Not one
 # of the required checks, because GitHub does not always have a Mac to spare.
 on:
   pull_request:
@@ -11,7 +11,9 @@ on:
       - apps/api/src/routes/playback.ts
       - apps/worker/src/ffmpeg.ts
       - packages/core/src/playlist.ts
+      - packages/core/src/session-keys.ts
       - bdd/features/playback/compatibility.feature
+      - bdd/features/protection/strict_mode.feature
       - bdd/steps/playback/compatibility.steps.ts
       - bdd/support/site.ts
       - bdd/support/viewers.ts
@@ -104,7 +106,7 @@ jobs:
         run: sudo safaridriver --enable
 
       - name: Run the scenarios
-        run: pnpm test:bdd:native -- --name "on ${{ matrix.platform }}$" --format html:report.html features/playback/compatibility.feature
+        run: pnpm test:bdd:native -- --name "on ${{ matrix.platform }}$" --format html:report.html features/playback/compatibility.feature features/protection/strict_mode.feature
 
       - name: Keep the report with screenshots
         if: failure()
@@ -154,7 +156,7 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: pnpm test:bdd -- --name "on Chrome on Android$" --format html:report.html features/playback/compatibility.feature
+          script: pnpm test:bdd -- --name "on Chrome on Android$" --format html:report.html features/playback/compatibility.feature features/protection/strict_mode.feature
         env:
           ANDROID_SERIAL: emulator-5554
 

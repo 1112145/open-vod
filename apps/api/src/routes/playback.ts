@@ -15,6 +15,7 @@ import {
   unwrapKey,
   verifyEmbedToken,
   type VideoVersionRow,
+  wrapForSession,
 } from "@open-vod/core";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { z } from "zod";
@@ -148,6 +149,7 @@ export function createPlayRoutes(services: ApiServices): {
       {
         sessionId: session.row.id,
         sessionToken: session.token,
+        keySecret: session.keySecret,
         manifestUrl: masterPlaylistUrl(env, session.video.id, session.token),
         expiresAt: session.row.expires_at.toISOString(),
         viewerId: session.row.viewer_id,
@@ -321,7 +323,14 @@ export function createPlayRoutes(services: ApiServices): {
         : undefined;
       const row = res?.rows[0];
       if (!row) throw notFound("key");
-      const key = unwrapKey(row.wrapped_key, contentKeyAad(row.id), masterKey);
+      let key = unwrapKey(row.wrapped_key, contentKeyAad(row.id), masterKey);
+      if (session.session_key_wrapped) {
+        key = wrapForSession(key, {
+          sessionId: session.id,
+          sessionKeyWrapped: session.session_key_wrapped,
+          masterKey,
+        });
+      }
       return c.body(new Uint8Array(key), 200, { "Content-Type": "application/octet-stream" });
     } catch (error) {
       status = error instanceof ApiError ? error.status : 500;

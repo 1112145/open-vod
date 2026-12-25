@@ -1,4 +1,5 @@
 import Hls, { type ErrorData, type LoadPolicy } from "hls.js";
+import { createUnwrappingLoader, type UnwrapKey } from "./session-keys.js";
 
 export interface Quality {
   /** Position in the manifest. */
@@ -75,8 +76,10 @@ function createHlsJsEngine(
   video: HTMLVideoElement,
   manifestUrl: string,
   callbacks: EngineCallbacks,
+  unwrapKey: UnwrapKey | null,
 ): Engine {
   const hls = new Hls({
+    ...(unwrapKey ? { loader: createUnwrappingLoader(unwrapKey) } : {}),
     autoStartLoad: false,
     // Playlists and keys come from our API; segments are large and may be slow.
     manifestLoadPolicy: loadPolicy(20_000),
@@ -189,15 +192,19 @@ function createNativeEngine(
   };
 }
 
-/** hls.js wherever it runs; the system player on iOS, for AirPlay and battery life. */
+/**
+ * hls.js wherever it runs; the system player on iOS, for AirPlay and battery life. Only hls.js can
+ * unwrap the keys of strict mode, so without it there is no engine then.
+ */
 export function createEngine(
   video: HTMLVideoElement,
   manifestUrl: string,
   callbacks: EngineCallbacks,
+  unwrapKey: UnwrapKey | null = null,
 ): Engine | null {
   const hasNative = video.canPlayType("application/vnd.apple.mpegurl") !== "";
-  if (hasNative && (isIos(navigator) || !Hls.isSupported())) {
+  if (hasNative && !unwrapKey && (isIos(navigator) || !Hls.isSupported())) {
     return createNativeEngine(video, manifestUrl, callbacks);
   }
-  return Hls.isSupported() ? createHlsJsEngine(video, manifestUrl, callbacks) : null;
+  return Hls.isSupported() ? createHlsJsEngine(video, manifestUrl, callbacks, unwrapKey) : null;
 }

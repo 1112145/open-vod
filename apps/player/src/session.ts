@@ -23,6 +23,8 @@ export function readEmbedRequest(location: Pick<Location, "pathname" | "search">
 export interface PlaySession {
   sessionToken: string;
   manifestUrl: string;
+  /** Unwraps the keys in strict mode. */
+  keySecret: string | null;
   expiresAt: string;
   viewerId: string;
   watermark: string | null;

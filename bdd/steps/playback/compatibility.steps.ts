@@ -25,6 +25,7 @@ interface PlatformWorld extends OpenVodWorld {
   watched: number;
   elapsed: number;
   failedStarts: string[];
+  strictMode?: boolean;
   otherBrowser?: Browser;
 }
 
@@ -100,7 +101,12 @@ const isPlaying = (state: PlaybackState): boolean =>
 
 /** The video that every scenario here watches. */
 function useLesson(world: PlatformWorld): Promise<string> {
-  return useSharedVideo(world, "v1", { seconds: 300, renditions: ["360p", "720p", "1080p"] });
+  return useSharedVideo(
+    world,
+    "v1",
+    { seconds: 300, renditions: ["360p", "720p", "1080p"] },
+    { strictMode: world.strictMode },
+  );
 }
 
 /** Serves a page that embeds the video, on a site that may do so or on one that may not. */
@@ -138,6 +144,25 @@ function jumpTo(world: PlatformWorld, seconds: number): Promise<void> {
 When("the viewer plays an AES-128 protected video", async function (this: PlatformWorld) {
   await watch(this);
 });
+
+When("the viewer plays the video in strict mode", async function (this: PlatformWorld) {
+  this.strictMode = true;
+  await watch(this);
+});
+
+When("the viewer opens the video in strict mode", async function (this: PlatformWorld) {
+  this.strictMode = true;
+  await openPage(this);
+});
+
+Then(
+  "the player explains that this device cannot play protected video",
+  async function (this: PlatformWorld) {
+    await waitFor("the message", () =>
+      this.viewer.inPlayer(() => document.body.innerText.includes("cannot play protected video")),
+    );
+  },
+);
 
 Then(/^the video plays through (.+)$/, async function (this: PlatformWorld, engine: string) {
   const expected = { "hls.js on MSE": "hls.js", "native HLS": "native" }[engine];

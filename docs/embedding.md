@@ -122,16 +122,7 @@ Playback stops when the token expires. With `refreshToken`, the player asks your
 
 ## Native apps
 
-An app needs no iframe. Your backend creates a session with an API key of the scope `playback`, and the app gives the address to any HLS player:
-
-```sh
-curl -X POST https://api.vod.example.com/v1/videos/VIDEO_ID/playback-sessions \
-  -H "Authorization: Bearer $OPEN_VOD_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"viewerId": "u-42", "expiresIn": 3600}'
-```
-
-`session.manifestUrl` in the answer is the address. Such a player shows no watermark; that is up to your app.
+An app needs no iframe. Your backend creates a session, and the app gives its address to the player of the system: see [Native apps](native-apps.md).
 
 ## When the player does not appear
 
@@ -139,5 +130,6 @@ curl -X POST https://api.vod.example.com/v1/videos/VIDEO_ID/playback-sessions \
 | --- | --- |
 | The browser refuses to show the frame | The site is not in the allowed list, or its address differs, for example in `http` or `www` |
 | "This link does not give access…" | The token is signed with another secret or for another video |
+| "This device cannot play protected video…" | The library uses [strict mode](security.md#strict-mode), and the device is too old for it |
 | "Your access has expired…" | The token expired. Check the clock of your server |
 | Picture missing, errors about CORS in the console | The media bucket or CDN does not send `Access-Control-Allow-Origin`: see [CDN delivery](cdn.md) |

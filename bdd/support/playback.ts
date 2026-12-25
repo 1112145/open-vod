@@ -106,12 +106,17 @@ export async function useSharedVideo(
   world: OpenVodWorld,
   name: string,
   options: CleanVideoOptions,
+  { strictMode = false } = {},
 ): Promise<string> {
-  const key = JSON.stringify(options);
+  const key = JSON.stringify({ ...options, strictMode });
   let entry = shared.get(key);
   if (!entry) {
     const library = await world.createLibrary();
     await world.allowOrigins(world.pageOrigin);
+    await world.getPool().query("UPDATE libraries SET strict_mode = $2 WHERE id = $1", [
+      library.row.id,
+      strictMode,
+    ]);
     entry = { library, videoId: await createReadyVideo(world, name, options) };
     shared.set(key, entry);
   }

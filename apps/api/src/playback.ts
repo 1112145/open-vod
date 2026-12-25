@@ -1,5 +1,6 @@
 import {
   type AppEnv,
+  createSessionKey,
   generateToken,
   hashToken,
   type LibraryRow,
@@ -30,6 +31,8 @@ export interface NewPlaybackSession {
 export interface CreatedPlaybackSession {
   row: PlaybackSessionRow;
   token: string;
+  /** In strict mode: what the player needs to unwrap keys. */
+  keySecret: string | null;
   video: VideoRow;
   version: VideoVersionRow;
 }
@@ -135,11 +138,13 @@ export async function releasePlaybackSession(db: QueryExecutor, token: string): 
 
 /** Starts a session that ties one viewer to one version of one video for a limited time. */
 export async function createPlaybackSession(
-  { pool }: Pick<ApiServices, "pool">,
+  { pool, masterKey }: Pick<ApiServices, "pool" | "masterKey">,
   params: NewPlaybackSession,
 ): Promise<CreatedPlaybackSession> {
   const { video, version } = await requirePlayableVideo(pool, params.library.id, params.videoId);
   const { token, hash } = generateToken();
+  const id = uuidv7();
+  const sessionKey = params.library.strict_mode ? createSessionKey(id, masterKey) : null;
   const limit = params.library.max_concurrent_sessions;
   const row = await withTransaction(pool, async (tx) => {
     if (limit) {
@@ -152,11 +157,11 @@ export async function createPlaybackSession(
     const res = await tx.query<PlaybackSessionRow>(
       `INSERT INTO playback_sessions
          (id, library_id, video_id, video_version_id, viewer_id, token_hash, watermark_text, origin,
-          ip_address, user_agent, expires_at, heartbeat)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+          ip_address, user_agent, expires_at, heartbeat, session_key_wrapped)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
        RETURNING *`,
       [
-        uuidv7(),
+        id,
         params.library.id,
         video.id,
         version.id,
@@ -168,11 +173,12 @@ export async function createPlaybackSession(
         params.userAgent?.slice(0, 500) ?? null,
         params.expiresAt,
         params.heartbeat,
+        sessionKey?.wrapped ?? null,
       ],
     );
     return res.rows[0]!;
   });
-  return { row, token, video, version };
+  return { row, token, keySecret: sessionKey?.secret ?? null, video, version };
 }
 
 export function masterPlaylistUrl(env: AppEnv, videoId: string, token: string): string {
@@ -191,6 +197,7 @@ export function playbackSessionResource(
     watermark: session.row.watermark_text,
     token: session.token,
     manifestUrl: masterPlaylistUrl(env, session.video.id, session.token),
+    keySecret: session.keySecret,
     expiresAt: session.row.expires_at.toISOString(),
   };
 }
