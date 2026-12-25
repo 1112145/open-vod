@@ -3,8 +3,11 @@ import {
   createLibrary,
   createWebhookSecret,
   deleteLibrary,
+  detectImageType,
   findLibraryBySlug,
+  findLogo,
   type LibraryRow,
+  type Logo,
   listDeliveries,
   normalizeOrigin,
   OutboundError,
@@ -12,20 +15,22 @@ import {
   type RenditionName,
   RenditionNameSchema,
   retireEmbedSecret,
+  saveLogo,
   slugify,
   unwrapEmbedSecrets,
   unwrapWebhookSecret,
   withTransaction,
 } from "@open-vod/core";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { auditRequest, changedFields } from "../audit.js";
-import { ApiError, notFound, readBody, readQuery } from "../http.js";
+import { ApiError, notFound, readBody, readIdParam, readQuery } from "../http.js";
 import { requireInstanceOwner, requireLibrary, visibleLibraries } from "../principal.js";
-import { libraryResource, webhookDeliveryResource } from "../resources.js";
+import { libraryResource, logoUrl, webhookDeliveryResource } from "../resources.js";
 import type { ApiHonoEnv, ApiServices } from "../services.js";
 
 const NameSchema = z.string().trim().min(1).max(200);
+const MAX_LOGO_BYTES = 256 * 1024;
 
 /** What the database keeps for a choice of renditions: null for all, so later ones are included. */
 function storedRenditions(chosen: readonly RenditionName[]): RenditionName[] | null {
@@ -35,12 +40,12 @@ function storedRenditions(chosen: readonly RenditionName[]): RenditionName[] | n
 
 /** The library a request works in: its settings and its embed secret. */
 export function createLibraryRoutes(services: ApiServices): Hono<ApiHonoEnv> {
-  const { pool, masterKey } = services;
+  const { env, pool, masterKey } = services;
   const routes = new Hono<ApiHonoEnv>();
 
   routes.get("/", async (c) => {
     const library = await requireLibrary(c, pool, "read", "library");
-    return c.json({ library: libraryResource(library) });
+    return c.json({ library: libraryResource(library, env) });
   });
 
   routes.patch("/", async (c) => {
@@ -54,6 +59,12 @@ export function createLibraryRoutes(services: ApiServices): Hono<ApiHonoEnv> {
         strictMode: z.boolean().optional(),
         renditions: z.array(RenditionNameSchema).min(1).optional(),
         maxConcurrentSessions: z.number().int().min(1).max(1000).nullable().optional(),
+        accentColor: z
+          .string()
+          .regex(/^#[0-9a-f]{6}$/i, 'must be a colour such as "#d92d20"')
+          .toLowerCase()
+          .nullable()
+          .optional(),
       }),
     );
     const allowedOrigins = body.allowedOrigins?.map((raw) => {
@@ -80,7 +91,10 @@ export function createLibraryRoutes(services: ApiServices): Hono<ApiHonoEnv> {
            watermark_enabled = COALESCE($4, watermark_enabled),
            encoding_ladder = CASE WHEN $5 THEN $6::jsonb ELSE encoding_ladder END,
            max_concurrent_sessions = CASE WHEN $7 THEN $8 ELSE max_concurrent_sessions END,
-           strict_mode = COALESCE($9, strict_mode)
+           strict_mode = COALESCE($9, strict_mode),
+           player_theme = CASE WHEN $10
+             THEN player_theme || jsonb_build_object('accentColor', $11::text)
+             ELSE player_theme END
          WHERE id = $1
          RETURNING *`,
         [
@@ -93,11 +107,13 @@ export function createLibraryRoutes(services: ApiServices): Hono<ApiHonoEnv> {
           body.maxConcurrentSessions !== undefined,
           body.maxConcurrentSessions ?? null,
           body.strictMode ?? null,
+          body.accentColor !== undefined,
+          body.accentColor ?? null,
         ],
       );
       const after = res.rows[0]!;
-      const { updatedAt: _before, ...old } = libraryResource(before.rows[0]);
-      const { updatedAt: _after, ...current } = libraryResource(after);
+      const { updatedAt: _before, ...old } = libraryResource(before.rows[0], env);
+      const { updatedAt: _after, ...current } = libraryResource(after, env);
       const changes = changedFields(old, current);
       if (Object.keys(changes).length > 0) {
         await auditRequest(services, c, tx, {
@@ -108,8 +124,39 @@ export function createLibraryRoutes(services: ApiServices): Hono<ApiHonoEnv> {
       }
       return after;
     });
-    return c.json({ library: libraryResource(updated) });
+    return c.json({ library: libraryResource(updated, env) });
   });
+
+  const changeLogo = async (c: Context<ApiHonoEnv>, logo: Logo | null) => {
+    const library = await requireLibrary(c, pool, "update", "library");
+    const updated = await withTransaction(pool, async (tx) => {
+      const after = await saveLogo(tx, library.id, logo);
+      const [from, to] = [logoUrl(env, library), logoUrl(env, after)];
+      if (from !== to) {
+        await auditRequest(services, c, tx, {
+          action: "library_changed",
+          library: after,
+          details: { logoUrl: { from, to } },
+        });
+      }
+      return after;
+    });
+    return c.json({ library: libraryResource(updated, env) });
+  };
+
+  routes.put("/logo", async (c) => {
+    const data = Buffer.from(await c.req.arrayBuffer());
+    if (data.length > MAX_LOGO_BYTES) {
+      throw new ApiError(413, "file_too_large", "The logo is larger than 256 KiB");
+    }
+    const contentType = detectImageType(data);
+    if (!contentType) {
+      throw new ApiError(400, "invalid_image", "The logo must be a PNG, JPEG or WebP image");
+    }
+    return changeLogo(c, { contentType, data });
+  });
+
+  routes.delete("/logo", (c) => changeLogo(c, null));
 
   // Whoever has this secret can give anyone access to any video, so only owners may read it.
   routes.get("/embed-secret", async (c) => {
@@ -245,12 +292,12 @@ export function createLibraryRoutes(services: ApiServices): Hono<ApiHonoEnv> {
 
 /** Every library of the instance: list, add and delete. */
 export function createLibrariesRoutes(services: ApiServices): Hono<ApiHonoEnv> {
-  const { pool, masterKey } = services;
+  const { env, pool, masterKey } = services;
   const routes = new Hono<ApiHonoEnv>();
 
   routes.get("/", async (c) => {
     const visible = await visibleLibraries(c, pool);
-    return c.json({ libraries: visible.map(libraryResource) });
+    return c.json({ libraries: visible.map((library) => libraryResource(library, env)) });
   });
 
   routes.post("/", async (c) => {
@@ -265,7 +312,7 @@ export function createLibrariesRoutes(services: ApiServices): Hono<ApiHonoEnv> {
       masterKey,
     });
     await auditRequest(services, c, pool, { action: "library_created", library });
-    return c.json({ library: libraryResource(library) }, 201);
+    return c.json({ library: libraryResource(library, env) }, 201);
   });
 
   routes.delete("/:slug", async (c) => {
@@ -276,5 +323,21 @@ export function createLibrariesRoutes(services: ApiServices): Hono<ApiHonoEnv> {
     return c.body(null, 204);
   });
 
+  return routes;
+}
+
+/** The logos of libraries, which players load without a session. */
+export function createLogoRoutes({ pool }: ApiServices): Hono<ApiHonoEnv> {
+  const routes = new Hono<ApiHonoEnv>();
+  routes.get("/:id/:version", async (c) => {
+    const id = readIdParam(c, "logo");
+    const logo = await findLogo(pool, id, c.req.param("version"));
+    if (!logo) throw notFound("logo");
+    return c.body(new Uint8Array(logo.data), 200, {
+      "Content-Type": logo.contentType,
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "X-Content-Type-Options": "nosniff",
+    });
+  });
   return routes;
 }

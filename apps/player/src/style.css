@@ -2,6 +2,10 @@
   color-scheme: dark;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --accent: #4f8cff;
+  /* Readable on the accent colour. */
+  --on-accent: #fff;
+  /* The accent colour, light enough to read on the dark menu. */
+  --accent-text: #4f8cff;
 }
 * {
   box-sizing: border-box;
@@ -66,11 +70,26 @@ svg {
   z-index: 1;
 }
 .big-play:hover {
+  color: var(--on-accent);
   background: var(--accent);
 }
 .big-play svg {
   width: 40px;
   height: 40px;
+}
+
+.logo {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  max-width: min(160px, 30%);
+  max-height: min(40px, 15%);
+  filter: drop-shadow(0 1px 3px rgb(0 0 0 / 50%));
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.idle .logo {
+  opacity: 0;
 }
 
 .spinner {
@@ -110,6 +129,7 @@ svg {
 }
 .message button {
   padding: 8px 20px;
+  color: var(--on-accent);
   background: var(--accent);
 }
 
@@ -261,6 +281,6 @@ input[type="range"] {
   font-size: 14px;
 }
 .menu button[aria-checked="true"] {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }

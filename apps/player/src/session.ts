@@ -1,5 +1,6 @@
 import type { CaptionSource } from "./captions.js";
 import type { Chapter } from "./chapters.js";
+import type { PlayerTheme } from "./theme.js";
 
 /** What the page was asked to show, read from its address. */
 export interface EmbedRequest {
@@ -38,6 +39,8 @@ export interface PlaySession {
   watermark: string | null;
   /** How often to report that the player is still open, or null when nobody counts. */
   heartbeatSeconds: number | null;
+  /** The look that the owner of the library chose. */
+  theme: PlayerTheme;
   video: {
     id: string;
     title: string;

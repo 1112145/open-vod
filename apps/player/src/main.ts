@@ -13,6 +13,7 @@ import {
   readEmbedRequest,
   reportPresence,
 } from "./session.js";
+import { applyTheme } from "./theme.js";
 import { hideMessage, PlayerUi, showMessage } from "./ui.js";
 import { showWatermark } from "./watermark.js";
 
@@ -58,6 +59,7 @@ function reportError(code: string, messages: Messages, retry?: () => void): void
 
 function startPlayer(request: EmbedRequest, session: PlaySession, messages: Messages): void {
   document.title = session.video.title;
+  applyTheme(root, session.theme);
   const duration = session.video.durationSeconds ?? 0;
   const video = document.createElement("video");
   video.playsInline = true;

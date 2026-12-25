@@ -19,6 +19,7 @@ Notable changes for people who run or embed open-vod.
 - **Audit log:** owners can see who did what, when and from which address.
 - **Previews on the seek bar:** a small picture of the moment under the pointer. Older videos get them when you repackage them.
 - **Captions and chapters:** captions in any number of languages, from WebVTT or SubRip files, and named parts of a video on the seek bar.
+- **Look of the player:** each library can have its own colour and logo.
 - **CDN drivers** for CloudFront and Bunny CDN, signed segment addresses against other sites that use your bandwidth, and removal of deleted videos from the CDN.
 - **Watermark:** it comes back within a second when a viewer removes or changes it with the browser's tools.
 

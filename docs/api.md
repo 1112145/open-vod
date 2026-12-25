@@ -123,7 +123,9 @@ API keys may read their library. Everything else here needs a signed-in owner. T
 | Request | Who | |
 | --- | --- | --- |
 | `GET /v1/library` | Editor | `{library}` |
-| `PATCH /v1/library` | Owner | `{name?, allowedOrigins?, watermarkEnabled?, strictMode?, renditions?, maxConcurrentSessions?}`. `renditions` is a list of `360p`, `480p`, `720p` and `1080p`, for new uploads. `maxConcurrentSessions` is `null` for no limit |
+| `PATCH /v1/library` | Owner | `{name?, allowedOrigins?, watermarkEnabled?, strictMode?, renditions?, maxConcurrentSessions?, accentColor?}`. `renditions` is a list of `360p`, `480p`, `720p` and `1080p`, for new uploads. `maxConcurrentSessions` is `null` for no limit, `accentColor` a colour such as `#d92d20` or `null` |
+| `PUT /v1/library/logo` | Owner | The image itself as the body: PNG, JPEG or WebP, at most 256 KiB → `{library}` |
+| `DELETE /v1/library/logo` | Owner | → `{library}` |
 | `GET /v1/library/embed-secret` | Owner | `{embedSecret: {kid, secret}}`, the newest |
 | `GET /v1/library/embed-secrets` | Owner | `{embedSecrets}`, oldest first. Tokens signed with any of them work |
 | `POST /v1/library/embed-secrets` | Owner | `{kid?}` → 201 `{embedSecret}`. A library has at most two |
@@ -190,7 +192,7 @@ The player uses these. They need no API key, only the token of a viewer. None of
 
 | Status | Codes |
 | --- | --- |
-| 400 | `invalid_request`, `invalid_captions`, `invalid_origin`, `invalid_url`, `invalid_slug`, `wrong_password`, `invalid_code`, `no_library_role`, `password_too_short`, `password_too_long` |
+| 400 | `invalid_request`, `invalid_captions`, `invalid_image`, `invalid_origin`, `invalid_url`, `invalid_slug`, `wrong_password`, `invalid_code`, `no_library_role`, `password_too_short`, `password_too_long` |
 | 401 | `unauthenticated`, `invalid_api_key`, `invalid_api_token`, `invalid_credentials`, `sign_in_failed`, `invalid_token`, `token_expired`, `invalid_session`, `session_expired` |
 | 403 | `forbidden`, `origin_not_allowed`, `provider_disabled`, `no_role`, `not_invited`, `email_not_verified`, `video_mismatch`, `viewer_mismatch`, `session_revoked` |
 | 404 | `not_found`, and `<thing>_not_found`, such as `video_not_found` or `upload_not_found` |

@@ -162,6 +162,10 @@ export interface Library {
   renditions: RenditionName[];
   /** How many sessions one viewer may have at the same time, or null for no limit. */
   maxConcurrentSessions: number | null;
+  /** The colour of the player's controls, such as "#d92d20", or null for open-vod's own. */
+  accentColor: string | null;
+  /** Set with `library.setLogo`. */
+  logoUrl: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -181,6 +185,7 @@ export type LibraryChanges = Partial<
     | "strictMode"
     | "renditions"
     | "maxConcurrentSessions"
+    | "accentColor"
   >
 >;
 

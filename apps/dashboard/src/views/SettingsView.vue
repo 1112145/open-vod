@@ -2,6 +2,7 @@
 import type { EmbedSecret, Library, RenditionName } from "@open-vod/sdk";
 import { onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
+import PlayerThemePanel from "@/components/PlayerThemePanel.vue";
 import SecretValue from "@/components/SecretValue.vue";
 import WebhookPanel from "@/components/WebhookPanel.vue";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,12 @@ function show(next: Library): void {
   renditions.value = next.renditions;
   sessionLimit.value = next.maxConcurrentSessions ?? "";
   libraries.value = libraries.value.map((entry) => (entry.id === next.id ? next : entry));
+}
+/** Keeps what someone is typing in the form above. */
+function showTheme(next: Library): void {
+  if (library.value) {
+    library.value = { ...library.value, accentColor: next.accentColor, logoUrl: next.logoUrl };
+  }
 }
 onMounted(() => attempt(async () => show(await api.library.get())));
 
@@ -125,6 +132,8 @@ async function remove(): Promise<void> {
       </fieldset>
       <Button type="submit" :disabled="renditions.length === 0">Save</Button>
     </form>
+
+    <PlayerThemePanel :library="library" @changed="showTheme" />
 
     <section class="panel p-5">
       <h2 class="font-medium">Embed secret</h2>

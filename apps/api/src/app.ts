@@ -12,7 +12,7 @@ import { createAuditLogRoutes } from "./routes/audit-log.js";
 import { createAuthRoutes } from "./routes/auth.js";
 import { createCollectionRoutes } from "./routes/collections.js";
 import { createInstanceRoutes } from "./routes/instance.js";
-import { createLibrariesRoutes, createLibraryRoutes } from "./routes/library.js";
+import { createLibrariesRoutes, createLibraryRoutes, createLogoRoutes } from "./routes/library.js";
 import { createPlaybackSessionRoutes, createPlayRoutes } from "./routes/playback.js";
 import { createUploadRoutes } from "./routes/uploads.js";
 import { createUserRoutes } from "./routes/users.js";
@@ -84,6 +84,7 @@ export function createApp(deps: AppDependencies): Hono<ApiHonoEnv> {
     app.use("/play/*", limitBody);
     app.route("/play", play);
     app.route("/keys", keys);
+    app.route("/logos", createLogoRoutes(services));
   }
 
   return app;

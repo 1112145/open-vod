@@ -112,7 +112,12 @@ export function webhookDeliveryResource(delivery: WebhookDeliveryRow): WebhookDe
   };
 }
 
-export function libraryResource(library: LibraryRow): Library {
+export function logoUrl(env: AppEnv, library: LibraryRow): string | null {
+  const version = library.player_theme.logoVersion;
+  return version ? `${env.PUBLIC_API_URL}/logos/${library.id}/${version}` : null;
+}
+
+export function libraryResource(library: LibraryRow, env: AppEnv): Library {
   return {
     id: library.id,
     name: library.name,
@@ -122,6 +127,8 @@ export function libraryResource(library: LibraryRow): Library {
     strictMode: library.strict_mode,
     maxConcurrentSessions: library.max_concurrent_sessions,
     renditions: library.encoding_ladder ?? [...RenditionNameSchema.options],
+    accentColor: library.player_theme.accentColor ?? null,
+    logoUrl: logoUrl(env, library),
     createdAt: library.created_at.toISOString(),
     updatedAt: library.updated_at.toISOString(),
   };

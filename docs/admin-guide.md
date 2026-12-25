@@ -64,8 +64,6 @@ A library keeps the videos of one team, site or customer apart from the others. 
 
 Owners add one with **+** next to the library's name in the menu. Then choose the sites that may embed its videos. Its **short name** is part of every embed code and cannot be changed later; the name can.
 
-Everyone with an account can work in every library, and roles apply to all of them.
-
 To delete a library, delete its videos first, wait until their files are gone from storage (7 days, or what `DELETED_VIDEO_RETENTION` says), and then use **Settings → Delete library**. Its API keys, collections and the record of who watched what go with it.
 
 ## Settings
@@ -77,6 +75,7 @@ Each library has its own.
 - **Qualities:** what new uploads are encoded into. Fewer qualities take less time and storage, but viewers with a slow connection need a small one. A video smaller than every chosen quality keeps its own size.
 - **Players one viewer may have open at a time:** makes it harder to share an account. A viewer is whoever has the same `sub` in the embed token. A closed player makes room at once, or after 90 seconds when the browser crashed. Sessions made for [native apps](native-apps.md) count until they expire or your server ends them.
 - **Strict mode:** makes ready-made download tools fail, but leaves out old iPhones. See the [security model](security.md#strict-mode).
+- **Look of the player:** a colour for its controls, and a logo in the top left corner that comes and goes with them. The logo is public.
 - **Embed secret:** for the server that signs [embed tokens](embedding.md). To replace it, for example after someone left who knew it: add a new one, move your server to it, then retire the old one. Both work in between. If the secret has leaked, retire it at once: sessions that run already go on until they expire.
 - **Webhook:** tells your server when a video is ready. See [Webhooks](webhooks.md).
 

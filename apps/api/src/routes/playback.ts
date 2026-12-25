@@ -34,7 +34,7 @@ import {
   touchPlaybackSession,
 } from "../playback.js";
 import { requireLibrary } from "../principal.js";
-import { posterUrls } from "../resources.js";
+import { logoUrl, posterUrls } from "../resources.js";
 import type { ApiHonoEnv, ApiServices } from "../services.js";
 
 const PLAYLIST_CONTENT_TYPE = "application/vnd.apple.mpegurl";
@@ -173,6 +173,10 @@ export function createPlayRoutes(services: ApiServices): {
         watermark: session.row.watermark_text,
         /** How often to report that the player is still open, or null when nobody counts. */
         heartbeatSeconds: library.max_concurrent_sessions ? HEARTBEAT_SECONDS : null,
+        theme: {
+          accentColor: library.player_theme.accentColor ?? null,
+          logoUrl: logoUrl(env, library),
+        },
         video: {
           id: session.video.id,
           title: session.video.title,

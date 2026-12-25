@@ -1,4 +1,5 @@
 import type { LibraryRoles } from "../library-roles.js";
+import type { PlayerTheme } from "../player-theme.js";
 import type {
   ApiKeyScope,
   AuditAction,
@@ -107,7 +108,7 @@ export interface LibraryRow {
   key_rotation_segments: number;
   /** The renditions this library makes, or null for all of them. */
   encoding_ladder: RenditionName[] | null;
-  player_theme: Record<string, unknown>;
+  player_theme: PlayerTheme;
   webhook_url: string | null;
   webhook_secret_wrapped: string | null;
   created_at: Date;

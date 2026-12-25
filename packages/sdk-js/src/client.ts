@@ -162,6 +162,12 @@ export class OpenVodClient {
     get: async () => (await this.request<{ library: Library }>("GET", "/v1/library")).library,
     update: async (body: LibraryChanges) =>
       (await this.request<{ library: Library }>("PATCH", "/v1/library", { body })).library,
+    /** A PNG, JPEG or WebP image of at most 256 KiB, shown in the corner of the player. */
+    setLogo: async (image: Blob) =>
+      (await this.request<{ library: Library }>("PUT", "/v1/library/logo", { body: image }))
+        .library,
+    removeLogo: async () =>
+      (await this.request<{ library: Library }>("DELETE", "/v1/library/logo")).library,
     embedSecret: async () =>
       (await this.request<{ embedSecret: EmbedSecret }>("GET", "/v1/library/embed-secret"))
         .embedSecret,
@@ -332,7 +338,11 @@ export class OpenVodClient {
     const headers: Record<string, string> = { Accept: "application/json" };
     if (this.apiKey) headers.Authorization = `Bearer ${this.apiKey}`;
     if (this.librarySlug !== undefined) headers["Open-Vod-Library"] = this.librarySlug;
-    if (options.body !== undefined) headers["Content-Type"] = "application/json";
+    const { body } = options;
+    const isFile = body instanceof Blob;
+    if (body !== undefined) {
+      headers["Content-Type"] = isFile ? "application/octet-stream" : "application/json";
+    }
 
     let response: Response;
     try {
@@ -341,7 +351,7 @@ export class OpenVodClient {
         {
           method,
           headers,
-          ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+          ...(body !== undefined ? { body: isFile ? body : JSON.stringify(body) } : {}),
         },
       );
     } catch (error) {

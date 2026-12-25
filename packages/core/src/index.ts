@@ -20,6 +20,7 @@ export * from "./libraries.js";
 export * from "./library-roles.js";
 export * from "./net.js";
 export * from "./outbound.js";
+export * from "./player-theme.js";
 export * from "./playlist.js";
 export * from "./policy.js";
 export * from "./previews.js";

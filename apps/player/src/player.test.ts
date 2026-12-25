@@ -6,6 +6,7 @@ import { pickLanguage } from "./i18n.js";
 import { createResumeStore } from "./resume.js";
 import { readEmbedRequest, refreshDelay } from "./session.js";
 import { parsePreviews } from "./previews.js";
+import { luminance } from "./theme.js";
 import { formatTime } from "./time.js";
 import { nextPosition } from "./watermark.js";
 
@@ -131,5 +132,14 @@ describe("captions and chapters", () => {
       "A",
       "B",
     ]);
+  });
+});
+
+describe("the colour of a library", () => {
+  it("is bright or dark as people see it", () => {
+    expect(luminance("#ffffff")).toBeCloseTo(1);
+    expect(luminance("#000000")).toBe(0);
+    expect(luminance("#ffdd00")).toBeGreaterThan(0.179);
+    expect(luminance("#1d3a8a")).toBeLessThan(0.179);
   });
 });
