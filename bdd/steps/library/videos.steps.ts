@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { Given, Then, When } from "@cucumber/cucumber";
-import type { VideoPage } from "@open-vod/sdk";
+import { uuidv7 } from "@open-vod/core";
+import type { LibraryUsage, VideoPage } from "@open-vod/sdk";
 import { makeClip } from "../../support/media.js";
 import {
   createReadyVideo,
@@ -14,6 +15,7 @@ import type { OpenVodWorld } from "../world.js";
 interface VideosWorld extends OpenVodWorld {
   page_: VideoPage;
   embedCode: string;
+  usage: LibraryUsage;
   playedVersions: { during: number; status: string };
 }
 
@@ -183,3 +185,66 @@ Then(
     }
   },
 );
+
+/** Records a version with a source file of this size, without any file in storage. */
+async function addSource(
+  world: OpenVodWorld,
+  videoId: string,
+  version: number,
+  source: { key: string; bytes: number },
+): Promise<void> {
+  await world.getPool().query(
+    `INSERT INTO video_versions (id, library_id, video_id, version, status, source_key, source_size_bytes)
+     VALUES ($1, $2, $3, $4, 'ready', $5, $6)`,
+    [uuidv7(), world.library.row.id, videoId, version, source.key, source.bytes],
+  );
+}
+
+Given(
+  "a video whose source file was replaced and that was repackaged",
+  async function (this: VideosWorld) {
+    const { id } = await this.client.videos.create({ title: "Replaced" });
+    await addSource(this, id, 1, { key: `sources/${id}/first`, bytes: 3_000_000_000 });
+    await addSource(this, id, 2, { key: `sources/${id}/second`, bytes: 500 });
+    await addSource(this, id, 3, { key: `sources/${id}/second`, bytes: 500 });
+  },
+);
+
+Given("a video that has no file yet", async function (this: VideosWorld) {
+  await this.client.videos.create({ title: "Empty" });
+});
+
+Given("a deleted video with a source file", async function (this: VideosWorld) {
+  const { id } = await this.client.videos.create({ title: "Deleted" });
+  await addSource(this, id, 1, { key: `sources/${id}/only`, bytes: 7_000 });
+  await this.client.videos.remove(id);
+});
+
+When("I ask how much the library holds", async function (this: VideosWorld) {
+  this.usage = await this.client.library.usage();
+});
+
+Then("it holds {int} videos", function (this: VideosWorld, videos: number) {
+  assert.equal(this.usage.videos, videos);
+});
+
+Then("their size is that of both source files of the first one", function (this: VideosWorld) {
+  assert.equal(this.usage.sourceBytes, 3_000_000_500);
+});
+
+Given(
+  "a video {string} with a source file of {int} bytes",
+  async function (this: VideosWorld, title: string, bytes: number) {
+    const { id } = await this.client.videos.create({ title });
+    await addSource(this, id, 1, { key: `sources/${id}/only`, bytes });
+  },
+);
+
+When("I search the list for {string}", async function (this: VideosWorld, text: string) {
+  await this.page!.getByLabel("Search titles").fill(text);
+  await this.page!.getByText("No video matches").waitFor();
+});
+
+Then("the page still says {string}", async function (this: VideosWorld, text: string) {
+  await this.page!.getByTestId("library-usage").filter({ hasText: text }).waitFor();
+});

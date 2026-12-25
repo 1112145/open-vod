@@ -347,6 +347,13 @@ export const operations: Record<string, Record<string, Operation>> = {
       query: s.LibraryAnalyticsFilter,
       ...one("analytics", s.LibraryAnalytics),
     },
+    usage: {
+      method: "get",
+      path: "/v1/library/usage",
+      summary: "Get the number of videos and the size of their source files",
+      access: "editor",
+      ...one("usage", s.LibraryUsage),
+    },
   },
 
   libraries: {

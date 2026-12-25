@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Collection, Video, VideoFilter } from "@open-vod/sdk";
+import type { Collection, LibraryUsage, Video, VideoFilter } from "@open-vod/sdk";
 import { CloudUpload, Folder, FolderPlus, Link, List, Search, Upload } from "@lucide/vue";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
@@ -29,6 +29,7 @@ import {
   placedVideo,
 } from "@/lib/collections";
 import { attempt, confirmAction, toast } from "@/lib/feedback";
+import { formatBytes, formatNumber } from "@/lib/format";
 import { useLibrary } from "@/lib/library";
 import { usePolling } from "@/lib/polling";
 import { activeUploads, isUploading, uploadNewVideos } from "@/lib/uploads";
@@ -54,6 +55,7 @@ const openId = computed(() => (isFlat.value ? null : props.collection));
 
 const collections = ref<Collection[]>([]);
 const videos = ref<Video[] | null>(null);
+const usage = ref<LibraryUsage | null>(null);
 const hasMore = ref(false);
 const pages = ref(1);
 const error = ref("");
@@ -83,9 +85,15 @@ async function listVideos(): Promise<{ found: Video[]; hasMore: boolean }> {
   return { found, hasMore: cursor !== null };
 }
 
+/** The whole library, whatever the filters show. The list does not wait for it. */
+async function loadUsage(): Promise<void> {
+  usage.value = await api.library.usage().catch(() => usage.value);
+}
+
 let latestLoad = 0;
 async function load(): Promise<number> {
   const current = ++latestLoad;
+  void loadUsage();
   try {
     const [tree, list] = await Promise.all([api.collections.list(), listVideos()]);
     // A slow answer to an older question must not replace a newer one.
@@ -291,6 +299,13 @@ async function remove(collection: Collection): Promise<void> {
         </Button>
       </div>
     </div>
+
+    <p v-if="!openId" class="mt-1 min-h-5 text-sm" data-testid="library-usage">
+      <template v-if="usage">
+        <span class="font-medium">{{ formatNumber(usage.videos) }}</span> {{ usage.videos === 1 ? "video" : "videos" }}
+        <template v-if="usage.sourceBytes">· <span class="font-medium">{{ formatBytes(usage.sourceBytes) }}</span> of source files</template>
+      </template>
+    </p>
 
     <Alert v-if="isUploading" class="mt-4" role="status">
       <CloudUpload />

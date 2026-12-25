@@ -393,6 +393,14 @@ At most 366 days at once.
 | `sort` (optional) | `views`, `watchedSeconds`, `loadedBytes` | Which videos come first. `views` by default. |
 | `limit` (optional) | integer | How many videos. 1 to 100. `20` by default. |
 
+### `GET /v1/library/usage`
+
+Get the number of videos and the size of their source files.
+
+- Who: Editors, API keys with full access
+- Answer: 200, { usage: [LibraryUsage](#libraryusage) }
+- SDK: `client.library.usage()`
+
 ## Libraries
 
 All libraries of the instance.
@@ -1110,6 +1118,13 @@ Get the logo of a library.
 Short name of a library to the role in it.
 
 object of [LibraryRole](#libraryrole)
+
+### LibraryUsage
+
+| Property | Type | |
+| --- | --- | --- |
+| `videos` | integer | In every status. Deleted videos do not count. |
+| `sourceBytes` | integer | Size of the source files of these videos, with those that were replaced. What open-vod makes from them takes more space. |
 
 ### LinkInfo
 

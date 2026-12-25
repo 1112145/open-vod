@@ -41,6 +41,8 @@ This signs them out everywhere and prints a link, valid for 24 hours.
 
 Drop files on the **Videos** page. Big files go straight to the storage in parts, and an interrupted upload continues when you choose the same file again on the video's page.
 
+Below the title, outside of the [collections](#collections), you see how many videos the library has and how big their source files are, including files you replaced. The versions that open-vod makes from them take more space on top. Deleted videos do not count, although their files stay for a few days. API: `GET /v1/library/usage`.
+
 | Status | Meaning |
 | --- | --- |
 | No file yet | |
