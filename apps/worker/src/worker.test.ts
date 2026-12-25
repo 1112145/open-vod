@@ -37,6 +37,7 @@ function createFakeRepo(version: Partial<VideoVersionRow> | null = { status: "pr
     recordAttemptSuccess: vi.fn(async () => {}),
     recordAttemptFailure: vi.fn(async () => {}),
     markVideoFailed: vi.fn(async () => {}),
+    discardChunks: vi.fn(async () => {}),
   } as unknown as JobRepository;
 }
 
