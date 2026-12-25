@@ -1,5 +1,5 @@
 import { verifyEmbedToken } from "@open-vod/core";
-import { signEmbedToken } from "@open-vod/sdk";
+import { OpenVodEmbedSigner, signEmbedToken } from "@open-vod/sdk";
 import { describe, expect, it } from "vitest";
 
 describe("embed tokens signed with the SDK", () => {
@@ -20,4 +20,16 @@ describe("embed tokens signed with the SDK", () => {
     });
     expect(claims.exp * 1000 - Date.now()).toBeLessThanOrEqual(60_000);
   });
+});
+
+it("accepts the token from an iframe built from a stored URL", async () => {
+  const vod = new OpenVodEmbedSigner({
+    playerUrl: "https://player.example", library: "demo", kid: "k1", secret: "test",
+  });
+  const url = "https://player.example/embed/demo/video-123";
+  const iframe = await vod.createSignedEmbed(url, { viewerId: "42", watermark: "Alice" });
+  expect(iframe).toContain(`<iframe src="${url}?token=`);
+  const token = iframe.match(/\?token=([^"]+)/)?.[1] ?? "";
+  expect(verifyEmbedToken(token, (kid) => kid === "k1" ? "test" : undefined))
+    .toMatchObject({ vid: "video-123", sub: "42", wm: "Alice" });
 });

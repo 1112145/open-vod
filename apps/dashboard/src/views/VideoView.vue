@@ -124,7 +124,8 @@ async function remove(): Promise<void> {
             of the allowed sites in Settings.
           </p>
           <textarea class="field mt-3 !h-24 py-2 font-mono text-xs" readonly aria-label="Embed code" :value="video.embed.html" />
-          <Button class="mt-2" size="sm" variant="outline" @click="copyText(video.embed.html, 'Embed code')"><Copy class="size-4" /> Copy embed code</Button>
+          <Button class="mt-2" size="sm" variant="outline" @click="copyText(video.embed.url, 'Embed URL')"><Copy class="size-4" /> Copy embed URL</Button>
+          <Button class="mt-2 ml-2" size="sm" variant="outline" @click="copyText(video.embed.html, 'Embed code')"><Copy class="size-4" /> Copy embed code</Button>
         </section>
       </div>
 

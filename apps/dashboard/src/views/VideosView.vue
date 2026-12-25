@@ -160,6 +160,9 @@ function loadMore(): void {
           <td class="whitespace-nowrap">{{ formatDuration(video.durationSeconds) }}</td>
           <td class="whitespace-nowrap text-muted-foreground">{{ formatDate(video.createdAt) }}</td>
           <td class="text-right">
+            <Button v-if="video.version !== null" variant="ghost" size="sm" :aria-label="`Copy the embed URL of ${video.title}`" @click="copyText(video.embed.url, 'Embed URL')">
+              <Copy class="size-4" /> Embed URL
+            </Button>
             <Button v-if="video.version !== null" variant="ghost" size="sm" :aria-label="`Copy the embed code of ${video.title}`" @click="copyText(video.embed.html, 'Embed code')">
               <Copy class="size-4" /> Embed code
             </Button>
