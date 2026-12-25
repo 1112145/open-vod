@@ -5,6 +5,7 @@ Notable changes for people who run or embed open-vod.
 ## 1.0.0 (unreleased)
 
 - **Stable:** the API, webhooks, embedding, SDK, command line and settings stay compatible within 1.x. [Versions and stability](docs/stability.md) has the details.
+- **Moving from another host:** `open-vod import-list` has the server fetch videos, captions and chapters from a list, and a script makes that list for Bunny Stream. See the [guide](docs/migration.md).
 - **Changed in the API:** `DELETE /v1/videos/{id}` answers 204 without a body, and `POST /v1/videos/{id}/retry` answers 202. `GET /v1/library/embed-secret` is gone; use `GET /v1/library/embed-secrets`, which lists them all.
 
 ## 0.4.0 (unreleased)

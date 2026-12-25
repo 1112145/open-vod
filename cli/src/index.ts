@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { createOwner, resetPassword, resetTwoFactor, signInLink } from "./commands/accounts.js";
 import { createApiKey } from "./commands/api-key.js";
 import { importFolder } from "./commands/import.js";
+import { importList } from "./commands/import-list.js";
 import { migrate } from "./commands/migrate.js";
 import { repackage } from "./commands/repackage.js";
 import { UsageError } from "./usage.js";
@@ -27,6 +28,9 @@ Anywhere (needs OPEN_VOD_API_URL and OPEN_VOD_API_KEY):
       --collections                      Turn sub-folders into collections
       --mapping <file.csv|file.json>     Write which file became which video
       --parallel <n>                     Files and parts to send at the same time (default 4)
+  open-vod import-list <file.json>       Have the server fetch videos from another host; "-" reads
+                                         standard input. docs/migration.md has the format
+      --mapping <file.csv|file.json>     Write which old ID became which video
   open-vod repackage <video-id>...       Encrypt the files of videos again, without encoding
   open-vod repackage --all
 `;
@@ -39,6 +43,7 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
   "sign-in-link": signInLink,
   "create-api-key": createApiKey,
   import: importFolder,
+  "import-list": importList,
   repackage,
 };
 

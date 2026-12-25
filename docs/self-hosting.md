@@ -105,7 +105,7 @@ curl https://api.vod.example.com/readyz
 docker compose exec api open-vod create-owner you@example.com
 ```
 
-Then set up [backups](backup-restore.md) and [monitoring](monitoring.md).
+Then set up [backups](backup-restore.md) and [monitoring](monitoring.md). [Running it in production](production.md) has a checklist.
 
 ## Size of the server
 

@@ -143,6 +143,10 @@ docker compose run --rm -v /srv/videos:/videos:ro \
 
 Run the same command again after an interruption: finished files are skipped, and half-sent ones continue. Imports wait behind videos that people upload in the dashboard.
 
+### Import from another host
+
+`open-vod import-list` has the server fetch the videos of a list. [Moving from another host](migration.md) explains it.
+
 ### Create a key in a script
 
 ```sh

@@ -113,11 +113,14 @@ export function runDocker(
   args: string[],
   env: NodeJS.ProcessEnv,
   cwd: string = repoRoot,
+  input?: string,
 ): Promise<string> {
   return new Promise((done, reject) => {
-    execFile("docker", args, { cwd, env, maxBuffer: 256 * 1024 * 1024 }, (error, stdout, stderr) => {
+    const options = { cwd, env, maxBuffer: 256 * 1024 * 1024 };
+    const child = execFile("docker", args, options, (error, stdout, stderr) => {
       if (error) reject(new Error(`docker ${args.join(" ")} failed: ${stderr || stdout}`));
       else done(stdout);
     });
+    if (input !== undefined) child.stdin?.end(input);
   });
 }

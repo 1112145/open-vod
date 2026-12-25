@@ -22,6 +22,8 @@ services:
       - /data
 
   api:
+    # For the captions that the command line fetches.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     healthcheck:
       interval: 2s
       timeout: 2s

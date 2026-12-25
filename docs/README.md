@@ -3,6 +3,8 @@
 **Run it**
 
 - [Self-hosting](self-hosting.md): from the quickstart to a public instance, upgrades and scaling
+- [Running it in production](production.md): sizing, a checklist, alerts, upgrades
+- [Moving from another host](migration.md): Bunny Stream, Cloudflare Stream, Mux and others
 - [Kubernetes](kubernetes.md): the Helm chart, and workers that follow the queue
 - [Configuration](configuration.md): every environment variable
 - [Storage](storage.md): Garage, Cloudflare R2, AWS S3, Backblaze B2 and others

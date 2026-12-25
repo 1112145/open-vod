@@ -445,8 +445,9 @@ export class OpenVodWorld extends World {
     throw new Error("Worker did not initialize Postgres queues and jobs tables in time");
   }
 
-  runCompose(args: string[], env: Record<string, string> = {}): Promise<string> {
-    return runDocker([...composeArgs(this.composeProject), ...args], { ...stack, ...env });
+  runCompose(args: string[], env: Record<string, string> = {}, input?: string): Promise<string> {
+    const composed = [...composeArgs(this.composeProject), ...args];
+    return runDocker(composed, { ...stack, ...env }, undefined, input);
   }
 
   /** Replaces the worker container, and puts the normal one back after the scenario. */

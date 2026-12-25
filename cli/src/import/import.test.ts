@@ -6,6 +6,7 @@ import path from "node:path";
 import type { OpenVodClient, PartUrlRequest, Upload } from "@open-vod/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createLimiter } from "./limiter.js";
+import { parseList } from "./list.js";
 import { formatMapping } from "./mapping.js";
 import { externalIdOf, foldersOf, scanFolder, titleOf } from "./scan.js";
 import { uploadRemainingParts } from "./upload.js";
@@ -48,6 +49,30 @@ describe("mapping files", () => {
   it("quotes CSV fields and writes JSON when asked", () => {
     expect(formatMapping("map.csv", entries)).toBe('path,video_id\n"A, ""B"".mp4",v1\n');
     expect(JSON.parse(formatMapping("map.json", entries))).toEqual(entries);
+  });
+
+  it("names the column after what the videos had before", () => {
+    const entries = [{ externalId: "old-1", videoId: "v1" }];
+    expect(formatMapping("map.csv", entries)).toBe("external_id,video_id\nold-1,v1\n");
+  });
+});
+
+describe("a list of videos from another host", () => {
+  const video = { externalId: "a", title: "One", url: "https://example.com/a.mp4" };
+  const parse = (list: unknown) => () => parseList(JSON.stringify(list));
+
+  it("is taken as it is", () => {
+    expect(parse([video])()).toEqual([video]);
+  });
+
+  it("explains mistakes", () => {
+    expect(() => parseList("[")).toThrow("not valid JSON");
+    expect(parse({ videos: [] })).toThrow("must be a JSON array");
+    expect(parse([null])).toThrow('Video 1 of the list has no "externalId"');
+    expect(parse([video, { ...video, externalId: "b", url: " " }])).toThrow('Video 2 of the list has no "url"');
+    expect(parse([{ ...video, chapters: "one" }])).toThrow('"chapters" must be an array');
+    expect(parse([{ ...video, captions: [{ language: "en" }] }])).toThrow('captions need "language" and "url"');
+    expect(parse([video, video])).toThrow('The list has "a" more than once');
   });
 });
 
