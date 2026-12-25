@@ -25,14 +25,16 @@ const COLORS: Record<Video["status"], string> = {
 };
 
 const localUpload = computed(() => activeUploads.get(props.video.id));
-/** Work in progress: for a video that already plays, that of its next version. */
+/** Work in progress: for a video that already plays, its other qualities or its next version. */
 const progress = computed<{ label: string; percent: number } | null>(() => {
   const { video } = props;
   if (localUpload.value) return { label: "Uploading", percent: localUpload.value.percent };
   if (video.status === "processing") return { label: "Processing", percent: video.progress };
   const next = video.latestVersion;
   if (video.status === "ready" && next && ["uploaded", "processing"].includes(next.status)) {
-    return { label: `Processing version ${next.version}`, percent: next.progress };
+    const label =
+      next.version === video.version ? "Adding qualities" : `Processing version ${next.version}`;
+    return { label, percent: next.progress };
   }
   return null;
 });

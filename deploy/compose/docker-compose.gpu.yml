@@ -1,0 +1,15 @@
+# Encodes on an NVIDIA graphics card. Add this file after docker-compose.yml. The host needs the
+# NVIDIA driver and the NVIDIA Container Toolkit.
+services:
+  worker:
+    environment:
+      TRANSCODER: ffmpeg-nvenc
+      # The encoder is in "video", which the toolkit does not hand over by default.
+      NVIDIA_DRIVER_CAPABILITIES: compute,video,utility
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

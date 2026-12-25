@@ -17,6 +17,10 @@
 - On iOS the system player chooses the quality, so there is no quality menu.
 - Videos are H.264 and AAC, up to 1080p and 60 frames per second.
 
+## With strict mode
+
+[Strict mode](security.md#strict-mode) always plays through hls.js, because the system player of iOS cannot unwrap keys. iPhones and iPads then need iOS 17.1 or newer, whose Safari has Managed Media Source. Older ones, and browsers without Media Source, show a message instead of the video. The same tests cover this in [`strict_mode.feature`](../bdd/features/protection/strict_mode.feature).
+
 ## Checking a device by hand
 
 An emulator has the software of a device, but not its decoder, its loudspeaker or its lock screen. So somebody checks an iPhone and an Android phone before a release.

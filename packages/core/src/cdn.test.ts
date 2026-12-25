@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { generateKeyPairSync } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CLOUDFLARE_R2_ONLY_ERROR,
   createCdnClient,
@@ -10,6 +11,7 @@ import {
   KEY_URI_PLACEHOLDER,
   renderMediaPlaylist,
 } from "./cdn.js";
+import { createCdnPurge } from "./cdn-purge.js";
 import { parseEnv } from "./env.js";
 
 const SAMPLE_TEMPLATE = [
@@ -70,7 +72,7 @@ describe("CDN drivers", () => {
 
     expect(cdn.driver).toBe("cloudflare");
     expect(cdn.baseUrl).toBe("https://media.example.com");
-    expect(cdn.resolveSegmentUrl("videos/v1/720p/seg_00000.ts")).toBe(
+    expect(cdn.resolveUrl("videos/v1/720p/seg_00000.ts")).toBe(
       "https://media.example.com/videos/v1/720p/seg_00000.ts",
     );
     expect(cdn.resolveUrl("/videos/v1/poster.webp")).toBe(
@@ -97,7 +99,7 @@ describe("CDN drivers", () => {
 
     expect(cdn.driver).toBe("generic");
     expect(cdn.baseUrl).toBe("https://cdn.example.net/vod");
-    expect(cdn.resolveSegmentUrl("videos/v1/720p/seg_00000.ts")).toBe(
+    expect(cdn.resolveUrl("videos/v1/720p/seg_00000.ts")).toBe(
       "https://cdn.example.net/vod/videos/v1/720p/seg_00000.ts",
     );
   });
@@ -111,7 +113,7 @@ describe("CDN drivers", () => {
       s3ForcePathStyle: true,
     });
     expect(withExplicitBase.baseUrl).toBe("http://localhost:3902");
-    expect(withExplicitBase.resolveSegmentUrl("videos/v1/seg_00000.ts")).toBe(
+    expect(withExplicitBase.resolveUrl("videos/v1/seg_00000.ts")).toBe(
       "http://localhost:3902/videos/v1/seg_00000.ts",
     );
 
@@ -123,7 +125,7 @@ describe("CDN drivers", () => {
     );
     expect(pathStyleFallback.driver).toBe("none");
     expect(pathStyleFallback.baseUrl).toBe("http://localhost:3900/open-vod-media");
-    expect(pathStyleFallback.resolveSegmentUrl("videos/v1/seg_00000.ts")).toBe(
+    expect(pathStyleFallback.resolveUrl("videos/v1/seg_00000.ts")).toBe(
       "http://localhost:3900/open-vod-media/videos/v1/seg_00000.ts",
     );
 
@@ -142,8 +144,8 @@ describe("CDN drivers", () => {
       baseUrl: "https://cdn.example.net",
     });
 
-    expect(() => cdn.resolveSegmentUrl("../secret/key.bin")).toThrow(/invalid path segment/);
-    expect(() => cdn.resolveSegmentUrl("videos/v1/seg.ts?token=abc")).toThrow(/query, fragment/);
+    expect(() => cdn.resolveUrl("../secret/key.bin")).toThrow(/invalid path segment/);
+    expect(() => cdn.resolveUrl("videos/v1/seg.ts?token=abc")).toThrow(/query, fragment/);
   });
 });
 
@@ -233,5 +235,118 @@ describe("renderMediaPlaylist", () => {
       browserTtlMode: "respect_origin",
       expectedSegmentCacheControl: "public, max-age=31536000, immutable",
     });
+  });
+});
+
+describe("purging the CDN", () => {
+  const folders = ["https://media.example.com/videos/v1/", "https://media.example.com/images/v1/"];
+  const keys = { S3_ACCESS_KEY_ID: "key", S3_SECRET_ACCESS_KEY: "secret" };
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("asks Cloudflare for both folders in one request", async () => {
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response("{}"));
+    vi.stubGlobal("fetch", fetch);
+    const purge = createCdnPurge({
+      ...keys,
+      CDN_DRIVER: "cloudflare",
+      CDN_ZONE_ID: "zone1",
+      CDN_API_TOKEN: "token1",
+      CDN_API_URL: undefined,
+    });
+    await purge!(folders);
+
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toBe("https://api.cloudflare.com/client/v4/zones/zone1/purge_cache");
+    expect(init.headers).toMatchObject({ Authorization: "Bearer token1" });
+    expect(JSON.parse(String(init.body))).toEqual({
+      prefixes: ["media.example.com/videos/v1/", "media.example.com/images/v1/"],
+    });
+  });
+
+  it("reports a refusal, and does nothing without access", async () => {
+    vi.stubGlobal("fetch", async () => new Response("no access", { status: 403 }));
+    const env = { ...keys, CDN_ZONE_ID: undefined, CDN_API_URL: undefined };
+    const purge = createCdnPurge({ ...env, CDN_DRIVER: "bunny", CDN_API_TOKEN: "key" });
+    await expect(purge!(folders)).rejects.toThrow("Bunny answered 403: no access");
+    expect(createCdnPurge({ ...env, CDN_DRIVER: "bunny", CDN_API_TOKEN: undefined })).toBeNull();
+    expect(createCdnPurge({ ...env, CDN_DRIVER: "generic", CDN_API_TOKEN: "key" })).toBeNull();
+  });
+});
+
+describe("the script that checks signatures at Cloudflare", () => {
+  const secret = "0123456789abcdef0123456789abcdef";
+  const cdn = createCdnClient({
+    driver: "generic",
+    baseUrl: "https://media.example.com",
+    signing: { signing: "hmac", key: secret },
+  });
+  const inAnHour = new Date(Date.now() + 3_600_000);
+  const origin = vi.fn(async (_request: Request) => new Response("segment"));
+
+  const status = async (key: string, query: string | null, SIGNING_KEY = secret) => {
+    const script = new URL("../../../deploy/cloudflare/verify-segments.js", import.meta.url);
+    const { default: worker } = await import(script.href);
+    const request = new Request(`${cdn.resolveUrl(key)}?${query ?? ""}`);
+    return ((await worker.fetch(request, { SIGNING_KEY })) as Response).status;
+  };
+
+  beforeEach(() => {
+    origin.mockClear();
+    vi.stubGlobal("fetch", origin);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("serves everything in the signed folder, from an address without the signature", async () => {
+    const query = cdn.signPrefix("videos/a/v1/", inAnHour);
+    expect(await status("videos/a/v1/720p/seg_00000.ts", query)).toBe(200);
+    expect(origin.mock.calls[0]![0].url).toBe("https://media.example.com/videos/a/v1/720p/seg_00000.ts");
+  });
+
+  it("refuses other folders, old, changed and missing signatures", async () => {
+    const segment = "videos/a/v1/720p/seg_00000.ts";
+    const query = cdn.signPrefix("videos/a/v1/", inAnHour)!;
+    const later = new URLSearchParams(query);
+    later.set("expires", String(Number(later.get("expires")) + 60));
+    const wider = new URLSearchParams(query);
+    wider.set("path", "/videos/");
+
+    expect(await status("videos/b/v1/720p/seg_00000.ts", query)).toBe(403);
+    expect(await status(segment, cdn.signPrefix("videos/a/v1/", new Date(Date.now() - 1000)))).toBe(403);
+    expect(await status(segment, later.toString())).toBe(403);
+    expect(await status(segment, wider.toString())).toBe(403);
+    expect(await status(segment, query, "another secret")).toBe(403);
+    expect(await status(segment, `${query}%%%`)).toBe(403);
+    expect(await status(segment, null)).toBe(403);
+    expect(origin).not.toHaveBeenCalled();
+  });
+});
+
+describe("CDN settings", () => {
+  const read = (env: Record<string, string>) => () =>
+    parseEnv({ ...baseEnv, CDN_BASE_URL: "https://media.example.com", ...env });
+
+  it("says which settings do not fit together", () => {
+    expect(read({ CDN_DRIVER: "bunny", CDN_SIGNING: "cloudfront" })).toThrow(
+      "CDN_SIGNING: must be none or bunny with CDN_DRIVER=bunny",
+    );
+    expect(read({ CDN_SIGNING: "hmac" })).toThrow("CDN_SIGNING_KEY: is required");
+    expect(read({ CDN_SIGNING: "hmac", CDN_SIGNING_KEY: "short" })).toThrow("too short");
+    expect(
+      read({ CDN_DRIVER: "cloudfront", CDN_SIGNING: "cloudfront", CDN_SIGNING_KEY: "x" }),
+    ).toThrow(/CDN_SIGNING_KEY_ID: is required.*private key in PEM format/);
+  });
+
+  it("reads a CloudFront key from one line", () => {
+    const { privateKey } = generateKeyPairSync("rsa", {
+      modulusLength: 2048,
+      publicKeyEncoding: { type: "spki", format: "pem" },
+      privateKeyEncoding: { type: "pkcs8", format: "pem" },
+    });
+    const forms = [privateKey, privateKey.replaceAll("\n", "\\n"), Buffer.from(privateKey).toString("base64")];
+    for (const CDN_SIGNING_KEY of forms) {
+      const env = { CDN_DRIVER: "cloudfront", CDN_SIGNING: "cloudfront", CDN_SIGNING_KEY_ID: "K1" };
+      expect(read({ ...env, CDN_SIGNING_KEY })).not.toThrow();
+    }
   });
 });

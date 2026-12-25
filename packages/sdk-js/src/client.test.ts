@@ -31,6 +31,17 @@ describe("OpenVodClient", () => {
     expect(createInit?.body).toBe('{"title":"Onboarding 101"}');
   });
 
+  it("names the library to work in when it was given one", async () => {
+    const fetchFn = vi.fn<typeof fetch>(async () => json({ library: { slug: "training" } }));
+    const options = { baseUrl: "https://api.example.com", fetch: fetchFn };
+    await new OpenVodClient({ ...options, library: "training" }).library.get();
+    await new OpenVodClient(options).library.get();
+
+    const [named, unnamed] = fetchFn.mock.calls.map(([, init]) => new Headers(init?.headers));
+    expect(named!.get("open-vod-library")).toBe("training");
+    expect(unnamed!.has("open-vod-library")).toBe(false);
+  });
+
   it("turns error responses into errors with a code", async () => {
     const { client } = clientAnswering(
       json({ error: { code: "upload_incomplete", message: "Missing parts: 12" } }, 409),

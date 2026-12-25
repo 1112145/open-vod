@@ -1,4 +1,9 @@
-import { AuthError, type AuthErrorCode, ProcessingStateError } from "@open-vod/core";
+import {
+  AuthError,
+  type AuthErrorCode,
+  LibraryError,
+  ProcessingStateError,
+} from "@open-vod/core";
 import type { Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { z } from "zod";
@@ -23,6 +28,11 @@ export function notFound(what: string): ApiError {
 const AUTH_ERROR_STATUS: Record<AuthErrorCode, ContentfulStatusCode> = {
   invalid_credentials: 401,
   too_many_attempts: 429,
+  invalid_api_token: 401,
+  invalid_code: 400,
+  two_factor_enabled: 409,
+  two_factor_not_set_up: 409,
+  two_factor_required: 409,
   provider_disabled: 403,
   sign_in_failed: 401,
   no_role: 403,
@@ -45,6 +55,12 @@ export function toErrorResponse(error: unknown, c: Context): Response {
     return c.json(
       { error: { code: error.code, message: error.message } },
       AUTH_ERROR_STATUS[error.code],
+    );
+  }
+  if (error instanceof LibraryError) {
+    return c.json(
+      { error: { code: error.code, message: error.message } },
+      error.code === "invalid_slug" ? 400 : 409,
     );
   }
   if (error instanceof ProcessingStateError) {

@@ -97,7 +97,8 @@ When("the operator repackages every video", async function (this: BackupWorld) {
   const result = await this.runCli(["repackage", "--all"], {
     env: { OPEN_VOD_API_URL: this.apiUrl, OPEN_VOD_API_KEY: this.library.key },
   });
-  assert.equal(result.code, 0, result.stderr);
+  // Which video failed, and why, is in the ordinary output.
+  assert.equal(result.code, 0, `${result.stdout}\n${result.stderr}`);
 });
 
 Then("every video plays again", async function (this: BackupWorld) {

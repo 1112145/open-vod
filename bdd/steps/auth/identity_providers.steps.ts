@@ -333,10 +333,10 @@ Then(
     const page = await openDashboard(this, { session, path: "/users" });
     const row = page.getByTestId("user-row").filter({ hasText: dana.email! });
     await row.getByText(`managed by ${provider}`).waitFor();
-    assert.equal(await row.getByRole("combobox").count(), 0);
+    assert.equal(await row.getByRole("button", { name: /Change the role/ }).count(), 0);
 
     const user = (await users(this)).find((item) => item.email === dana.email)!;
-    await assert.rejects(clientFor(this, session).users.setRole(user.id, "owner"), {
+    await assert.rejects(clientFor(this, session).users.update(user.id, { role: "owner" }), {
       code: "role_managed_by_provider",
     });
   },

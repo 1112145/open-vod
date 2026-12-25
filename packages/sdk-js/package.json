@@ -1,9 +1,18 @@
 {
   "name": "@open-vod/sdk",
-  "version": "0.1.0",
-  "private": true,
-  "files": ["dist", "src"],
+  "version": "1.0.0-rc.1",
+  "description": "Typed client for the API of open-vod, a self-hosted video platform",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/1112145/open-vod.git",
+    "directory": "packages/sdk-js"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts"
+  ],
   "type": "module",
   "exports": {
     ".": {
@@ -17,5 +26,14 @@
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
     "test": "vitest run"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
   }
 }

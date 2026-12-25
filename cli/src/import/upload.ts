@@ -79,7 +79,7 @@ export async function uploadRemainingParts(
     for (let attempt = 1; ; attempt += 1) {
       if (failed) return;
       try {
-        const [part] = await client.uploads.signParts(upload.id, [partNumber], { network });
+        const [part] = await client.uploads.signParts(upload.id, { partNumbers: [partNumber], network });
         await putSlice(part!.url, file, start, length);
         onProgress?.(length);
         return;

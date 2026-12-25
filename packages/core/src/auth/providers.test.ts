@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveMappedRole } from "./external.js";
+import { resolveMappedRoles } from "./external.js";
 import { buildLinkUrl } from "./invitations.js";
 import { hashPassword, verifyPassword } from "./passwords.js";
 import { parseAuthSettings } from "./providers.js";
@@ -43,6 +43,7 @@ describe("parseAuthSettings", () => {
     [{ AUTH_COMPANY_ISSUER_URL: "" }, /AUTH_COMPANY_ISSUER_URL/],
     [{ AUTH_COMPANY_ROLE_MAPPING: "{oops" }, /AUTH_COMPANY_ROLE_MAPPING/],
     [{ AUTH_COMPANY_ROLE_MAPPING: '{"a":"admin"}' }, /AUTH_COMPANY_ROLE_MAPPING/],
+    [{ AUTH_COMPANY_ROLE_MAPPING: '{"a":{"library":"x"}}' }, /AUTH_COMPANY_ROLE_MAPPING/],
     [{ AUTH_COMPANY_DEFAULT_ROLE: "admin" }, /AUTH_COMPANY_DEFAULT_ROLE/],
     [{ AUTH_COMPANY_ALLOW_PUBLIC_REGISTRATION: "yes" }, /ALLOW_PUBLIC_REGISTRATION/],
     [
@@ -53,6 +54,39 @@ describe("parseAuthSettings", () => {
     expect(() => parseAuthSettings({ ...company, ...override })).toThrow(message);
   });
 
+  it("reads OAuth 2.0 and header providers", () => {
+    const { external } = parseAuthSettings({
+      AUTH_PROVIDERS: "github,proxy",
+      AUTH_GITHUB_DRIVER: "oauth2",
+      AUTH_GITHUB_AUTHORIZE_URL: "https://github.com/login/oauth/authorize",
+      AUTH_GITHUB_ACCESS_URL: "https://github.com/login/oauth/access_token",
+      AUTH_GITHUB_PROFILE_URL: "https://api.github.com/user",
+      AUTH_GITHUB_CLIENT_ID: "abc",
+      AUTH_GITHUB_IDENTIFIER_KEY: "id",
+      AUTH_PROXY_DRIVER: "header",
+      AUTH_PROXY_TRUSTED_PROXIES: "10.0.0.5",
+    });
+    expect(external[0]).toMatchObject({ driver: "oauth2", identifierKey: "id", trustEmail: false });
+    expect(external[1]).toMatchObject({
+      driver: "header",
+      identifierKey: "remote-email",
+      groupClaimName: "remote-groups",
+      trustEmail: true,
+    });
+  });
+
+  it("does not take ID tokens for access tokens", () => {
+    const api = {
+      AUTH_COMPANY_API_SCOPE_MAPPING: '{"playback":"playback"}',
+      AUTH_COMPANY_API_AUDIENCE: "open-vod-api",
+    };
+    expect(parseAuthSettings({ ...company, ...api }).external[0]).toMatchObject({
+      api: { audience: "open-vod-api", scopeClaim: "scope", library: null },
+    });
+    const same = { ...api, AUTH_COMPANY_API_AUDIENCE: company.AUTH_COMPANY_CLIENT_ID };
+    expect(() => parseAuthSettings({ ...company, ...same })).toThrow(/must differ/);
+  });
+
   it("refuses to start without any way to sign in", () => {
     expect(() =>
       parseAuthSettings({ AUTH_PROVIDERS: "local", AUTH_DISABLE_DEFAULT: "true" }),
@@ -60,14 +94,35 @@ describe("parseAuthSettings", () => {
   });
 });
 
-describe("resolveMappedRole", () => {
+describe("resolveMappedRoles", () => {
   const mapping = { "vod-admins": "owner", "vod-editors": "editor" } as const;
 
   it("picks the strongest role and ignores other groups", () => {
-    expect(resolveMappedRole(mapping, ["vod-editors", "vod-admins"])).toBe("owner");
-    expect(resolveMappedRole(mapping, ["marketing", "vod-editors"])).toBe("editor");
-    expect(resolveMappedRole(mapping, ["marketing"])).toBeNull();
-    expect(resolveMappedRole(mapping, ["constructor", "__proto__"])).toBeNull();
+    expect(resolveMappedRoles(mapping, ["vod-editors", "vod-admins"])?.role).toBe("owner");
+    expect(resolveMappedRoles(mapping, ["marketing", "vod-editors"])?.role).toBe("editor");
+    expect(resolveMappedRoles(mapping, ["marketing"])).toBeNull();
+    expect(resolveMappedRoles(mapping, ["constructor", "__proto__"])).toBeNull();
+  });
+
+  it("adds up roles in single libraries", () => {
+    const perLibrary = {
+      ...mapping,
+      training: { library: "training", role: "editor" },
+      "training-leads": { library: "training", role: "owner" },
+      sales: { library: "sales", role: "editor" },
+    } as const;
+    expect(resolveMappedRoles(perLibrary, ["training-leads", "training", "sales"])).toEqual({
+      role: "member",
+      libraryRoles: { training: "owner", sales: "editor" },
+    });
+    expect(resolveMappedRoles(perLibrary, ["vod-editors", "training-leads"])).toEqual({
+      role: "editor",
+      libraryRoles: { training: "owner" },
+    });
+    expect(resolveMappedRoles(perLibrary, ["vod-admins", "training"])).toEqual({
+      role: "owner",
+      libraryRoles: {},
+    });
   });
 });
 

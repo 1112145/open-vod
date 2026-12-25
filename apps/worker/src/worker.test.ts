@@ -37,6 +37,7 @@ function createFakeRepo(version: Partial<VideoVersionRow> | null = { status: "pr
     recordAttemptSuccess: vi.fn(async () => {}),
     recordAttemptFailure: vi.fn(async () => {}),
     markVideoFailed: vi.fn(async () => {}),
+    discardChunks: vi.fn(async () => {}),
   } as unknown as JobRepository;
 }
 
@@ -47,9 +48,9 @@ function createFakeStore() {
 }
 
 function createContext(repo: JobRepository, store = createFakeStore()) {
-  const boss = { send: vi.fn(async () => uuidv7()) } as unknown as Pick<PgBoss, "send">;
+  const pool = { query: vi.fn(async () => ({ rows: [], rowCount: 0 })) } as unknown as Pool;
   const storage = {} as ObjectStorage;
-  return { env: testEnv, boss, repo, storage, store, workerId: "worker-1" };
+  return { env: testEnv, pool, repo, storage, store, workerId: "worker-1" };
 }
 
 function makeBossJob(overrides: Partial<JobWithMetadata<Record<string, unknown>>> = {}): JobWithMetadata<Record<string, unknown>> {
@@ -132,7 +133,7 @@ describe("worker retry, dead-letter, and enqueue behavior", () => {
     expect(res.output).toEqual({ errorCode: "no_video_stream", message: "Audio only" });
   });
 
-  it("dead-letter handler marks video failed, cleans temp prefixes, and queues video.failed webhook", async () => {
+  it("dead-letter handler marks video failed, and cleans temp prefixes", async () => {
     const repo = createFakeRepo();
     const ctx = createContext(repo);
     const jobId = uuidv7();
@@ -164,10 +165,6 @@ describe("worker retry, dead-letter, and enqueue behavior", () => {
       errorCode: "ffmpeg_failed",
       errorMessage: "boom",
     });
-    expect(ctx.boss.send).toHaveBeenCalledWith(
-      "webhook",
-      expect.objectContaining({ videoId, event: "video.failed" }),
-    );
   });
 
   it("does not run jobs of deleted videos or finished versions", async () => {
@@ -189,13 +186,12 @@ describe("worker retry, dead-letter, and enqueue behavior", () => {
   it("enqueues processing jobs with singletonKey=videoId and duration-derived expiration", async () => {
     const client = { query: vi.fn(async () => ({ rows: [], rowCount: 0 })), release: vi.fn() };
     const pool = { connect: async () => client } as unknown as Pool;
-    const repo = new JobRepository(pool);
     const boss = { send: vi.fn(async () => uuidv7()) } as unknown as Pick<PgBoss, "send">;
+    const repo = new JobRepository(pool, boss);
     const videoId = uuidv7();
     const jobId = uuidv7();
 
     await repo.enqueueProcessingJob(
-      boss,
       "transcode",
       {
         jobId,
@@ -232,7 +228,7 @@ describe("worker retry, dead-letter, and enqueue behavior", () => {
       queue,
       makeBossJob({
         name: "webhook",
-        data: { videoId: uuidv7(), event: "video.failed" },
+        data: { deliveryId: uuidv7(), event: "video.failed" },
       }),
       async () => ({ delivered: false }),
       ctx,

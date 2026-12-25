@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { createOpenApiDocument, type OpenApiDocument } from "./contract/document.js";
 import { ApiError, toErrorResponse } from "./http.js";
 import {
   createEmptyMetricsSnapshot,
@@ -8,14 +9,18 @@ import {
 } from "./metrics.js";
 import { identifyPrincipal } from "./principal.js";
 import { createApiKeyRoutes } from "./routes/api-keys.js";
+import { createAuditLogRoutes } from "./routes/audit-log.js";
 import { createAuthRoutes } from "./routes/auth.js";
 import { createCollectionRoutes } from "./routes/collections.js";
-import { createLibraryRoutes } from "./routes/library.js";
+import { createInstanceRoutes } from "./routes/instance.js";
+import { createLibrariesRoutes, createLibraryRoutes, createLogoRoutes } from "./routes/library.js";
 import { createPlaybackSessionRoutes, createPlayRoutes } from "./routes/playback.js";
+import { createTusRoutes } from "./routes/tus.js";
 import { createUploadRoutes } from "./routes/uploads.js";
 import { createUserRoutes } from "./routes/users.js";
 import { createVideoRoutes } from "./routes/videos.js";
 import type { ApiHonoEnv, ApiServices } from "./services.js";
+import { API_VERSION } from "./version.js";
 
 const MAX_BODY_BYTES = 1024 * 1024;
 
@@ -54,7 +59,9 @@ export function createApp(deps: AppDependencies): Hono<ApiHonoEnv> {
     });
   });
 
-  app.get("/v1", (c) => c.json({ service: "open-vod", version: "0.1.0" }));
+  app.get("/v1", (c) => c.json({ service: "open-vod", version: API_VERSION }));
+  let document: OpenApiDocument | undefined;
+  app.get("/v1/openapi.json", (c) => c.json((document ??= createOpenApiDocument(API_VERSION))));
 
   const { services } = deps;
   if (services) {
@@ -68,17 +75,27 @@ export function createApp(deps: AppDependencies): Hono<ApiHonoEnv> {
     app.use("/v1/*", limitBody, identifyPrincipal(services));
     app.route("/v1/auth", createAuthRoutes(services));
     app.route("/v1/users", createUserRoutes(services));
+    app.route("/v1/instance", createInstanceRoutes(services));
+    app.route("/v1/audit-log", createAuditLogRoutes(services));
     app.route("/v1/api-keys", createApiKeyRoutes(services));
     app.route("/v1/library", createLibraryRoutes(services));
+    app.route("/v1/libraries", createLibrariesRoutes(services));
     app.route("/v1/collections", createCollectionRoutes(services));
     app.route("/v1/videos", createVideoRoutes(services));
     app.route("/v1/uploads", createUploadRoutes(services));
     app.route("/v1/playback-sessions", createPlaybackSessionRoutes(services));
 
+    // Outside of /v1, whose requests are small.
+    if (services.env.TUS_ENABLED) {
+      app.use("/tus/*", identifyPrincipal(services));
+      app.route("/tus", createTusRoutes(services));
+    }
+
     const { play, keys } = createPlayRoutes(services);
     app.use("/play/*", limitBody);
     app.route("/play", play);
     app.route("/keys", keys);
+    app.route("/logos", createLogoRoutes(services));
   }
 
   return app;

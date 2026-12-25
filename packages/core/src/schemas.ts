@@ -17,7 +17,12 @@ export type VideoVersionStatus = Extract<
   "uploaded" | "processing" | "ready" | "failed"
 >;
 
-export const RoleSchema = z.enum(["owner", "editor"]);
+/** What someone may do in one library. */
+export const LibraryRoleSchema = z.enum(["owner", "editor"]);
+export type LibraryRole = z.infer<typeof LibraryRoleSchema>;
+
+/** Owners and editors have that role in every library, members only where they are given one. */
+export const RoleSchema = z.enum([...LibraryRoleSchema.options, "member"]);
 export type Role = z.infer<typeof RoleSchema>;
 
 export const ApiKeyScopeSchema = z.enum(["full", "playback"]);
@@ -26,8 +31,52 @@ export type ApiKeyScope = z.infer<typeof ApiKeyScopeSchema>;
 export const InvitationKindSchema = z.enum(["invite", "password_reset", "one_time_sign_in"]);
 export type InvitationKind = z.infer<typeof InvitationKindSchema>;
 
+export type AuditActorType = "user" | "api_key" | "operator" | "unknown";
+
+/** What the audit log records. */
+export const AuditActionSchema = z.enum([
+  "signed_in",
+  "sign_in_failed",
+  "password_changed",
+  "password_link_created",
+  "two_factor_enabled",
+  "two_factor_disabled",
+  "two_factor_reset",
+  "recovery_codes_renewed",
+  "instance_settings_changed",
+  "sign_in_link_created",
+  "user_invited",
+  "invitation_withdrawn",
+  "user_added",
+  "user_role_changed",
+  "user_removed",
+  "api_key_created",
+  "api_key_revoked",
+  "library_created",
+  "library_changed",
+  "library_deleted",
+  "embed_secret_shown",
+  "embed_secret_added",
+  "embed_secret_retired",
+  "webhook_changed",
+  "webhook_secret_shown",
+  "webhook_secret_replaced",
+  "video_deleted",
+]);
+export type AuditAction = z.infer<typeof AuditActionSchema>;
+
 export const UploadStatusSchema = z.enum(["open", "completed", "aborted", "expired"]);
 export type UploadStatus = z.infer<typeof UploadStatusSchema>;
+
+export const WebhookEventSchema = z.enum([
+  "video.created",
+  "video.uploaded",
+  "video.processing",
+  "video.ready",
+  "video.failed",
+  "video.deleted",
+]);
+export type WebhookEvent = z.infer<typeof WebhookEventSchema>;
 
 export const WebhookDeliveryStatusSchema = z.enum([
   "pending",
@@ -50,17 +99,24 @@ export type EmbedSecretEntry = z.infer<typeof EmbedSecretEntrySchema>;
 export const StorageDriverSchema = z.enum(["s3"]);
 export type StorageDriver = z.infer<typeof StorageDriverSchema>;
 
-export const CdnDriverSchema = z.enum(["none", "cloudflare", "generic"]);
+export const CdnDriverSchema = z.enum(["none", "cloudflare", "cloudfront", "bunny", "generic"]);
 export type CdnDriver = z.infer<typeof CdnDriverSchema>;
 
-export const AuthProviderDriverSchema = z.enum(["local", "openid"]);
+/** How segment URLs are signed: open-vod's own format, or the one of a CDN. */
+export const CdnSigningSchema = z.enum(["none", "hmac", "cloudfront", "bunny"]);
+export type CdnSigning = z.infer<typeof CdnSigningSchema>;
+
+export const AuthProviderDriverSchema = z.enum(["local", "openid", "oauth2", "header"]);
 export type AuthProviderDriver = z.infer<typeof AuthProviderDriverSchema>;
 
 export const JobQueueNameSchema = z.enum([
+  "fetch",
   "probe",
   "transcode",
+  "chunk",
   "package",
   "image",
+  "sprite",
   "webhook",
 ]);
 export type JobQueueName = z.infer<typeof JobQueueNameSchema>;
@@ -73,6 +129,10 @@ export const JobStatusSchema = z.enum([
   "failed",
 ]);
 export type JobStatus = z.infer<typeof JobStatusSchema>;
+
+/** The renditions a library can choose from, smallest first. */
+export const RenditionNameSchema = z.enum(["360p", "480p", "720p", "1080p"]);
+export type RenditionName = z.infer<typeof RenditionNameSchema>;
 
 /** A clean (unencrypted, private) rendition that packaging and image jobs read. */
 export const RenditionInputSchema = z.object({
@@ -97,6 +157,14 @@ export const PackagedRenditionSchema = z.object({
   segments: z.number().int().positive(),
 });
 export type PackagedRendition = z.infer<typeof PackagedRenditionSchema>;
+
+export const FetchJobDataSchema = z.object({
+  jobId: z.string().uuid(),
+  videoId: z.string().uuid(),
+  version: z.number().int().positive(),
+  sourceKey: z.string().min(1),
+  priority: z.number().int().optional(),
+});
 
 export const ProbeJobDataSchema = z.object({
   jobId: z.string().uuid(),
@@ -125,6 +193,14 @@ export const TranscodeJobDataSchema = z.object({
 });
 export type TranscodeJobData = z.infer<typeof TranscodeJobDataSchema>;
 
+/** Asks for help with one chunk of a long source, whichever is free when the job starts. */
+export const ChunkJobDataSchema = z.object({
+  jobId: z.string().uuid(),
+  videoId: z.string().uuid(),
+  version: z.number().int().positive(),
+});
+export type ChunkJobData = z.infer<typeof ChunkJobDataSchema>;
+
 export const PackageJobDataSchema = z.object({
   jobId: z.string().uuid(),
   videoId: z.string().uuid(),
@@ -146,12 +222,20 @@ export const ImageJobDataSchema = z.object({
 });
 export type ImageJobData = z.infer<typeof ImageJobDataSchema>;
 
+export const SpriteJobDataSchema = z.object({
+  jobId: z.string().uuid(),
+  videoId: z.string().uuid(),
+  version: z.number().int().positive().default(1),
+  sourceKey: z.string().min(1),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  durationSeconds: z.number().nonnegative(),
+});
+export type SpriteJobData = z.infer<typeof SpriteJobDataSchema>;
+
 export const WebhookJobDataSchema = z.object({
   jobId: z.string().uuid().optional(),
-  libraryId: z.string().uuid().optional(),
-  videoId: z.string().uuid().optional(),
+  deliveryId: z.string().uuid().optional(),
   event: z.string().min(1),
-  payload: z.record(z.string(), z.unknown()).default({}),
-  webhookUrl: z.string().url().optional(),
 });
 export type WebhookJobData = z.infer<typeof WebhookJobDataSchema>;

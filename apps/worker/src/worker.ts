@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import {
   type AppEnv,
+  createCdnClientFromEnv,
+  createCdnPurge,
   MAINTENANCE_CRON,
   MAINTENANCE_QUEUE,
   type ObjectStorage,
@@ -15,11 +17,14 @@ import {
 import type { Pool } from "pg";
 import { type JobResult, type JobWithMetadata, PgBoss } from "pg-boss";
 import { extractErrorInfo } from "./errors.js";
+import { handleChunkJob } from "./handlers/chunk.js";
 import type { HandlerContext, JobHandler, QueueHandlerMap } from "./handlers/context.js";
 import { handleDeadLetterJob } from "./handlers/dead-letter.js";
+import { handleFetchJob } from "./handlers/fetch.js";
 import { handleImageJob } from "./handlers/image.js";
 import { handlePackageJob } from "./handlers/package.js";
 import { handleProbeJob } from "./handlers/probe.js";
+import { handleSpriteJob } from "./handlers/sprite.js";
 import { handleTranscodeJob } from "./handlers/transcode.js";
 import { handleWebhookJob } from "./handlers/webhook.js";
 import { runMaintenance } from "./maintenance.js";
@@ -29,6 +34,9 @@ import { removeStaleWorkDirs } from "./workdir.js";
 
 /** How long running jobs may finish after a stop signal. The rest is retried by another worker. */
 const STOP_TIMEOUT_MS = 20_000;
+
+/** They mostly wait, so one slow receiver should not hold up the others. */
+const WEBHOOK_CONCURRENCY = 8;
 
 export interface WorkerRuntimeOptions {
   env: AppEnv;
@@ -44,15 +52,20 @@ export interface WorkerRuntime {
   boss: PgBoss;
   repo: JobRepository;
   workerId: string;
+  /** For how long no job has been running here. */
+  idleSeconds(): number;
   start(): Promise<void>;
   stop(): Promise<void>;
 }
 
 const DEFAULT_HANDLERS: Record<QueueConfig["name"], JobHandler> = {
+  fetch: handleFetchJob,
   probe: handleProbeJob,
   transcode: handleTranscodeJob,
+  chunk: handleChunkJob,
   package: handlePackageJob,
   image: handleImageJob,
+  sprite: handleSpriteJob,
   webhook: handleWebhookJob,
 };
 
@@ -73,7 +86,11 @@ function parsePayloadIds(data: Record<string, unknown>, fallbackId: string): {
 
 /** A finished job can be delivered again when a worker stops before it could say so. */
 function isAlreadyDone(queue: QueueConfig, version: VideoVersionRow): boolean {
-  return queue.name === "image" ? version.poster_jpeg_key !== null : version.status === "ready";
+  if (queue.name === "fetch") return version.source_url === null;
+  if (queue.name === "chunk") return version.clean_renditions.length > 0;
+  if (queue.name === "image") return version.poster_jpeg_key !== null;
+  if (queue.name === "sprite") return version.previews_key !== null;
+  return version.status === "ready";
 }
 
 export async function executeJobAttempt(
@@ -157,7 +174,6 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
   const { env, pool, storage, store } = options;
   const workerId =
     options.workerId ?? `${hostname()}-${process.pid}-${randomUUID().slice(0, 8)}`;
-  const repo = new JobRepository(pool);
   const boss =
     options.boss ??
     new PgBoss({
@@ -165,6 +181,7 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
       useListenNotify: true,
       persistWarnings: true,
     });
+  const repo = new JobRepository(pool, boss);
 
   const handlers: Record<QueueConfig["name"], JobHandler> = {
     ...DEFAULT_HANDLERS,
@@ -198,17 +215,31 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
 
   const ctx: HandlerContext = {
     env,
-    boss,
+    pool,
     repo,
     storage,
     store,
     workerId,
   };
 
+  let running = 0;
+  let lastWorkAt = Date.now();
+  /** Keeps count of the work, so that a worker knows when it has been idle. */
+  const track = async <T>(work: () => Promise<T>): Promise<T> => {
+    running += 1;
+    try {
+      return await work();
+    } finally {
+      running -= 1;
+      lastWorkAt = Date.now();
+    }
+  };
+
   return {
     boss,
     repo,
     workerId,
+    idleSeconds: () => (running > 0 ? 0 : (Date.now() - lastWorkAt) / 1000),
     async start(): Promise<void> {
       await removeStaleWorkDirs();
       await boss.start();
@@ -223,19 +254,20 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
         const workOpts = {
           includeMetadata: true,
           perJobResults: true,
-          localConcurrency: queue.name === "webhook" ? 2 : env.WORKER_CONCURRENCY,
+          localConcurrency: queue.name === "webhook" ? WEBHOOK_CONCURRENCY : env.WORKER_CONCURRENCY,
           ...polling,
         } as const;
         await boss.work(
           queue.name,
           workOpts,
-          async (jobs: JobWithMetadata<Record<string, unknown>>[]) => {
-            const results: JobResult[] = [];
-            for (const job of jobs) {
-              results.push(await executeJobAttempt(queue, job, handler, ctx));
-            }
-            return results;
-          },
+          (jobs: JobWithMetadata<Record<string, unknown>>[]) =>
+            track(async () => {
+              const results: JobResult[] = [];
+              for (const job of jobs) {
+                results.push(await executeJobAttempt(queue, job, handler, ctx));
+              }
+              return results;
+            }),
         );
 
         const dlqOpts = {
@@ -246,15 +278,20 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions): WorkerRuntim
         await boss.work(
           queue.deadLetter,
           dlqOpts,
-          async (jobs: JobWithMetadata<Record<string, unknown>>[]) => {
-            for (const job of jobs) {
-              await handleDeadLetterJob(queue.name, job, ctx);
-            }
-          },
+          (jobs: JobWithMetadata<Record<string, unknown>>[]) =>
+            track(async () => {
+              for (const job of jobs) {
+                await handleDeadLetterJob(queue.name, job, ctx);
+              }
+            }),
         );
       }
 
-      await boss.work(MAINTENANCE_QUEUE, polling, () => runMaintenance({ env, pool, storage }));
+      const cdn = createCdnClientFromEnv(env);
+      const purgeCdn = createCdnPurge(env);
+      await boss.work(MAINTENANCE_QUEUE, polling, () =>
+        track(() => runMaintenance({ env, pool, boss, storage, cdn, purgeCdn })),
+      );
       await boss.schedule(MAINTENANCE_QUEUE, MAINTENANCE_CRON);
     },
     async stop(): Promise<void> {

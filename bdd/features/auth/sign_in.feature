@@ -92,6 +92,20 @@ Feature: Dashboard sign-in
     When they sign in with the right password
     Then they are asked for a code from their authenticator app
     And they are signed in only after entering a valid code
+    And no code works twice
+
+  @v0.2
+  Scenario: Someone who lost their device can still get in
+    Given "editor@example.com" has turned on two-factor authentication
+    Then each recovery code signs them in once
+    And an owner can reset their two-factor authentication
+    And the operator can reset it with the CLI
+
+  @v0.2
+  Scenario: A new password does not get around two-factor authentication
+    Given "editor@example.com" has turned on two-factor authentication
+    When they choose a new password through a reset link
+    Then they are not signed in without a code
 
   @v0.2
   Scenario: Owners can require two-factor authentication for password sign-in

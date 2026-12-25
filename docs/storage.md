@@ -5,7 +5,7 @@ open-vod keeps files in two buckets of one S3-compatible storage:
 | Bucket | Holds | Who reads it |
 | --- | --- | --- |
 | `S3_BUCKET_PRIVATE` | Source files and clean, unencrypted renditions | Only the worker. **Never make it public** |
-| `S3_BUCKET_MEDIA` | Encrypted segments, playlist templates without keys, poster images | Everyone, through the CDN |
+| `S3_BUCKET_MEDIA` | Encrypted segments, playlist templates without keys, poster images, seek previews | Everyone, through the CDN |
 
 Both buckets use the same endpoint and credentials.
 
@@ -132,6 +132,7 @@ If a CDN already cached files without these headers, purge its cache once.
 private  sources/<video>/…           the uploaded file of each version
          renditions/<video>/v<n>/…   clean MP4 files, one per quality
 media    videos/<video>/…            encrypted segments and playlist templates
+         videos/<video>/previews-v…/ seek previews
          images/<video>/…            posters
 ```
 

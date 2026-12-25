@@ -8,8 +8,11 @@ import {
   findUserByEmail,
   hashPassword,
   type InvitationRow,
+  OPERATOR,
   parseAuthSettings,
   type QueryExecutor,
+  recordAudit,
+  resetTwoFactor as resetTwoFactorOf,
   type UserRow,
   withTransaction,
 } from "@open-vod/core";
@@ -79,10 +82,22 @@ export async function createOwner(args: string[]): Promise<void> {
           );
         }
         await changeUserRole(tx, existing, "owner");
+        await recordAudit(tx, {
+          actor: OPERATOR,
+          action: "user_role_changed",
+          target: { id: existing.id, name: existing.email },
+          details: { role: { from: existing.role, to: "owner" } },
+        });
         say(`${email} already had an account and is now an owner. Their password did not change.`);
         return;
       }
       const user = await createUser(tx, { email, role: "owner", name: values.name, passwordHash });
+      await recordAudit(tx, {
+        actor: OPERATOR,
+        action: "user_added",
+        target: { id: user.id, name: user.email },
+        details: { role: "owner" },
+      });
       say(`Created the owner ${user.email}.`);
       if (!passwordHash) await printAccessLink(tx, user);
     }),
@@ -101,8 +116,32 @@ export async function resetPassword(args: string[]): Promise<void> {
     withTransaction(pool, async (tx) => {
       const user = await requireUser(tx, email);
       const link = await createPasswordResetLink(tx, user);
+      await recordAudit(tx, {
+        actor: OPERATOR,
+        action: "password_link_created",
+        target: { id: user.id, name: user.email },
+      });
       say(`Signed ${user.email} out everywhere.`);
       printLink(`Open this link to choose a new password for ${user.email}.`, link);
+    }),
+  );
+}
+
+/** For an owner who lost their device and has no other owner to ask. */
+export async function resetTwoFactor(args: string[]): Promise<void> {
+  const { positionals } = readArgs(args, {}, ["email"]);
+  const email = readEmail(positionals[0]!);
+  await withDatabase((pool) =>
+    withTransaction(pool, async (tx) => {
+      const user = await requireUser(tx, email);
+      if (!user.totp_enabled) throw new Error(`${user.email} does not use two-factor authentication`);
+      await resetTwoFactorOf(tx, user);
+      await recordAudit(tx, {
+        actor: OPERATOR,
+        action: "two_factor_reset",
+        target: { id: user.id, name: user.email },
+      });
+      say(`Turned two-factor authentication off for ${user.email} and signed them out everywhere.`);
     }),
   );
 }
@@ -113,6 +152,11 @@ export async function signInLink(args: string[]): Promise<void> {
   await withDatabase((pool) =>
     withTransaction(pool, async (tx) => {
       const user = await requireUser(tx, email);
+      await recordAudit(tx, {
+        actor: OPERATOR,
+        action: "sign_in_link_created",
+        target: { id: user.id, name: user.email },
+      });
       printLink(
         `Open this link to sign in as ${user.email}.`,
         await createOneTimeSignInLink(tx, user),

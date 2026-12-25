@@ -28,7 +28,6 @@ export const handleProbeJob: JobHandler = async (job, _attempt, ctx) => {
   if (data.chainTranscode) {
     const priority = data.priority ?? job.priority ?? JOB_PRIORITIES.normal;
     await ctx.repo.enqueueProcessingJob(
-      ctx.boss,
       "transcode",
       {
         jobId: uuidv7(),

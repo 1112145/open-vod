@@ -2,10 +2,11 @@ import { partSizeFor, type Video } from "@open-vod/sdk";
 import AwsS3 from "@uppy/aws-s3";
 import Uppy from "@uppy/core";
 import { computed, reactive } from "vue";
-import { api, errorText } from "./api";
+import { apiOf, errorText } from "./api";
 import { toast } from "./feedback";
 
-type UploadMeta = { videoId: string; uploadId: string };
+/** An upload goes on in its own library while the person works in another one. */
+type UploadMeta = { library: string; videoId: string; uploadId: string };
 
 export interface ActiveUpload {
   fileId: string;
@@ -34,16 +35,16 @@ uppy.use(AwsS3<UploadMeta, Record<string, never>>, {
   limit: 4,
   getChunkSize: ({ size }) => partSizeFor(size),
   createMultipartUpload: (file) => ({ uploadId: file.meta.uploadId, key: file.meta.videoId }),
-  signPart: async (_file, { uploadId, partNumber }) => {
-    const [part] = await api.uploads.signParts(uploadId, [partNumber]);
+  signPart: async ({ meta }, { uploadId, partNumber }) => {
+    const [part] = await apiOf(meta.library).uploads.signParts(uploadId, { partNumbers: [partNumber] });
     return { method: "PUT", url: part!.url };
   },
-  listParts: async (_file, { uploadId }) => {
-    const { parts = [] } = await api.uploads.get(uploadId!);
+  listParts: async ({ meta }, { uploadId }) => {
+    const { parts = [] } = await apiOf(meta.library).uploads.get(uploadId!);
     return parts.map((p) => ({ PartNumber: p.partNumber, ETag: p.etag, Size: p.size }));
   },
-  completeMultipartUpload: async (_file, { uploadId }) => {
-    await api.uploads.complete(uploadId);
+  completeMultipartUpload: async ({ meta }, { uploadId }) => {
+    await apiOf(meta.library).uploads.complete(uploadId);
     return {};
   },
   // A lost connection must not throw away what is already uploaded; `cancelUpload` aborts.
@@ -71,7 +72,7 @@ window.addEventListener("beforeunload", (event) => {
 });
 
 /** Uploads a source file for a video, continuing an upload that was interrupted. */
-export async function uploadSource(video: Video, file: File): Promise<void> {
+export async function uploadSource(library: string, video: Video, file: File): Promise<void> {
   const open = video.upload;
   let resume = false;
   if (open) {
@@ -84,7 +85,7 @@ export async function uploadSource(video: Video, file: File): Promise<void> {
   }
   const upload =
     open ??
-    (await api.uploads.open(video.id, {
+    (await apiOf(library).uploads.open(video.id, {
       filename: file.name,
       fileSize: file.size,
       ...(file.type ? { contentType: file.type } : {}),
@@ -101,20 +102,22 @@ export async function uploadSource(video: Video, file: File): Promise<void> {
     name: file.name,
     type: file.type,
     data: file,
-    meta: { videoId: video.id, uploadId: upload.id },
+    meta: { library, videoId: video.id, uploadId: upload.id },
     ...(resume ? { s3Multipart: { uploadId: upload.id, key: video.id } } : {}),
   } as Parameters<typeof uppy.addFile>[0]);
 }
 
 /** Creates one video per file and starts uploading. */
 export async function uploadNewVideos(
+  library: string,
   files: readonly File[],
   collectionId: string | null,
 ): Promise<void> {
   for (const file of files) {
     try {
       const title = file.name.replace(/\.[^.]+$/, "").normalize("NFC") || file.name;
-      await uploadSource(await api.videos.create({ title, collectionId }), file);
+      const video = await apiOf(library).videos.create({ title, collectionId });
+      await uploadSource(library, video, file);
     } catch (error) {
       toast(`${file.name}: ${errorText(error)}`, true);
     }
@@ -129,8 +132,12 @@ export function retryUpload(videoId: string): void {
 }
 
 /** Stops an upload and deletes the parts that are in storage. */
-export async function cancelUpload(videoId: string, uploadId: string): Promise<void> {
+export async function cancelUpload(
+  library: string,
+  videoId: string,
+  uploadId: string,
+): Promise<void> {
   if (uppy.getFile(uploadId)) uppy.removeFile(uploadId);
   activeUploads.delete(videoId);
-  await api.uploads.abort(uploadId);
+  await apiOf(library).uploads.abort(uploadId);
 }

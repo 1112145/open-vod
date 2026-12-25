@@ -140,10 +140,9 @@ cli/            operator & bulk-import CLI (AGPL-3.0)
 deploy/compose/ Docker Compose production and live-reload stacks
 deploy/monitoring/ Grafana dashboard, Prometheus configuration and alerts
 docs/           Documentation and architecture decisions
+examples/       Scripts to start from, such as moving from Bunny Stream
 bdd/            Gherkin specifications and Cucumber.js harness
 ```
-
-Still to be added: `deploy/helm/`, `examples/`.
 
 ## Roadmap
 

@@ -1,0 +1,72 @@
+{{- $root := . -}}
+{{- $name := include "open-vod.fullname" . -}}
+{{- $pools := dict "worker" .Values.worker -}}
+{{- if .Values.gpuWorker.enabled }}
+{{- $defaults := omit (deepCopy .Values.worker) "config" "resources" "nodeSelector" "affinity" "autoscaling" -}}
+{{- $_ := set $defaults "autoscaling" (mergeOverwrite (deepCopy .Values.worker.autoscaling) (dict "enabled" false)) -}}
+{{- $_ := set $pools "gpu-worker" (mergeOverwrite $defaults (deepCopy .Values.gpuWorker)) -}}
+{{- end }}
+{{- range $part, $pool := $pools }}
+{{- $pod := dict "root" $root "part" $part "pool" $pool }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}-{{ $part }}
+  labels: {{- include "open-vod.labels" $pod | nindent 4 }}
+spec:
+  replicas: {{ $pool.replicas }}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: {{- include "open-vod.selector" $pod | nindent 6 }}
+  template: {{- include "open-vod.workerPod" $pod | nindent 4 }}
+{{- with $pool.autoscaling }}
+{{- if .enabled }}
+{{- $extra := dict "root" $root "part" (printf "%s-extra" $part) "pool" $pool "idleSeconds" .idleSeconds }}
+---
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: {{ $name }}-{{ $part }}
+  labels: {{- include "open-vod.labels" $extra | nindent 4 }}
+spec:
+  secretTargetRef:
+    - parameter: connection
+      name: {{ .databaseSecret.name | default (include "open-vod.secretName" $root) }}
+      key: {{ .databaseSecret.key }}
+---
+# Jobs instead of more replicas: when a Deployment gets smaller, Kubernetes stops any of its pods,
+# also one that has been encoding for an hour.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledJob
+metadata:
+  name: {{ $name }}-{{ $part }}
+  labels: {{- include "open-vod.labels" $extra | nindent 4 }}
+spec:
+  pollingInterval: {{ .pollingInterval }}
+  maxReplicaCount: {{ .maxWorkers }}
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  rollout:
+    # An upgrade lets workers finish what they are doing.
+    strategy: gradual
+  scalingStrategy:
+    # The query counts waiting jobs only, not those that a worker already has.
+    strategy: accurate
+  triggers:
+    - type: postgresql
+      metadata:
+        targetQueryValue: {{ .jobsPerWorker | quote }}
+        query: >-
+          SELECT count(*) FROM pgboss.job
+          WHERE name IN ('fetch', 'probe', 'transcode', 'chunk', 'package', 'image', 'sprite')
+          AND state IN ('created', 'retry') AND start_after <= now()
+      authenticationRef:
+        name: {{ $name }}-{{ $part }}
+  jobTargetRef:
+    # The queue tries failed work again, not Kubernetes.
+    backoffLimit: 0
+    template: {{- include "open-vod.workerPod" $extra | nindent 6 }}
+{{- end }}
+{{- end }}
+{{- end }}

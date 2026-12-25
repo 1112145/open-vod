@@ -2,6 +2,10 @@
   color-scheme: dark;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --accent: #4f8cff;
+  /* Readable on the accent colour. */
+  --on-accent: #fff;
+  /* The accent colour, light enough to read on the dark menu. */
+  --accent-text: #4f8cff;
 }
 * {
   box-sizing: border-box;
@@ -52,19 +56,6 @@ svg {
   display: block;
 }
 
-.watermark {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  max-width: 45%;
-  overflow-wrap: anywhere;
-  text-align: center;
-  font-size: clamp(12px, 2.2vw, 22px);
-  color: rgb(255 255 255 / 45%);
-  text-shadow: 0 0 3px rgb(0 0 0 / 70%);
-  pointer-events: none;
-  user-select: none;
-}
-
 .big-play {
   position: absolute;
   inset: 0;
@@ -79,11 +70,26 @@ svg {
   z-index: 1;
 }
 .big-play:hover {
+  color: var(--on-accent);
   background: var(--accent);
 }
 .big-play svg {
   width: 40px;
   height: 40px;
+}
+
+.logo {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  max-width: min(160px, 30%);
+  max-height: min(40px, 15%);
+  filter: drop-shadow(0 1px 3px rgb(0 0 0 / 50%));
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.idle .logo {
+  opacity: 0;
 }
 
 .spinner {
@@ -123,6 +129,7 @@ svg {
 }
 .message button {
   padding: 8px 20px;
+  color: var(--on-accent);
   background: var(--accent);
 }
 
@@ -139,6 +146,55 @@ svg {
 .controls:focus-within {
   opacity: 1;
 }
+.preview {
+  position: absolute;
+  bottom: 78px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px #000;
+  pointer-events: none;
+}
+.preview-picture {
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 40%), 0 4px 16px rgb(0 0 0 / 60%);
+}
+
+.preview-chapter {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.captions {
+  position: absolute;
+  inset: auto 5% 92px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+  font-size: clamp(14px, 2.6vw, 30px);
+  line-height: 1.35;
+  pointer-events: none;
+  transition: bottom 0.2s;
+}
+.idle .captions {
+  bottom: 5%;
+}
+.captions p {
+  margin: 0;
+  padding: 0.1em 0.5em;
+  white-space: pre-line;
+  background: rgb(0 0 0 / 75%);
+  border-radius: 4px;
+}
+
 .row {
   display: flex;
   align-items: center;
@@ -169,6 +225,19 @@ input[type="range"] {
   cursor: pointer;
   margin: 0;
 }
+.seek-bar {
+  position: relative;
+}
+.chapter-marks span {
+  position: absolute;
+  top: 3px;
+  width: 3px;
+  height: 12px;
+  margin-left: -1.5px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 60%);
+  pointer-events: none;
+}
 .seek {
   display: block;
   width: 100%;
@@ -185,6 +254,13 @@ input[type="range"] {
 
 .menu-anchor {
   position: relative;
+}
+.captions-menu > button {
+  font-weight: 700;
+  font-size: 14px;
+}
+.captions-menu.on > button {
+  box-shadow: inset 0 -3px var(--accent);
 }
 .menu {
   position: absolute;
@@ -205,6 +281,6 @@ input[type="range"] {
   font-size: 14px;
 }
 .menu button[aria-checked="true"] {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }

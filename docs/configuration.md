@@ -13,7 +13,7 @@ A wrong or missing value stops a service at start-up with a message that names t
 | `S3_ENDPOINT` | Address of the object storage, as the servers reach it |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Credentials with read and write access to both buckets |
 | `S3_BUCKET_PRIVATE` | Bucket for source files and clean renditions. Never make it public |
-| `S3_BUCKET_MEDIA` | Bucket for encrypted segments and poster images, which the CDN serves |
+| `S3_BUCKET_MEDIA` | Bucket for encrypted segments, poster images and seek previews, which the CDN serves |
 | `CDN_BASE_URL` | Public address of the media bucket. Optional only with `CDN_DRIVER=none` |
 
 ## Addresses
@@ -40,7 +40,12 @@ See [Storage](storage.md) for the values of common providers.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `CDN_DRIVER` | `generic` | `generic`, `cloudflare` or `none`. See [CDN delivery](cdn.md) |
+| `CDN_DRIVER` | `generic` | `generic`, `cloudflare`, `cloudfront`, `bunny` or `none`. See [CDN delivery](cdn.md) |
+| `CDN_SIGNING` | `none` | Sign segment addresses, so that other sites cannot use your bandwidth: `hmac` with `cloudflare` and `generic`, `cloudfront`, or `bunny`. See [Signed addresses](cdn.md#signed-addresses) |
+| `CDN_SIGNING_KEY` | | The secret for `hmac` (`openssl rand -hex 32`), the token authentication key of the Bunny pull zone, or the private key for CloudFront: a PEM file with `\n` for line breaks, or in base64 |
+| `CDN_SIGNING_KEY_ID` | | ID of the public key at CloudFront |
+| `CDN_ZONE_ID` | | For [removing deleted videos](cdn.md#deleted-videos): the zone ID at Cloudflare, or the distribution ID at CloudFront |
+| `CDN_API_TOKEN` | | For the same: an API token of Cloudflare, or the API key of Bunny |
 
 ## Sign-in
 
@@ -48,8 +53,12 @@ See [Storage](storage.md) for the values of common providers.
 | --- | --- | --- |
 | `AUTH_PROVIDERS` | `local` | Comma-separated names of the ways to sign in. Each other name needs its own `AUTH_<NAME>_*` variables: see [Identity providers](identity-providers.md) |
 | `AUTH_DISABLE_DEFAULT` | `false` | `true` turns off sign-in with email and password |
+| `AUTH_RECHECK_INTERVAL` | `15m` | How often to ask a provider that issues refresh tokens whether somebody [may still sign in](identity-providers.md#signing-out-and-losing-access) |
 | `SESSION_IDLE_TIMEOUT` | `24h` | Sign people out after this long without use |
 | `SESSION_MAX_AGE` | `14d` | Sign people out this long after they signed in, whatever they did |
+| `SMTP_URL` | | Mail server for password reset links, such as `smtps://user:password@mail.example.com` (port 465) or `smtp://user:password@mail.example.com:587`. Encode special characters in the password, such as `%40` for `@`. Without it, resets need the [command line](admin-guide.md#people-and-roles) |
+| `SMTP_FROM` | | Sender of these mails, such as `open-vod <vod@example.com>` |
+| `AUDIT_LOG_RETENTION` | `365d` | Keep entries of the [audit log](admin-guide.md#audit-log) for this long |
 
 ## Uploads and videos
 
@@ -57,6 +66,7 @@ See [Storage](storage.md) for the values of common providers.
 | --- | --- | --- |
 | `MAX_UPLOAD_SIZE` | `500GiB` | Largest source file |
 | `UPLOAD_EXPIRES_AFTER` | `7d` | Give up on an upload that nobody continued for this long, and delete its parts |
+| `TUS_ENABLED` | `false` | Accept uploads with the [TUS protocol](api.md#uploads-with-tus) at `/tus`. The bytes then pass through the API |
 | `MAX_VIDEO_DURATION_SECONDS` | `14400` | Longest video, 4 hours by default |
 | `DELETED_VIDEO_RETENTION` | `7d` | Keep the files of a deleted video for this long |
 
@@ -64,9 +74,13 @@ See [Storage](storage.md) for the values of common providers.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `TRANSCODE_PRESET` | `veryfast` | x264 preset, from `ultrafast` to `veryslow`. Slower makes smaller files |
+| `TRANSCODER` | `ffmpeg` | `ffmpeg` encodes on the processor, `ffmpeg-nvenc` on an [NVIDIA graphics card](self-hosting.md#nvidia-graphics-cards) |
+| `TRANSCODE_PRESET` | `veryfast` | x264 preset, from `ultrafast` to `veryslow`. Slower makes smaller files. NVENC gets the closest of its own, `p1` to `p7` |
+| `ENCODING_CHUNK_SECONDS` | `0` | Cuts longer sources into chunks of this length, which [several workers](self-hosting.md#more-workers) encode at the same time. `0` turns it off |
+| `EARLY_PLAYBACK_MIN_SECONDS` | `60` | A new video of at least this length gets its lowest rendition first, so viewers can start before the others are encoded. This costs a second pass over the source. `0` encodes everything together |
 | `WORKER_CONCURRENCY` | `1` | Jobs a worker runs at the same time. FFmpeg uses all cores for one job, so raise this only on large machines |
 | `WORKER_POLL_INTERVAL_SECONDS` | `2` | How often a worker looks for new jobs |
+| `WORKER_IDLE_EXIT_SECONDS` | `0` | Ends a worker that had nothing to do for this long, for workers that something starts when there is work. `0` keeps it running |
 | `WORKER_HEALTH_PORT` | `0` (`3001` in Compose) | Port of the worker's `/healthz`; `0` turns it off |
 
 ## Playback protection
@@ -82,6 +96,7 @@ See [Storage](storage.md) for the values of common providers.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `TRUSTED_PROXIES` | `private` | Proxies whose `X-Forwarded-For` the API believes: `private` for all private addresses, `none`, or a list of addresses and CIDR ranges. Combine them with commas, for example `private,203.0.113.0/24` |
+| `ALLOWED_PRIVATE_HOSTS` | | Hosts in your own network that [webhooks](webhooks.md#addresses-in-your-own-network) and videos from an address may reach, separated by commas |
 | `PORT` | `3000` | Port of the API |
 
 ## Only for Docker Compose

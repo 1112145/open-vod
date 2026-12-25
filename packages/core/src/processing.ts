@@ -4,6 +4,7 @@ import { uuidv7 } from "./id.js";
 import { JOB_PRIORITIES, renditionsTargetPrefix } from "./jobs.js";
 import { enqueueJob, type JobSender } from "./queue.js";
 import type { RenditionInput } from "./schemas.js";
+import { announceVideoEvent } from "./webhooks.js";
 
 export type ProcessingStateErrorCode =
   | "video_processing"
@@ -74,11 +75,13 @@ export async function assertVideoIdle(tx: QueryExecutor, video: VideoRow): Promi
 
 async function insertVersion(
   tx: QueryExecutor,
+  boss: JobSender,
   video: VideoRow,
   values: Partial<
     Pick<
       VideoVersionRow,
       | "source_key"
+      | "source_url"
       | "source_size_bytes"
       | "source_content_type"
       | "renditions_prefix"
@@ -95,8 +98,8 @@ async function insertVersion(
     `INSERT INTO video_versions
        (id, library_id, video_id, version, status, source_key, source_size_bytes,
         source_content_type, renditions_prefix, clean_renditions, duration_seconds, width, height,
-        fps, has_audio)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15)
+        fps, has_audio, source_url)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15, $16)
      RETURNING *`,
     [
       uuidv7(),
@@ -114,6 +117,7 @@ async function insertVersion(
       values.height ?? null,
       values.fps ?? null,
       values.has_audio ?? null,
+      values.source_url ?? null,
     ],
   );
   // A video that viewers can already play stays "ready" while its next version is made.
@@ -127,6 +131,7 @@ async function insertVersion(
      WHERE id = $1`,
     [video.id, version, values.status],
   );
+  await announceVideoEvent(tx, boss, `video.${values.status}`, { videoId: video.id, version });
   return res.rows[0]!;
 }
 
@@ -138,7 +143,7 @@ export async function startVersionFromUpload(
 ): Promise<VideoVersionRow> {
   const { video, upload } = params;
   const priority = params.priority ?? JOB_PRIORITIES.normal;
-  const version = await insertVersion(tx, video, {
+  const version = await insertVersion(tx, boss, video, {
     status: "uploaded",
     source_key: upload.object_key,
     source_size_bytes: upload.file_size_bytes,
@@ -166,7 +171,48 @@ export async function startVersionFromUpload(
   return version;
 }
 
-/** Queues packaging and the poster of a version whose clean renditions are in storage. */
+/** The size of a file that has to be fetched is unknown, so its job gets a day. */
+const FETCH_EXPIRE_SECONDS = 24 * 3600;
+
+async function enqueueFetch(
+  tx: QueryExecutor,
+  boss: JobSender,
+  version: VideoVersionRow,
+  options: { priority: number; restart?: boolean },
+): Promise<void> {
+  await enqueueJob(
+    tx,
+    boss,
+    "fetch",
+    {
+      jobId: uuidv7(),
+      videoId: version.video_id,
+      version: version.version,
+      sourceKey: version.source_key,
+      priority: options.priority,
+    },
+    { ...options, expireInSeconds: FETCH_EXPIRE_SECONDS },
+  );
+}
+
+/** Makes the next version from a file on another server, which a worker fetches first. */
+export async function startVersionFromUrl(
+  tx: QueryExecutor,
+  boss: JobSender,
+  params: { video: VideoRow; url: string; priority: number },
+): Promise<VideoVersionRow> {
+  const { video, url, priority } = params;
+  await assertVideoIdle(tx, video);
+  const version = await insertVersion(tx, boss, video, {
+    status: "processing",
+    source_key: `sources/${video.id}/${uuidv7()}`,
+    source_url: url,
+  });
+  await enqueueFetch(tx, boss, version, { priority });
+  return version;
+}
+
+/** Queues packaging, the poster and the seek previews of a version whose clean renditions are in storage. */
 export async function enqueuePackaging(
   db: QueryExecutor,
   boss: JobSender,
@@ -179,7 +225,8 @@ export async function enqueuePackaging(
   },
 ): Promise<void> {
   const { videoId, version, renditions, durationSeconds, priority } = params;
-  const best = renditions.reduce((a, b) => (b.width * b.height > a.width * a.height ? b : a));
+  const [smallest, ...larger] = [...renditions].sort((a, b) => a.width * a.height - b.width * b.height);
+  const best = larger.at(-1) ?? smallest!;
   await enqueueJob(
     db,
     boss,
@@ -194,6 +241,15 @@ export async function enqueuePackaging(
     "image",
     { jobId: uuidv7(), videoId, version, sourceKey: best.key, durationSeconds },
     { priority: priority + 1 },
+  );
+  if (!durationSeconds) return;
+  const { key: sourceKey, width, height } = smallest!;
+  await enqueueJob(
+    db,
+    boss,
+    "sprite",
+    { jobId: uuidv7(), videoId, version, sourceKey, width, height, durationSeconds },
+    { priority },
   );
 }
 
@@ -219,7 +275,7 @@ export async function repackageVideo(
       "This video has no clean renditions yet. Upload a source file first",
     );
   }
-  const version = await insertVersion(tx, video, {
+  const version = await insertVersion(tx, boss, video, {
     status: "processing",
     source_key: source.source_key,
     source_size_bytes: source.source_size_bytes,
@@ -262,7 +318,7 @@ export async function retryProcessing(
 
   const failed = await tx.query<Pick<JobRow, "queue">>(
     `SELECT queue FROM jobs
-     WHERE video_id = $1 AND version = $2 AND status = 'failed' AND queue <> 'image'
+     WHERE video_id = $1 AND version = $2 AND status = 'failed' AND queue NOT IN ('chunk', 'image', 'sprite')
      ORDER BY created_at DESC, id DESC
      LIMIT 1`,
     [video.id, version.version],
@@ -283,8 +339,14 @@ export async function retryProcessing(
      WHERE id = $1`,
     [video.id],
   );
+  await announceVideoEvent(tx, boss, "video.processing", {
+    videoId: video.id,
+    version: version.version,
+  });
 
-  if (stage === "package" && version.clean_renditions.length > 0) {
+  if (stage === "fetch") {
+    await enqueueFetch(tx, boss, version, { priority, restart: true });
+  } else if (stage === "package" && version.clean_renditions.length > 0) {
     await enqueuePackaging(tx, boss, {
       videoId: video.id,
       version: version.version,

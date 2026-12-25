@@ -5,7 +5,6 @@ import {
   createCdnClientFromEnv,
   createDbPool,
   createStorageDriver,
-  OpenIdDriver,
   parseAuthSettings,
   parseEnv,
   parseMasterKey,
@@ -13,17 +12,21 @@ import {
 import { PgBoss } from "pg-boss";
 import { createApp } from "./app.js";
 import { parseTrustedProxies } from "./client-ip.js";
+import { createMailer } from "./mailer.js";
 import { collectMetrics } from "./metrics.js";
+import { createProviders, type Providers } from "./providers.js";
 import type { ApiServices } from "./services.js";
 import { configureBucketCors, prepareInstance, verifyApiStartup } from "./startup.js";
 
 let env: AppEnv;
 let auth: AuthSettings;
+let providers: Providers;
 let trustedProxies: ApiServices["trustedProxies"];
 try {
   env = parseEnv();
   auth = parseAuthSettings();
   trustedProxies = parseTrustedProxies(env.TRUSTED_PROXIES);
+  providers = createProviders(auth, env.TRUSTED_PROXIES);
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exit(1);
@@ -74,17 +77,25 @@ async function start(): Promise<void> {
       cdn: createCdnClientFromEnv(env),
       masterKey,
       auth,
-      authDrivers: new Map(
-        auth.external.map((settings) => [settings.name, new OpenIdDriver(settings)]),
-      ),
+      ...providers,
       trustedProxies,
+      mailer: createMailer(env),
       counters,
     },
   });
 
-  server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
-    console.log(`open-vod api listening on http://0.0.0.0:${info.port}`);
-  });
+  server = serve(
+    {
+      fetch: app.fetch,
+      port: env.PORT,
+      // Node.js gives up on a request after 5 minutes, but a file sent with TUS may take hours.
+      // Clients that send nothing are cut off by the TUS routes.
+      serverOptions: env.TUS_ENABLED ? { requestTimeout: 0 } : {},
+    },
+    (info) => {
+      console.log(`open-vod api listening on http://0.0.0.0:${info.port}`);
+    },
+  );
 
   if (env.S3_MANAGE_CORS) {
     void configureBucketCors(storage, env);

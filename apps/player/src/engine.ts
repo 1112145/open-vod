@@ -1,4 +1,5 @@
 import Hls, { type ErrorData, type LoadPolicy } from "hls.js";
+import { createSessionLoader, type UnwrapKey } from "./loader.js";
 
 export interface Quality {
   /** Position in the manifest. */
@@ -19,6 +20,19 @@ export interface Engine {
   start(position: number): void;
   /** Tries again after an error, or after the session was extended. */
   recover(): void;
+  /** The session was extended, and with it the signature of the segments. */
+  renew(): void;
+  /** How much of the video was loaded so far, or null when the browser does not tell. */
+  loadedBytes(): number | null;
+  /** Stops for good: nothing can be played after it. */
+  stop(): void;
+}
+
+/** What a session gives the engine besides the address of the manifest. */
+export interface EngineSession {
+  manifestUrl: string;
+  segmentQuery: string | null;
+  expiresAt: string;
 }
 
 export interface EngineCallbacks {
@@ -59,7 +73,12 @@ const loadPolicy = (maxLoadTimeMs: number): LoadPolicy => ({
   },
 });
 
-function classify(data: ErrorData): EngineError {
+function classify(data: ErrorData, session: EngineSession): EngineError {
+  if (data.frag && data.details === Hls.ErrorDetails.FRAG_LOAD_ERROR && session.segmentQuery) {
+    // The CDN refused a segment. While the signature is still good, a new one would not help.
+    const isExpired = Date.parse(session.expiresAt) <= Date.now();
+    return isExpired && data.response?.code === 403 ? "expired" : "unavailable";
+  }
   if (data.response?.code === 401) return "expired";
   if (data.response?.code === 403) return "revoked";
   return "unavailable";
@@ -71,10 +90,15 @@ function isStandingStill(data: ErrorData): boolean {
 
 function createHlsJsEngine(
   video: HTMLVideoElement,
-  manifestUrl: string,
+  session: EngineSession,
   callbacks: EngineCallbacks,
+  unwrapKey: UnwrapKey | null,
 ): Engine {
+  const { manifestUrl } = session;
   const hls = new Hls({
+    ...(unwrapKey || session.segmentQuery
+      ? { loader: createSessionLoader({ unwrapKey, segmentQuery: () => session.segmentQuery }) }
+      : {}),
     autoStartLoad: false,
     // Playlists and keys come from our API; segments are large and may be slow.
     manifestLoadPolicy: loadPolicy(20_000),
@@ -87,6 +111,7 @@ function createHlsJsEngine(
   let started = false;
   let startPosition = 0;
   let mediaRecoveries = 0;
+  let loadedBytes = 0;
 
   const engine: Engine = {
     name: "hls.js",
@@ -106,6 +131,10 @@ function createHlsJsEngine(
       if (hls.levels.length === 0) hls.loadSource(manifestUrl);
       else if (started) hls.startLoad();
     },
+    // The loader takes the new signature from the session.
+    renew: () => undefined,
+    loadedBytes: () => loadedBytes,
+    stop: () => hls.destroy(),
   };
 
   hls.on(Hls.Events.MANIFEST_PARSED, () => {
@@ -114,6 +143,9 @@ function createHlsJsEngine(
       .sort((a, b) => b.height - a.height);
     callbacks.onQualities(engine.qualities);
     if (started) hls.startLoad(video.currentTime || startPosition);
+  });
+  hls.on(Hls.Events.FRAG_LOADED, (_event, { frag }) => {
+    loadedBytes += frag.stats.loaded;
   });
   hls.on(Hls.Events.FRAG_BUFFERED, () => {
     mediaRecoveries = 0;
@@ -133,7 +165,7 @@ function createHlsJsEngine(
       return;
     }
     callbacks.onError(
-      data.type === Hls.ErrorTypes.NETWORK_ERROR ? classify(data) : "unavailable",
+      data.type === Hls.ErrorTypes.NETWORK_ERROR ? classify(data, session) : "unavailable",
     );
   });
   hls.loadSource(manifestUrl);
@@ -143,9 +175,10 @@ function createHlsJsEngine(
 
 function createNativeEngine(
   video: HTMLVideoElement,
-  manifestUrl: string,
+  session: EngineSession,
   callbacks: EngineCallbacks,
 ): Engine {
+  const { manifestUrl } = session;
   video.preload = "none";
   video.src = manifestUrl;
   const seekWhenPossible = (position: number): void => {
@@ -163,6 +196,12 @@ function createNativeEngine(
     if (video.currentTime > 0) lastPosition = video.currentTime;
   });
   video.addEventListener("error", () => callbacks.onError("unavailable"));
+  const reload = (shouldPlay: boolean): void => {
+    const position = lastPosition;
+    video.load();
+    seekWhenPossible(position);
+    if (shouldPlay) void video.play().catch(() => undefined);
+  };
   return {
     name: "native",
     qualities: [],
@@ -173,24 +212,33 @@ function createNativeEngine(
       seekWhenPossible(position);
     },
     recover: () => {
-      if (!video.error) return;
-      const position = lastPosition;
+      if (video.error) reload(true);
+    },
+    // The system player reads a playlist once, so only a new one brings the new signature.
+    renew: () => {
+      if (started && session.segmentQuery && !video.ended) reload(!video.paused);
+    },
+    loadedBytes: () => null,
+    stop: () => {
+      video.removeAttribute("src");
       video.load();
-      seekWhenPossible(position);
-      void video.play().catch(() => undefined);
     },
   };
 }
 
-/** hls.js wherever it runs; the system player on iOS, for AirPlay and battery life. */
+/**
+ * hls.js wherever it runs; the system player on iOS, for AirPlay and battery life. Only hls.js can
+ * unwrap the keys of strict mode, so without it there is no engine then.
+ */
 export function createEngine(
   video: HTMLVideoElement,
-  manifestUrl: string,
+  session: EngineSession,
   callbacks: EngineCallbacks,
+  unwrapKey: UnwrapKey | null = null,
 ): Engine | null {
   const hasNative = video.canPlayType("application/vnd.apple.mpegurl") !== "";
-  if (hasNative && (isIos(navigator) || !Hls.isSupported())) {
-    return createNativeEngine(video, manifestUrl, callbacks);
+  if (hasNative && !unwrapKey && (isIos(navigator) || !Hls.isSupported())) {
+    return createNativeEngine(video, session, callbacks);
   }
-  return Hls.isSupported() ? createHlsJsEngine(video, manifestUrl, callbacks) : null;
+  return Hls.isSupported() ? createHlsJsEngine(video, session, callbacks, unwrapKey) : null;
 }

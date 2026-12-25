@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { Given, Then, When } from "@cucumber/cucumber";
-import { OpenVodError, type PlaybackSession } from "@open-vod/sdk";
+import { signEmbedToken } from "@open-vod/core";
+import { type OpenVodClient, OpenVodError, type PlaybackSession } from "@open-vod/sdk";
+import type { Page } from "playwright";
+import { clientFor, signInAs } from "../../support/accounts.js";
 import { playNatively } from "../../support/media.js";
-import { embedUrl } from "../../support/playback.js";
+import { embedUrl, IFRAME } from "../../support/playback.js";
 import { createReadyVideo } from "../../support/videos.js";
+import { waitFor } from "../../support/wait.js";
 import type { OpenVodWorld } from "../world.js";
 
 interface SessionWorld extends OpenVodWorld {
@@ -16,6 +20,8 @@ interface SessionWorld extends OpenVodWorld {
     video: { id: string };
   };
   keyVideo: string;
+  owner?: OpenVodClient;
+  tabs: Page[];
 }
 
 Given("a library {string} with an embed secret", async function (this: SessionWorld, name: string) {
@@ -336,3 +342,163 @@ When("the embed page of video {string} is requested", async function (this: Sess
   const res = await fetch(embedUrl(this, id, this.signToken(id)));
   this.lastResponse = { status: res.status, body: await res.text(), headers: res.headers };
 });
+
+// --- Limit of sessions per viewer ---
+
+Given(
+  /^the library allows (\d+) concurrent sessions? per viewer$/,
+  async function (this: SessionWorld, limit: string) {
+    await (await owner(this)).library.update({ maxConcurrentSessions: Number(limit) });
+  },
+);
+
+async function startAsViewer(world: SessionWorld, viewer: string): Promise<void> {
+  world.embedToken = world.signToken(world.videoId("v1"), { viewer });
+  await exchangeToken(world, "v1");
+}
+
+Given(
+  /^viewer "([^"]+)" has (\d+) active sessions?$/,
+  async function (this: SessionWorld, viewer: string, count: string) {
+    for (let i = 0; i < Number(count); i += 1) {
+      await startAsViewer(this, viewer);
+      assert.equal(this.lastError, undefined);
+    }
+  },
+);
+
+When("viewer {string} starts a third session", async function (this: SessionWorld, viewer: string) {
+  // Someone else is not affected.
+  await startAsViewer(this, `${viewer}-colleague`);
+  assert.equal(this.lastError, undefined);
+  await startAsViewer(this, viewer);
+});
+
+When(
+  "the player of viewer {string} has not been heard of for 2 minutes",
+  async function (this: SessionWorld, viewer: string) {
+    await this.getPool().query(
+      `UPDATE playback_sessions SET last_seen_at = now() - interval '2 minutes'
+       WHERE library_id = $1 AND viewer_id = $2`,
+      [this.library.row.id, viewer],
+    );
+  },
+);
+
+Then("viewer {string} can start another session", async function (this: SessionWorld, viewer: string) {
+  const { sessionToken } = this.answer;
+  await startAsViewer(this, viewer);
+  assert.equal(this.lastError, undefined);
+  assert.equal((await requestKey(this, "v1", this.answer.sessionToken)).status, 200);
+  this.answer.sessionToken = sessionToken;
+});
+
+Then("the first session gets no more keys", async function (this: SessionWorld) {
+  const { status, body } = await requestKey(this, "v1", this.answer.sessionToken);
+  assert.equal(status, 429);
+  assert.equal(JSON.parse(body).error.code, "too_many_sessions");
+});
+
+async function openTab(world: SessionWorld): Promise<Page> {
+  world.context ??= await world.newBrowserContext();
+  const page = await world.context.newPage();
+  const src = embedUrl(world, world.videoId("v1"), world.signToken(world.videoId("v1")));
+  src.searchParams.set("lang", "en");
+  await page.route(`${world.pageOrigin}/**`, (route) =>
+    route.fulfill({ contentType: "text/html", body: IFRAME.replace("{src}", src.href) }),
+  );
+  await page.goto(`${world.pageOrigin}/lesson`);
+  return page;
+}
+const playerIn = (page: Page) => page.frameLocator("#player-frame");
+
+Given("viewer {string} has video {string} open in one tab", async function (this: SessionWorld, _viewer: string, _video: string) {
+  this.tabs = [await openTab(this)];
+  await playerIn(this.tabs[0]!).getByRole("button", { name: "Play" }).first().waitFor();
+});
+
+When("viewer {string} opens video {string} in a second tab", async function (this: SessionWorld, _viewer: string, _video: string) {
+  this.tabs.push(await openTab(this));
+});
+
+Then("the second tab says that they already watch in another place", async function (this: SessionWorld) {
+  await playerIn(this.tabs[1]!).getByText("already watching in other places").waitFor();
+});
+
+When("they close the first tab and try again in the second one", async function (this: SessionWorld) {
+  await this.tabs[0]!.goto("about:blank");
+  await playerIn(this.tabs[1]!).getByRole("button", { name: "Try again" }).click();
+});
+
+Then("the second tab plays the video", async function (this: SessionWorld) {
+  const player = playerIn(this.tabs[1]!);
+  await player.getByRole("button", { name: "Play" }).first().click();
+  await waitFor("the video to play", () =>
+    player.locator("video").evaluate((video: HTMLVideoElement) => video.currentTime > 0.5),
+  );
+});
+
+// --- Embed secrets ---
+
+/** Someone who may change the settings of the library. */
+async function owner(world: SessionWorld): Promise<OpenVodClient> {
+  if (!world.owner) {
+    const email = `owner-${Date.now()}@example.com`;
+    await signInAs(world, email, "owner");
+    world.owner = clientFor(world, world.sessions.get(email)!, world.library.row.slug);
+  }
+  return world.owner;
+}
+
+Given("the library has an embed secret with key ID {string}", async function (this: SessionWorld, kid: string) {
+  const { library } = await owner(this);
+  const [first] = await library.embedSecrets();
+  await library.addEmbedSecret({ kid });
+  await library.retireEmbedSecret(first!.kid);
+});
+
+/** Kept after it is retired, as an attacker or a forgotten server would. */
+const knownSecrets = new WeakMap<SessionWorld, Map<string, string>>();
+
+When("an owner adds a new embed secret with key ID {string}", async function (this: SessionWorld, kid: string) {
+  const { library } = await owner(this);
+  await this.attempt(() => library.addEmbedSecret({ kid }));
+  knownSecrets.set(
+    this,
+    new Map((await library.embedSecrets()).map((entry) => [entry.kid, entry.secret])),
+  );
+});
+
+When("an owner retires {string}", async function (this: SessionWorld, kid: string) {
+  const { library } = await owner(this);
+  await this.attempt(() => library.retireEmbedSecret(kid));
+});
+
+async function exchangeSignedWith(world: SessionWorld, kid: string): Promise<void> {
+  world.embedToken = signEmbedToken({
+    claims: { vid: world.videoId("v1"), sub: "u-42", exp: Math.floor(Date.now() / 1000) + 3600 },
+    kid,
+    secret: knownSecrets.get(world)!.get(kid)!,
+  });
+  await exchangeToken(world, "v1");
+}
+
+Then(
+  "embed tokens signed with {string} or {string} are both accepted",
+  async function (this: SessionWorld, first: string, second: string) {
+    for (const kid of [first, second]) {
+      await exchangeSignedWith(this, kid);
+      assert.equal(this.lastError, undefined);
+    }
+  },
+);
+
+Then(
+  "embed tokens signed with {string} are refused with error {string}",
+  async function (this: SessionWorld, kid: string, code: string) {
+    await exchangeSignedWith(this, kid);
+    assert.equal(this.lastError?.code, code);
+    await exchangeSignedWith(this, "k2");
+    assert.equal(this.lastError, undefined);
+  },
+);

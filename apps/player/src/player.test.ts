@@ -1,9 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
+import { matchLanguage } from "./captions.js";
+import { chapterAt } from "./chapters.js";
 import { createEngine, isIos } from "./engine.js";
 import { pickLanguage } from "./i18n.js";
+import { createWatchClock } from "./progress.js";
 import { createResumeStore } from "./resume.js";
 import { readEmbedRequest, refreshDelay } from "./session.js";
-import { formatTime } from "./ui.js";
+import { parsePreviews } from "./previews.js";
+import { luminance } from "./theme.js";
+import { formatTime } from "./time.js";
 import { nextPosition } from "./watermark.js";
 
 const hlsListeners = new Map<string, (event: string, data: object) => void>();
@@ -22,7 +27,8 @@ vi.mock("hls.js", () => ({
 describe("a video that stands still", () => {
   const video = { canPlayType: () => "", HAVE_FUTURE_DATA: 3, readyState: 3, currentTime: 5 };
   const onError = vi.fn();
-  createEngine(video as never, "/master.m3u8", { onQualities: () => undefined, onError });
+  const session = { manifestUrl: "/master.m3u8", segmentQuery: null, expiresAt: "" };
+  createEngine(video as never, session, { onQualities: () => undefined, onError });
   const reportStall = () => hlsListeners.get("error")!("error", { details: "stalled", fatal: false });
 
   it("is moved on when it has what it needs to play", () => {
@@ -101,5 +107,56 @@ describe("watermark", () => {
     }
     expect(nextPosition([0, 1], () => 0)).toBe(2);
     expect(nextPosition([], () => 0.999)).toBe(7);
+  });
+});
+
+describe("seek previews", () => {
+  it("reads the tiles from the WebVTT file", () => {
+    const vtt = "WEBVTT\n\n01:00:10.000 --> 01:00:14.500\nhttps://m.example.com/s.jpg?a=b#xywh=160,90,160,90\n";
+    expect(parsePreviews(vtt)).toEqual([
+      { start: 3610, end: 3614.5, url: "https://m.example.com/s.jpg?a=b", x: 160, y: 90, width: 160, height: 90 },
+    ]);
+  });
+});
+
+describe("captions and chapters", () => {
+  it("prefers the exact language and falls back to another variant of it", () => {
+    expect(matchLanguage([null, "pt"], ["en", "pt-BR", "pt"])).toBe("pt");
+    expect(matchLanguage(["ja", "pt"], ["en", "pt-BR"])).toBe("pt-BR");
+    expect(matchLanguage(["ja"], ["en"])).toBeNull();
+  });
+  it("finds the chapter of a moment", () => {
+    const chapters = [{ start: 5, title: "A" }, { start: 10, title: "B" }];
+    expect([0, 5, 9.9, 10].map((seconds) => chapterAt(chapters, seconds)?.title)).toEqual([
+      undefined,
+      "A",
+      "A",
+      "B",
+    ]);
+  });
+});
+
+describe("the colour of a library", () => {
+  it("is bright or dark as people see it", () => {
+    expect(luminance("#ffffff")).toBeCloseTo(1);
+    expect(luminance("#000000")).toBe(0);
+    expect(luminance("#ffdd00")).toBeGreaterThan(0.179);
+    expect(luminance("#1d3a8a")).toBeLessThan(0.179);
+  });
+});
+
+describe("watch time", () => {
+  it("counts the time that a video plays, at any speed, without pauses, waiting and sleep", () => {
+    const clock = createWatchClock();
+    clock.tick(0, 0, true);
+    clock.tick(1000, 1, true);
+    clock.tick(2000, 3, true);
+    expect(clock.seconds()).toBe(2);
+    clock.tick(3000, 3, true); // waits for data
+    clock.tick(3500, 3.5, false);
+    clock.tick(60_000, 3.5, true); // after a pause
+    clock.tick(61_000, 4.5, true);
+    clock.tick(900_000, 5, true); // after the computer slept
+    expect(clock.seconds()).toBe(3);
   });
 });

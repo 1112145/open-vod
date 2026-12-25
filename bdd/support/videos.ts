@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { open, readFile, stat } from "node:fs/promises";
 import { basename } from "node:path";
 import {
@@ -8,6 +9,7 @@ import {
 import {
   enqueuePackaging,
   JOB_PRIORITIES,
+  MAINTENANCE_QUEUE,
   type RenditionInput,
   uuidv7,
   type VideoRow,
@@ -20,6 +22,7 @@ import { waitFor } from "./wait.js";
 
 const SIZES: Record<string, [number, number]> = {
   "360p": [640, 360],
+  "480p": [854, 480],
   "720p": [1280, 720],
   "1080p": [1920, 1080],
 };
@@ -74,7 +77,7 @@ export async function putParts(
   const file = path ? await open(path) : undefined;
   const done: { partNumber: number; etag: string }[] = [];
   try {
-    const urls = await world.client.uploads.signParts(upload.id, partNumbers);
+    const urls = await world.client.uploads.signParts(upload.id, { partNumbers });
     const queue = [...urls];
     const send = async (): Promise<void> => {
       for (let part = queue.shift(); part; part = queue.shift()) {
@@ -219,6 +222,11 @@ export async function createCleanVideo(
   return id;
 }
 
+/** Returns the key of the WebVTT file of the seek previews. */
+export function waitForPreviews(world: OpenVodWorld, videoId: string): Promise<string> {
+  return waitFor("the seek previews", async () => (await findVersion(world, videoId)).previews_key);
+}
+
 /** Queues packaging of the newest version, which is the last stage before "ready". */
 export async function startPackaging(world: OpenVodWorld, videoId: string): Promise<void> {
   const version = await findVersion(world, videoId);
@@ -242,4 +250,16 @@ export async function createReadyVideo(
   await waitForVersion(world, id);
   world.videos.set(name, id);
   return id;
+}
+
+/** The housekeeping job, which the worker runs every ten minutes. */
+export async function runMaintenanceJob(world: OpenVodWorld): Promise<void> {
+  const boss = await world.getBoss();
+  // At most one can be waiting, so this may have to wait for a scheduled one first.
+  const id = await waitFor("the maintenance queue", () => boss.send(MAINTENANCE_QUEUE, {}));
+  await waitFor("the maintenance job", async () => {
+    const [job] = await boss.findJobs(MAINTENANCE_QUEUE, { id });
+    assert.notEqual(job?.state, "failed");
+    return job?.state === "completed";
+  });
 }

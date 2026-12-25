@@ -30,6 +30,17 @@ export const PROCESSING_QUEUE_NAMES: readonly JobQueueName[] = [
  */
 export const WORKER_QUEUES: readonly QueueConfig[] = [
   {
+    name: "fetch",
+    deadLetter: "fetch.dlq",
+    policy: "exclusive",
+    retryLimit: 2,
+    retryDelay: 30,
+    retryBackoff: true,
+    retryDelayMax: 600,
+    warningQueueSize: 100,
+    notify: true,
+  },
+  {
     name: "probe",
     deadLetter: "probe.dlq",
     policy: "exclusive",
@@ -49,6 +60,19 @@ export const WORKER_QUEUES: readonly QueueConfig[] = [
     retryBackoff: true,
     retryDelayMax: 600,
     warningQueueSize: 50,
+    notify: true,
+  },
+  {
+    name: "chunk",
+    deadLetter: "chunk.dlq",
+    // Several workers help with one video at the same time.
+    policy: "standard",
+    // The worker that asked for help encodes the chunk itself when this one fails.
+    retryLimit: 0,
+    retryDelay: 15,
+    retryBackoff: true,
+    retryDelayMax: 300,
+    warningQueueSize: 1000,
     notify: true,
   },
   {
@@ -74,10 +98,22 @@ export const WORKER_QUEUES: readonly QueueConfig[] = [
     notify: true,
   },
   {
+    name: "sprite",
+    deadLetter: "sprite.dlq",
+    policy: "exclusive",
+    retryLimit: 2,
+    retryDelay: 15,
+    retryBackoff: true,
+    retryDelayMax: 300,
+    warningQueueSize: 100,
+    notify: true,
+  },
+  {
     name: "webhook",
     deadLetter: "webhook.dlq",
     policy: "standard",
-    retryLimit: 8,
+    // More than fit into the 24 hours after which a delivery is given up.
+    retryLimit: 100,
     retryDelay: 30,
     retryBackoff: true,
     retryDelayMax: 3600,
@@ -143,6 +179,14 @@ export function mediaTargetPrefix(videoId: string, version: number): string {
 
 export function imagesTargetPrefix(videoId: string, version: number): string {
   return `images/${videoId}/v${version}/`;
+}
+
+/**
+ * Not in the folder of the segments, which packaging empties before it writes to it, but below
+ * videos/, where a CDN asks for signatures.
+ */
+export function previewsTargetPrefix(videoId: string, version: number): string {
+  return `videos/${videoId}/previews-v${version}/`;
 }
 
 export interface SqlQueryable {

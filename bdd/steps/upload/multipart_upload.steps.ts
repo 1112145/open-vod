@@ -6,10 +6,9 @@ import {
   ListPartsCommand,
 } from "@aws-sdk/client-s3";
 import { Given, Then, When } from "@cucumber/cucumber";
-import { MAINTENANCE_QUEUE, type UploadRow } from "@open-vod/core";
+import type { UploadRow } from "@open-vod/core";
 import type { PartUrl, Upload } from "@open-vod/sdk";
-import { putParts, range } from "../../support/videos.js";
-import { waitFor } from "../../support/wait.js";
+import { putParts, range, runMaintenanceJob } from "../../support/videos.js";
 import type { OpenVodWorld } from "../world.js";
 
 const MIB = 1024 ** 2;
@@ -108,7 +107,7 @@ Given("an open upload", async function (this: UploadWorld) {
 When(
   "I request presigned URLs for parts {int} to {int}",
   async function (this: UploadWorld, from: number, to: number) {
-    this.urls = await this.client.uploads.signParts(this.upload.id, range(from, to));
+    this.urls = await this.client.uploads.signParts(this.upload.id, { partNumbers: range(from, to) });
   },
 );
 
@@ -131,7 +130,7 @@ Given(
   "presigned URLs for parts {int} to {int}",
   async function (this: UploadWorld, from: number, to: number) {
     await openUpload(this, to * PART);
-    this.urls = await this.client.uploads.signParts(this.upload.id, range(from, to));
+    this.urls = await this.client.uploads.signParts(this.upload.id, { partNumbers: range(from, to) });
   },
 );
 
@@ -173,7 +172,7 @@ Given(
 
 When("the dashboard uploads a part", async function (this: UploadWorld) {
   await openUpload(this, MIB);
-  const [part] = await this.client.uploads.signParts(this.upload.id, [1]);
+  const [part] = await this.client.uploads.signParts(this.upload.id, { partNumbers: [1] });
   const page = await this.openPage();
   await page.goto(this.dashboardUrl);
   this.exposedEtag = await page.evaluate(
@@ -305,15 +304,3 @@ When("the cleanup job runs", async function (this: UploadWorld) {
 When("the purge job runs", async function (this: OpenVodWorld) {
   await runMaintenanceJob(this);
 });
-
-/** Both are parts of the housekeeping job that the worker runs every ten minutes. */
-async function runMaintenanceJob(world: OpenVodWorld): Promise<void> {
-  const boss = await world.getBoss();
-  // At most one can be waiting, so this may have to wait for a scheduled one first.
-  const id = await waitFor("the maintenance queue", () => boss.send(MAINTENANCE_QUEUE, {}));
-  await waitFor("the maintenance job", async () => {
-    const [job] = await boss.findJobs(MAINTENANCE_QUEUE, { id });
-    assert.notEqual(job?.state, "failed");
-    return job?.state === "completed";
-  });
-}

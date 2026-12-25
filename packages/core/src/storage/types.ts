@@ -109,6 +109,15 @@ export interface ObjectStorage {
     options?: PresignPartUploadOptions,
   ): Promise<string>;
 
+  /** Returns the ETag of the part. */
+  uploadPart(
+    bucket: StorageBucket,
+    key: string,
+    uploadId: string,
+    partNumber: number,
+    body: Buffer,
+  ): Promise<string>;
+
   listParts(bucket: StorageBucket, key: string, uploadId: string): Promise<UploadedPart[]>;
 
   completeMultipartUpload(

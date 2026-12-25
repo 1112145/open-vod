@@ -1,8 +1,10 @@
 import "./style.css";
 import { HostBridge } from "./bridge.js";
-import { createEngine, type EngineError } from "./engine.js";
+import { createEngine, type EngineCallbacks } from "./engine.js";
 import { type Messages, pickLanguage } from "./i18n.js";
+import { reportProgress } from "./progress.js";
 import { createResumeStore, trackPosition } from "./resume.js";
+import { createUnwrapKey } from "./loader.js";
 import {
   createPlaySession,
   type EmbedRequest,
@@ -10,7 +12,9 @@ import {
   PlayError,
   type PlaySession,
   readEmbedRequest,
+  reportPresence,
 } from "./session.js";
+import { applyTheme } from "./theme.js";
 import { hideMessage, PlayerUi, showMessage } from "./ui.js";
 import { showWatermark } from "./watermark.js";
 
@@ -21,6 +25,7 @@ declare global {
 }
 
 const PROCESSING_POLL_MS = 10_000;
+const RETRYABLE = new Set(["unavailable", "internal_error", "too_many_sessions"]);
 const MIN_RATE = 0.25;
 const MAX_RATE = 4;
 
@@ -39,7 +44,10 @@ function errorText(code: string, messages: Messages): string {
     token_expired: messages.expired,
     expired: messages.expired,
     revoked: messages.revoked,
+    session_revoked: messages.revoked,
+    too_many_sessions: messages.tooManySessions,
     unsupported: messages.unsupported,
+    unsupported_protected: messages.unsupportedProtected,
   };
   return texts[code] ?? messages.unavailable;
 }
@@ -52,13 +60,14 @@ function reportError(code: string, messages: Messages, retry?: () => void): void
 
 function startPlayer(request: EmbedRequest, session: PlaySession, messages: Messages): void {
   document.title = session.video.title;
+  applyTheme(root, session.theme);
   const duration = session.video.durationSeconds ?? 0;
   const video = document.createElement("video");
   video.playsInline = true;
   const poster = session.video.posterUrl?.jpeg;
   if (poster) video.poster = poster;
   root.append(video);
-  if (session.watermark) showWatermark(root, session.watermark);
+  if (session.watermark) showWatermark(video, session.watermark);
 
   const resume = createResumeStore(session.video.id, session.viewerId);
   let startAt = Math.min(request.start ?? resume.load() ?? 0, duration || Infinity);
@@ -84,9 +93,9 @@ function startPlayer(request: EmbedRequest, session: PlaySession, messages: Mess
   };
 
   let retryAfterRefresh = false;
-  const engine = createEngine(video, session.manifestUrl, {
+  const callbacks: EngineCallbacks = {
     onQualities: (qualities) => ui.setQualities(qualities),
-    onError: (error: EngineError) => {
+    onError: (error) => {
       if (error === "expired" && !retryAfterRefresh) {
         // Ask once more before giving up: the host page may have been asleep.
         retryAfterRefresh = true;
@@ -95,20 +104,29 @@ function startPlayer(request: EmbedRequest, session: PlaySession, messages: Mess
       const canRetry = error === "unavailable";
       reportError(error, messages, canRetry ? () => engine?.recover() : undefined);
     },
-  });
+  };
+  const engine = createEngine(
+    video,
+    session,
+    callbacks,
+    session.keySecret ? createUnwrapKey(session.keySecret) : null,
+  );
   const ui = new PlayerUi({
     root,
     video,
     messages,
     duration,
     startAt,
+    previewsUrl: session.previewsUrl,
+    captions: session.captions,
+    chapters: session.video.chapters,
     allowBareVideo: !session.watermark,
     onPlay: play,
     onSeek: seek,
     onQuality: (index) => engine?.setQuality(index),
   });
   if (!engine) {
-    reportError("unsupported", messages);
+    reportError(session.keySecret ? "unsupported_protected" : "unsupported", messages);
     return;
   }
   root.dataset.engine = engine.name;
@@ -119,12 +137,24 @@ function startPlayer(request: EmbedRequest, session: PlaySession, messages: Mess
     session,
     requestToken: () => bridge.requestToken(),
     onRefreshed: () => {
-      if (!retryAfterRefresh) return;
+      ui.renew();
+      if (!retryAfterRefresh) {
+        engine.renew();
+        return;
+      }
       retryAfterRefresh = false;
       hideMessage(root);
       engine.recover();
     },
   });
+
+  reportPresence(apiUrl, session, (code) => {
+    video.pause();
+    engine.stop();
+    reportError(code, messages, code === "too_many_sessions" ? () => location.reload() : undefined);
+  });
+
+  reportProgress({ apiUrl, session, video, loadedBytes: () => engine.loadedBytes() });
 
   const time = () => ({
     seconds: video.currentTime,
@@ -161,7 +191,7 @@ async function open(request: EmbedRequest, messages: Messages): Promise<void> {
     const code = error instanceof PlayError ? error.code : "unavailable";
     if (!(error instanceof PlayError)) console.error(error);
     const retry = (): void => void open(request, messages);
-    reportError(code, messages, code === "unavailable" || code === "internal_error" ? retry : undefined);
+    reportError(code, messages, RETRYABLE.has(code) ? retry : undefined);
     if (code === "video_not_ready") window.setTimeout(retry, PROCESSING_POLL_MS);
   }
 }

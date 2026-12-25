@@ -175,6 +175,26 @@ export class S3StorageDriver implements ObjectStorage {
     );
   }
 
+  async uploadPart(
+    bucket: StorageBucket,
+    key: string,
+    uploadId: string,
+    partNumber: number,
+    body: Buffer,
+  ): Promise<string> {
+    const res = await this.client.send(
+      new UploadPartCommand({
+        Bucket: this.resolveBucket(bucket),
+        Key: assertNonEmptyString(key, "Storage key"),
+        UploadId: assertNonEmptyString(uploadId, "uploadId"),
+        PartNumber: assertValidPartNumber(partNumber),
+        Body: body,
+      }),
+    );
+    if (!res.ETag) throw new Error(`Storage returned no ETag for a part of "${key}"`);
+    return res.ETag;
+  }
+
   async listParts(
     bucket: StorageBucket,
     key: string,

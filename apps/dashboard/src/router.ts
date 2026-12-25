@@ -1,11 +1,20 @@
 import { createRouter, createWebHistory } from "vue-router";
-import { whenSignedOut } from "./lib/api";
-import { isOwner, loadSession, user } from "./lib/session";
+import { errorText, whenSignedOut } from "./lib/api";
+import { toast } from "./lib/feedback";
+import {
+  libraries,
+  libraryPath,
+  loadLibraries,
+  preferredLibrary,
+  rememberLibrary,
+} from "./lib/library";
+import { isOwner, loadSession, ownsLibrary, user } from "./lib/session";
 
 declare module "vue-router" {
   interface RouteMeta {
     /** Reachable without an account. */
     public?: boolean;
+    /** Of the library in the address, or else of the instance. */
     ownerOnly?: boolean;
     title: string;
   }
@@ -16,7 +25,6 @@ const linkPage = () => import("./views/LinkView.vue");
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: "/", redirect: "/videos" },
     {
       path: "/sign-in",
       component: () => import("./views/SignInView.vue"),
@@ -26,15 +34,30 @@ export const router = createRouter({
     { path: "/reset-password", component: linkPage, meta: { public: true, title: "New password" } },
     { path: "/one-time-sign-in", component: linkPage, meta: { public: true, title: "Sign in" } },
     {
-      path: "/videos",
+      path: "/libraries/:library/videos",
       component: () => import("./views/VideosView.vue"),
       meta: { title: "Videos" },
     },
     {
-      path: "/videos/:id",
+      path: "/libraries/:library/videos/:id",
       component: () => import("./views/VideoView.vue"),
-      props: true,
+      props: (to) => ({ id: to.params.id }),
       meta: { title: "Video" },
+    },
+    {
+      path: "/libraries/:library/analytics",
+      component: () => import("./views/AnalyticsView.vue"),
+      meta: { title: "Analytics" },
+    },
+    {
+      path: "/libraries/:library/api-keys",
+      component: () => import("./views/ApiKeysView.vue"),
+      meta: { ownerOnly: true, title: "API keys" },
+    },
+    {
+      path: "/libraries/:library/settings",
+      component: () => import("./views/SettingsView.vue"),
+      meta: { ownerOnly: true, title: "Settings" },
     },
     {
       path: "/users",
@@ -42,21 +65,29 @@ export const router = createRouter({
       meta: { ownerOnly: true, title: "Users" },
     },
     {
-      path: "/api-keys",
-      component: () => import("./views/ApiKeysView.vue"),
-      meta: { ownerOnly: true, title: "API keys" },
-    },
-    {
-      path: "/settings",
-      component: () => import("./views/SettingsView.vue"),
-      meta: { ownerOnly: true, title: "Settings" },
+      path: "/audit-log",
+      component: () => import("./views/AuditLogView.vue"),
+      meta: { ownerOnly: true, title: "Audit log" },
     },
     {
       path: "/account",
       component: () => import("./views/AccountView.vue"),
       meta: { title: "Your account" },
     },
-    { path: "/:path(.*)*", redirect: "/videos" },
+    {
+      // Everything else leads into a library. Its pages also have addresses without one, such as
+      // "/videos/…", for links that work in any library.
+      path: "/:path(.*)*",
+      component: { render: () => null },
+      meta: { title: "Videos" },
+      beforeEnter: (to) => {
+        const isPage = /^\/(videos|analytics|api-keys|settings)(\/|$)/.test(to.path);
+        const library = preferredLibrary();
+        // The page about the account says why there is nothing to see.
+        if (library === undefined) return "/account";
+        return libraryPath(library, isPage ? to.fullPath.slice(1) : "videos");
+      },
+    },
   ],
 });
 
@@ -64,16 +95,26 @@ router.beforeEach(async (to) => {
   if (to.meta.public) return true;
   await loadSession().catch(() => undefined);
   if (!user.value) return { path: "/sign-in", query: { returnTo: to.fullPath } };
+  if (libraries.value.length === 0) await loadLibraries();
+  const { library } = to.params;
   // Only for tidiness: the API refuses these requests anyway.
-  if (to.meta.ownerOnly && !isOwner.value) return "/videos";
+  const isAllowed = typeof library === "string" ? ownsLibrary(library) : isOwner.value;
+  if (to.meta.ownerOnly && !isAllowed) return "/";
+  if (library !== undefined && !libraries.value.some(({ slug }) => slug === library)) {
+    toast(`There is no library "${String(library)}"`, true);
+    return "/";
+  }
   return true;
 });
 router.afterEach((to) => {
   document.title = `${to.meta.title} · open-vod`;
+  if (typeof to.params.library === "string") rememberLibrary(to.params.library);
 });
+router.onError((error) => toast(errorText(error), true));
 
 whenSignedOut(() => {
   user.value = null;
+  libraries.value = [];
   const { fullPath, meta } = router.currentRoute.value;
   if (!meta.public) void router.push({ path: "/sign-in", query: { returnTo: fullPath } });
 });

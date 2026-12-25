@@ -7,6 +7,7 @@ import {
   verifyOrInitMasterKeyCheck,
   type AppEnv,
 } from "@open-vod/core";
+import { checkEncoder, readEncoder } from "./encoder.js";
 import { S3ObjectStore } from "./storage.js";
 import { createWorkerRuntime } from "./worker.js";
 import { WORKER_QUEUES } from "./queues.js";
@@ -49,19 +50,25 @@ const healthServer = createServer((_req, res) => {
 
 async function start(): Promise<void> {
   if (env.WORKER_HEALTH_PORT > 0) healthServer.listen(env.WORKER_HEALTH_PORT);
+  await checkEncoder(readEncoder(env));
   await verifyOrInitMasterKeyCheck(pool, env.KEY_ENCRYPTION_KEY);
   await runtime.start();
   ready = true;
+  if (env.WORKER_IDLE_EXIT_SECONDS > 0) {
+    setInterval(() => {
+      if (runtime.idleSeconds() >= env.WORKER_IDLE_EXIT_SECONDS) void shutdown("no work");
+    }, 1000);
+  }
   console.log(
     `open-vod worker "${runtime.workerId}" ready (${WORKER_QUEUES.length} queues registered, concurrency=${env.WORKER_CONCURRENCY})`,
   );
 }
 
 let shuttingDown = false;
-async function shutdown(signal: string): Promise<void> {
+async function shutdown(reason: string): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
-  console.log(`Received ${signal}, stopping worker...`);
+  console.log(`Stopping worker: ${reason}`);
   ready = false;
   healthServer.close();
   await runtime.stop();

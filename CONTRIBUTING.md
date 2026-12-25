@@ -5,7 +5,7 @@ open-vod is written spec-first: behaviour is described in Gherkin under [`bdd/fe
 ## Proposing a change
 
 1. For anything larger than a small fix, open an issue or comment on one from the [roadmap](https://github.com/1112145/open-vod/issues/1) first.
-2. Change or add the `.feature` scenarios first. Give each scenario exactly one milestone tag (`@v0.1`, `@v0.2`, …) and keep the area tags of its file. [`bdd/README.md`](bdd/README.md) explains the conventions.
+2. Change or add the `.feature` scenarios first. Give each scenario exactly one milestone tag (`@v0.1`, `@v0.2`, …) and keep the area tags of its file. Remove `@planned` from those you build. [`bdd/README.md`](bdd/README.md) explains the conventions.
 3. Write the code until those scenarios pass, then open a pull request that links the issue.
 
 Larger design decisions are recorded as ADRs in [`docs/adr/`](docs/adr).

@@ -3,16 +3,21 @@ import type { Collection, Video } from "@open-vod/sdk";
 import { ArrowLeft, Copy } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { RouterLink, useRouter } from "vue-router";
+import AnalyticsPanel from "@/components/AnalyticsPanel.vue";
+import CaptionsPanel from "@/components/CaptionsPanel.vue";
+import ChaptersPanel from "@/components/ChaptersPanel.vue";
 import { Button } from "@/components/ui/button";
 import VideoStatus from "@/components/VideoStatus.vue";
-import { api, errorText, hasCode } from "@/lib/api";
+import { errorText, hasCode } from "@/lib/api";
 import { attempt, confirmAction, copyText } from "@/lib/feedback";
 import { collectionOptions, formatDate, formatDuration } from "@/lib/format";
+import { useLibrary } from "@/lib/library";
 import { usePolling } from "@/lib/polling";
 import { activeUploads, cancelUpload, retryUpload, uploadSource } from "@/lib/uploads";
 
 const props = defineProps<{ id: string }>();
 const router = useRouter();
+const { slug, api, path } = useLibrary();
 
 const video = ref<Video | null>(null);
 const error = ref("");
@@ -89,7 +94,7 @@ function chooseFile(event: Event): void {
   const file = input.files?.[0];
   if (file && video.value) {
     const current = video.value;
-    void run(() => uploadSource(current, file)).finally(() => (input.value = ""));
+    void run(() => uploadSource(slug, current, file)).finally(() => (input.value = ""));
   }
 }
 
@@ -100,12 +105,14 @@ async function remove(): Promise<void> {
     action: "Delete video",
   });
   if (!confirmed) return;
-  if (await attempt(() => api.videos.remove(props.id), "Video deleted")) await router.push("/videos");
+  if (await attempt(() => api.videos.remove(props.id), "Video deleted")) {
+    await router.push(path("videos"));
+  }
 }
 </script>
 
 <template>
-  <RouterLink to="/videos" class="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft class="size-4" /> Videos</RouterLink>
+  <RouterLink :to="path('videos')" class="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft class="size-4" /> Videos</RouterLink>
   <p v-if="error" class="mt-4 text-sm text-destructive" role="alert">{{ error }}</p>
 
   <template v-if="video">
@@ -127,14 +134,21 @@ async function remove(): Promise<void> {
           <Button class="mt-2" size="sm" variant="outline" @click="copyText(video.embed.url, 'Embed URL')"><Copy class="size-4" /> Copy embed URL</Button>
           <Button class="mt-2 ml-2" size="sm" variant="outline" @click="copyText(video.embed.html, 'Embed code')"><Copy class="size-4" /> Copy embed code</Button>
         </section>
+
+        <AnalyticsPanel v-if="video.version !== null" :video-id="id" />
       </div>
 
       <div class="space-y-6">
         <section class="panel p-5">
           <VideoStatus :video="video" />
           <p v-if="video.latestVersion?.error && video.status === 'ready'" class="mt-2 text-sm text-destructive">
-            Version {{ video.latestVersion.version }} failed: {{ video.latestVersion.error.message }}. Viewers still get
-            version {{ video.version }}.
+            <template v-if="video.latestVersion.version === video.version">
+              Some qualities are missing: {{ video.latestVersion.error.message }}. Viewers get the others.
+            </template>
+            <template v-else>
+              Version {{ video.latestVersion.version }} failed: {{ video.latestVersion.error.message }}. Viewers still
+              get version {{ video.version }}.
+            </template>
           </p>
           <dl class="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
             <dt class="text-muted-foreground">Length</dt><dd>{{ formatDuration(video.durationSeconds) }}</dd>
@@ -161,13 +175,16 @@ async function remove(): Promise<void> {
           <Button type="submit" :disabled="busy || !isDirty">Save</Button>
         </form>
 
+        <CaptionsPanel :video="video" @changed="reload" />
+        <ChaptersPanel :video="video" @changed="reload" />
+
         <section class="panel p-5">
           <h2 class="font-medium">Source file</h2>
           <template v-if="localUpload">
             <p class="hint">{{ localUpload.filename }}</p>
             <div class="mt-3 flex gap-2">
               <Button v-if="localUpload.error" size="sm" @click="retryUpload(id)">Continue upload</Button>
-              <Button size="sm" variant="outline" @click="run(() => cancelUpload(id, localUpload!.fileId))">Cancel upload</Button>
+              <Button size="sm" variant="outline" @click="run(() => cancelUpload(slug, id, localUpload!.fileId))">Cancel upload</Button>
             </div>
           </template>
           <template v-else>
@@ -181,7 +198,7 @@ async function remove(): Promise<void> {
                 {{ video.upload ? "Continue upload" : video.version !== null ? "Replace video" : "Upload file" }}
                 <input class="sr-only" type="file" accept="video/*,.mkv,.mxf,.ts,.mts,.m2ts,.flv" @change="chooseFile" />
               </Button>
-              <Button v-if="video.upload" size="sm" variant="outline" :disabled="busy" @click="run(() => cancelUpload(id, video!.upload!.id))">Cancel upload</Button>
+              <Button v-if="video.upload" size="sm" variant="outline" :disabled="busy" @click="run(() => cancelUpload(slug, id, video!.upload!.id))">Cancel upload</Button>
               <Button v-if="video.latestVersion?.status === 'failed'" size="sm" :disabled="busy" @click="run(() => api.videos.retry(id), 'Processing again')">Try processing again</Button>
               <Button v-if="video.version !== null && !isProcessing && !video.upload" size="sm" variant="outline" :disabled="busy" title="Encrypts the video again with new keys" @click="run(() => api.videos.repackage(id), 'Encrypting again with new keys')">Renew encryption keys</Button>
             </div>

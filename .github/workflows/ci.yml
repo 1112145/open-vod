@@ -45,15 +45,22 @@ jobs:
       - name: Unit tests
         run: pnpm test
 
-      - name: Verify BDD milestone filtering
-        run: pnpm test:bdd -- --tags "@v0.1" --dry-run
+      - name: Check that every BDD step is defined
+        run: pnpm test:bdd -- --dry-run
+
+      - name: Compare the API with the last 1.x release
+        run: sh .github/scripts/api-compatibility.sh
 
       - name: Validate Docker Compose configs
         run: |
           OPEN_VOD_VERSION=0.1.0 docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.release.yml config -q
           docker compose -f deploy/compose/docker-compose.yml --profile local-s3 config -q
+          docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.gpu.yml config -q
           docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.dev.yml --profile local-s3 config -q
           docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.test.yml --profile local-s3 --profile seaweedfs config -q
+
+      - name: Validate the Helm chart
+        run: helm lint --strict deploy/helm/open-vod --values bdd/kubernetes/all-options.yaml
 
   bdd:
     name: BDD (${{ matrix.group.name }})
@@ -94,8 +101,8 @@ jobs:
       - name: Install browsers
         run: pnpm --filter @open-vod/bdd exec playwright install --with-deps chromium firefox
 
-      - name: Run every v0.1 scenario
-        run: pnpm test:bdd:stack -- --tags "@v0.1" ${{ matrix.group.features }}
+      - name: Run the scenarios
+        run: pnpm test:bdd:stack -- ${{ matrix.group.features }}
         env:
           BDD_KEEP_STACK: "1"
 
@@ -103,15 +110,56 @@ jobs:
         if: failure()
         run: docker compose -p open-vod-bdd logs --no-color --tail 300
 
+  kubernetes:
+    name: Kubernetes
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install the browser
+        run: pnpm --filter @open-vod/bdd exec playwright install --with-deps chromium
+
+      - name: Start the stack and the cluster
+        run: |
+          pnpm test:bdd:stack
+          sh bdd/kubernetes/start.sh
+        env:
+          BDD_KEEP_STACK: "1"
+
+      - name: Run the scenarios
+        run: pnpm test:bdd -- features/operations/kubernetes.feature
+        env:
+          BDD_KUBERNETES: "1"
+
+      - name: Show what the cluster did
+        if: failure()
+        run: |
+          docker exec open-vod-k3s kubectl get pods,jobs,scaledjobs -A
+          docker exec open-vod-k3s kubectl get events -A --sort-by=.lastTimestamp | tail -60
+
   ci:
     name: CI
-    needs: [checks, bdd]
+    needs: [checks, bdd, kubernetes]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Verify matrix status
         run: |
-          if [ "${{ needs.checks.result }}" != "success" ] || [ "${{ needs.bdd.result }}" != "success" ]; then
-            echo "Checks failed (checks=${{ needs.checks.result }}, bdd=${{ needs.bdd.result }})"
+          if [ "${{ needs.checks.result }}" != "success" ] || [ "${{ needs.bdd.result }}" != "success" ] || [ "${{ needs.kubernetes.result }}" != "success" ]; then
+            echo "Checks failed (checks=${{ needs.checks.result }}, bdd=${{ needs.bdd.result }}, kubernetes=${{ needs.kubernetes.result }})"
             exit 1
           fi

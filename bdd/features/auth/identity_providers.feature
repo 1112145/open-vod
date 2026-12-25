@@ -115,7 +115,7 @@ Feature: Identity providers
 
     Examples:
       | ip          | result                                 |
-      | 10.0.0.5    | "dana@example.com" is signed in        |
+      | 10.0.0.5    | "dana@example.com" gets a session      |
       | 203.0.113.9 | the request is refused with status 401 |
 
   @v0.2
@@ -131,9 +131,16 @@ Feature: Identity providers
     Then their dashboard session ends within 15 minutes
 
   @v0.2
+  Scenario: A provider that is down does not sign everyone out
+    Given "dana@example.com" signed in through "company" and the provider issued a refresh token
+    When the provider is down when the next check is due
+    Then they stay signed in
+
+  @v0.2
   Scenario: A backend calls the API with an access token from a provider
     Given the provider "company" is trusted for API calls with the audience "open-vod"
     And its claim "vod_scope" with the value "playback" maps to the API scope "playback"
     When a backend calls the API with an access token from "company" for the audience "open-vod" and "vod_scope" "playback"
     Then it can create playback sessions
     But deleting a video is refused with status 403
+    And an access token for another audience, or an expired one, is refused with status 401

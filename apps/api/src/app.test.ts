@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
 import { createEmptyMetricsSnapshot } from "./metrics.js";
+import { API_VERSION } from "./version.js";
 
 describe("API health, readiness, and metrics endpoints", () => {
   it("returns 200 on /healthz even when DB is unreachable", async () => {
@@ -57,7 +58,7 @@ describe("API health, readiness, and metrics endpoints", () => {
     const app = createApp({ checkDb: async () => true });
     const res = await app.request("/v1");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ service: "open-vod", version: "0.1.0" });
+    expect(await res.json()).toEqual({ service: "open-vod", version: API_VERSION });
   });
 
   it("answers unknown addresses with an error code", async () => {

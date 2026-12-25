@@ -1,5 +1,9 @@
+import { attachCaptions, captionChoice, type CaptionSource, matchLanguage } from "./captions.js";
+import { attachChapterMarks, type Chapter, chapterAt } from "./chapters.js";
 import type { Quality } from "./engine.js";
 import type { Messages } from "./i18n.js";
+import { attachPreviews } from "./previews.js";
+import { formatTime } from "./time.js";
 
 const ICONS = {
   play: "M8 5v14l11-7z",
@@ -39,16 +43,6 @@ function setLabel(element: HTMLElement, label: string): void {
   element.title = label;
 }
 
-export function formatTime(seconds: number): string {
-  const total = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
-  const pad = (value: number): string => String(value).padStart(2, "0");
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor(total / 60) % 60;
-  return hours > 0
-    ? `${hours}:${pad(minutes)}:${pad(total % 60)}`
-    : `${minutes}:${pad(total % 60)}`;
-}
-
 interface MenuItem<T> {
   value: T;
   label: string;
@@ -63,7 +57,7 @@ class ChoiceMenu<T> {
 
   constructor(
     label: string,
-    private selected: T,
+    public selected: T,
     private readonly describe: (item: MenuItem<T>) => string,
     private readonly onChoose: (value: T) => void,
   ) {
@@ -155,6 +149,10 @@ export interface PlayerUiOptions {
   /** Known before any media is loaded. */
   duration: number;
   startAt: number;
+  /** WebVTT with small pictures for the seek bar. */
+  previewsUrl: string | null;
+  captions: CaptionSource[];
+  chapters: Chapter[];
   /** Picture in picture and the phone's own full screen show the bare video, without watermark. */
   allowBareVideo: boolean;
   onPlay: () => void;
@@ -168,6 +166,7 @@ export class PlayerUi {
   private readonly spinner = document.createElement("div");
   private readonly bigPlay: HTMLButtonElement;
   private readonly controls = document.createElement("div");
+  private readonly previews: { renew: () => void };
   private hideTimer: number | undefined;
 
   constructor(private readonly options: PlayerUiOptions) {
@@ -184,7 +183,8 @@ export class PlayerUi {
     seek.className = "seek";
     seek.min = "0";
     seek.step = "any";
-    setLabel(seek, messages.seek);
+    // Without a title, whose tooltip would cover the preview.
+    seek.setAttribute("aria-label", messages.seek);
     let dragging = false;
     seek.addEventListener("input", () => {
       dragging = true;
@@ -231,11 +231,44 @@ export class PlayerUi {
     );
     this.quality.root.hidden = true;
 
+    const languages = options.captions.map(({ language }) => language);
+    const captions = attachCaptions({ root, video, sources: options.captions });
+    const captionsMenu = new ChoiceMenu<string | null>(
+      messages.captions,
+      matchLanguage([captionChoice.load()], languages),
+      () => "CC",
+      (language) => showCaptions(language),
+    );
+    captionsMenu.root.classList.add("captions-menu");
+    captionsMenu.root.hidden = languages.length === 0;
+    captionsMenu.setItems([
+      { value: null, label: messages.captionsOff },
+      ...options.captions.map(({ language, label }) => ({ value: language, label })),
+    ]);
+    const applyCaptions = (language: string | null): void => {
+      captionsMenu.root.classList.toggle("on", language !== null);
+      captions.show(language);
+    };
+    const showCaptions = (language: string | null): void => {
+      captionChoice.save(language);
+      captionsMenu.select(language);
+      applyCaptions(language);
+    };
+    applyCaptions(captionsMenu.selected);
+    let lastLanguage = captionsMenu.selected;
+    const toggleCaptions = (): void => {
+      if (languages.length === 0) return;
+      const { selected } = captionsMenu;
+      lastLanguage = selected ?? lastLanguage;
+      const preferred = [lastLanguage, document.documentElement.lang, ...navigator.languages];
+      showCaptions(selected ? null : (matchLanguage(preferred, languages) ?? languages[0]!));
+    };
+
     const row = document.createElement("div");
     row.className = "row";
     const spacer = document.createElement("div");
     spacer.className = "spacer";
-    row.append(playButton, mute, volume, time, spacer, speed.root, this.quality.root);
+    row.append(playButton, mute, volume, time, spacer, captionsMenu.root, speed.root, this.quality.root);
 
     if (options.allowBareVideo && document.pictureInPictureEnabled) {
       const pip = createButton(messages.pictureInPicture);
@@ -273,8 +306,19 @@ export class PlayerUi {
     });
 
     this.controls.className = "controls";
-    this.controls.append(seek, row);
+    const bar = document.createElement("div");
+    bar.className = "seek-bar";
+    bar.append(seek);
+    const chapterMarks = attachChapterMarks(bar, options.chapters);
+    this.controls.append(bar, row);
     root.append(this.spinner, this.bigPlay, this.controls);
+    this.previews = attachPreviews({
+      controls: this.controls,
+      seek,
+      getDuration: () => this.duration,
+      previewsUrl: options.previewsUrl,
+      chapters: options.chapters,
+    });
 
     const update = (): void => {
       const position = this.position;
@@ -283,7 +327,10 @@ export class PlayerUi {
         seek.value = String(position);
         time.textContent = this.timeText(position);
       }
-      seek.setAttribute("aria-valuetext", formatTime(position));
+      chapterMarks.update(this.duration);
+      const chapter = chapterAt(options.chapters, position)?.title;
+      const text = formatTime(position);
+      seek.setAttribute("aria-valuetext", chapter ? `${text}, ${chapter}` : text);
       const label = video.paused ? messages.play : messages.pause;
       if (playButton.title !== label) {
         setLabel(playButton, label);
@@ -319,7 +366,12 @@ export class PlayerUi {
     }
     video.addEventListener("play", wake);
     video.addEventListener("pause", wake);
-    document.addEventListener("keydown", (event) => this.onKey(event, toggleFullscreen));
+    document.addEventListener("keydown", (event) => this.onKey(event, toggleFullscreen, toggleCaptions));
+  }
+
+  /** The session was extended. */
+  renew(): void {
+    this.previews.renew();
   }
 
   setQualities(qualities: Quality[]): void {
@@ -360,7 +412,11 @@ export class PlayerUi {
     }, HIDE_AFTER_MS);
   }
 
-  private onKey(event: KeyboardEvent, toggleFullscreen: () => void): void {
+  private onKey(
+    event: KeyboardEvent,
+    toggleFullscreen: () => void,
+    toggleCaptions: () => void,
+  ): void {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
     const { video, onSeek } = this.options;
     const target = event.target as HTMLElement;
@@ -381,6 +437,7 @@ export class PlayerUi {
       ArrowDown: () => changeVolume(-0.1),
       m: () => (video.muted = !video.muted),
       f: toggleFullscreen,
+      c: toggleCaptions,
     };
     const action = Object.hasOwn(actions, event.key) ? actions[event.key] : undefined;
     if (!action) return;

@@ -4,11 +4,12 @@ import { onMounted, ref } from "vue";
 import SecretValue from "@/components/SecretValue.vue";
 import AppDialog from "@/components/ui/AppDialog.vue";
 import { Button } from "@/components/ui/button";
-import { api } from "@/lib/api";
 import { attempt, confirmAction } from "@/lib/feedback";
 import { formatDate } from "@/lib/format";
+import { useLibrary } from "@/lib/library";
 
 const DAY_MS = 86_400_000;
+const { api } = useLibrary();
 const keys = ref<ApiKey[]>([]);
 const creating = ref(false);
 const name = ref("");
@@ -60,7 +61,7 @@ function state(apiKey: ApiKey): string {
     <Button @click="start">Create key</Button>
   </div>
   <p class="mt-1 text-sm text-muted-foreground">
-    For programs. A playback key can only create playback sessions; a full key also manages videos.
+    For programs that work in this library. A playback key can only create playback sessions; a full key also manages videos.
   </p>
   <div v-if="keys.length" class="panel mt-5 overflow-x-auto">
     <table class="table-list">

@@ -1,4 +1,5 @@
 import {
+  announceVideoEvent,
   enqueueJob,
   type EnqueueOptions,
   enqueuePackaging,
@@ -9,20 +10,32 @@ import {
   lockVideo,
   type PackagedRendition,
   type RenditionInput,
+  type RenditionName,
   uuidv7,
   type VideoVersionRow,
   withTransaction,
 } from "@open-vod/core";
 import type { Pool } from "pg";
 import { ProcessingError } from "./errors.js";
+import type { EncodingPlan } from "./chunks.js";
 import type { ProbeResult } from "./ffmpeg.js";
 
 /** The stages that make a version playable, and the share of the progress bar each one gets. */
 const STAGE_PROGRESS: Partial<Record<JobQueueName, readonly [from: number, to: number]>> = {
+  // The later stages have the whole bar, which waits for them when a file had to be fetched.
+  fetch: [0, 20],
   probe: [0, 2],
   transcode: [2, 90],
   package: [90, 100],
 };
+
+/** A chunk whose worker has been silent for this long can be claimed by another one. */
+const CHUNK_CLAIM_SECONDS = 120;
+
+export interface ChunkClaim {
+  versionId: string;
+  claimId: string;
+}
 
 export interface VersionRef {
   videoId: string;
@@ -31,7 +44,10 @@ export interface VersionRef {
 
 /** Reads and writes jobs, attempts, videos and queue warnings in Postgres. */
 export class JobRepository {
-  constructor(private readonly pool: Pool) {}
+  constructor(
+    private readonly pool: Pool,
+    private readonly boss: JobSender,
+  ) {}
 
   /** The version a job works on, or null when it or its video was deleted in the meantime. */
   async findVersion({ videoId, version }: VersionRef): Promise<VideoVersionRow | null> {
@@ -94,16 +110,25 @@ export class JobRepository {
       );
 
       if (STAGE_PROGRESS[params.queue]) {
-        await tx.query(
-          `UPDATE video_versions SET status = 'processing', error_code = NULL, error_message = NULL
-           WHERE video_id = $1 AND version = $2 AND status <> 'ready'`,
-          [params.videoId, params.version],
+        const { videoId, version } = params;
+        const started = await tx.query<{ old_status: string }>(
+          `UPDATE video_versions ver
+           SET status = 'processing', error_code = NULL, error_message = NULL
+           FROM (SELECT id, status FROM video_versions
+                 WHERE video_id = $1 AND version = $2 FOR UPDATE) old
+           WHERE ver.id = old.id AND old.status <> 'ready'
+           RETURNING old.status AS old_status`,
+          [videoId, version],
         );
         await tx.query(
           `UPDATE videos SET status = 'processing', error_code = NULL, error_message = NULL
            WHERE id = $1 AND deleted_at IS NULL AND current_version_id IS NULL`,
-          [params.videoId],
+          [videoId],
         );
+        // Every stage and attempt comes through here, but processing starts only once.
+        if (started.rows[0] && started.rows[0].old_status !== "processing") {
+          await announceVideoEvent(tx, this.boss, "video.processing", { videoId, version });
+        }
       }
 
       if (params.attemptNumber > 1 && params.startAfter) {
@@ -135,10 +160,10 @@ export class JobRepository {
       `WITH job AS (
          UPDATE jobs SET progress = $2 WHERE id = $1
        ), version AS (
-         UPDATE video_versions SET progress = $5::integer
+         UPDATE video_versions SET progress = GREATEST(progress, $5::integer)
          WHERE video_id = $3 AND version = $4 AND status = 'processing' AND $5::integer IS NOT NULL
        )
-       UPDATE videos SET progress = $5::integer
+       UPDATE videos SET progress = GREATEST(progress, $5::integer)
        WHERE id = $3 AND status = 'processing' AND current_version_id IS NULL
          AND $5::integer IS NOT NULL`,
       [
@@ -198,6 +223,29 @@ export class JobRepository {
     );
   }
 
+  /**
+   * Records a fetched source and queues its probe, both or neither. Returns false when the video
+   * was deleted in the meantime.
+   */
+  async finishFetch(
+    { videoId, version, sourceKey }: VersionRef & { sourceKey: string },
+    file: { sizeBytes: number; contentType: string; priority: number },
+  ): Promise<boolean> {
+    return withTransaction(this.pool, async (tx) => {
+      if (!(await lockVideo(tx, videoId))) return false;
+      await tx.query(
+        `UPDATE video_versions
+         SET source_url = NULL, source_size_bytes = $3, source_content_type = $4
+         WHERE video_id = $1 AND version = $2`,
+        [videoId, version, file.sizeBytes, file.contentType.slice(0, 200)],
+      );
+      const { priority } = file;
+      const data = { jobId: uuidv7(), videoId, version, sourceKey, priority };
+      await enqueueJob(tx, this.boss, "probe", data, { priority });
+      return true;
+    });
+  }
+
   async recordProbe({ videoId, version }: VersionRef, probe: ProbeResult): Promise<void> {
     await this.pool.query(
       `UPDATE video_versions
@@ -227,10 +275,113 @@ export class JobRepository {
     renditions: RenditionInput[],
   ): Promise<void> {
     await this.pool.query(
-      `UPDATE video_versions SET renditions_prefix = $3, clean_renditions = $4::jsonb
-       WHERE video_id = $1 AND version = $2`,
+      `WITH version AS (
+         UPDATE video_versions
+         SET renditions_prefix = $3, clean_renditions = $4::jsonb, encoding_plan = NULL
+         WHERE video_id = $1 AND version = $2
+         RETURNING id
+       )
+       DELETE FROM encoding_chunks WHERE video_version_id IN (SELECT id FROM version)`,
       [videoId, version, renditionsPrefix, JSON.stringify(renditions)],
     );
+  }
+
+  /** Stores how a source is split up, and asks for a helper for every chunk but one. */
+  async startChunks(
+    version: VideoVersionRow,
+    plan: EncodingPlan,
+    options: { chunkSeconds: number; priority: number },
+  ): Promise<void> {
+    const { id, video_id: videoId, version: number } = version;
+    await withTransaction(this.pool, async (tx) => {
+      await tx.query("UPDATE video_versions SET encoding_plan = $2::jsonb WHERE id = $1", [
+        id,
+        JSON.stringify(plan),
+      ]);
+      await tx.query(
+        `INSERT INTO encoding_chunks (video_version_id, chunk_index)
+         SELECT $1, generate_series(0, $2::integer - 1)`,
+        [id, plan.chunks.length],
+      );
+      for (let helper = 1; helper < plan.chunks.length; helper += 1) {
+        const data = { jobId: uuidv7(), videoId, version: number };
+        await enqueueJob(tx, this.boss, "chunk", data, {
+          priority: options.priority,
+          durationSeconds: options.chunkSeconds,
+        });
+      }
+    });
+  }
+
+  /** Forgets how a source was split up. */
+  async discardChunks({ videoId, version }: VersionRef): Promise<void> {
+    await this.pool.query(
+      `WITH version AS (
+         UPDATE video_versions SET encoding_plan = NULL
+         WHERE video_id = $1 AND version = $2
+         RETURNING id
+       )
+       DELETE FROM encoding_chunks WHERE video_version_id IN (SELECT id FROM version)`,
+      [videoId, version],
+    );
+  }
+
+  /** Reserves the first chunk that nobody works on and returns its index, or null. */
+  async claimChunk({ versionId, claimId }: ChunkClaim): Promise<number | null> {
+    const res = await this.pool.query<{ chunk_index: number }>(
+      `UPDATE encoding_chunks SET claimed_by = $2, progress = 0,
+         claimed_until = now() + make_interval(secs => $3)
+       WHERE (video_version_id, chunk_index) = (
+         SELECT video_version_id, chunk_index FROM encoding_chunks
+         WHERE video_version_id = $1 AND NOT is_done
+           AND (claimed_until IS NULL OR claimed_until < now())
+         ORDER BY chunk_index
+         LIMIT 1
+         FOR UPDATE SKIP LOCKED
+       )
+       RETURNING chunk_index`,
+      [versionId, claimId, CHUNK_CLAIM_SECONDS],
+    );
+    return res.rows[0]?.chunk_index ?? null;
+  }
+
+  /** Keeps a chunk reserved while it is encoded. */
+  async renewChunk({ versionId, claimId }: ChunkClaim, percent?: number): Promise<void> {
+    await this.pool.query(
+      `UPDATE encoding_chunks SET claimed_until = now() + make_interval(secs => $3),
+         progress = COALESCE($4, progress)
+       WHERE video_version_id = $1 AND claimed_by = $2 AND NOT is_done`,
+      [versionId, claimId, CHUNK_CLAIM_SECONDS, percent ?? null],
+    );
+  }
+
+  async finishChunk({ versionId, claimId }: ChunkClaim): Promise<void> {
+    await this.pool.query(
+      `UPDATE encoding_chunks SET is_done = true, progress = 100, claimed_until = NULL
+       WHERE video_version_id = $1 AND claimed_by = $2`,
+      [versionId, claimId],
+    );
+  }
+
+  /** Lets another worker have a chunk that could not be encoded here. */
+  async releaseChunk({ versionId, claimId }: ChunkClaim): Promise<void> {
+    await this.pool.query(
+      `UPDATE encoding_chunks SET claimed_by = NULL, claimed_until = NULL, progress = 0
+       WHERE video_version_id = $1 AND claimed_by = $2 AND NOT is_done`,
+      [versionId, claimId],
+    );
+  }
+
+  async readChunkProgress(
+    versionId: string,
+  ): Promise<{ chunks: number; done: number; percent: number }> {
+    const res = await this.pool.query<{ chunks: number; done: number; percent: number }>(
+      `SELECT count(*)::int AS chunks, count(*) FILTER (WHERE is_done)::int AS done,
+         COALESCE(avg(progress), 0)::float AS percent
+       FROM encoding_chunks WHERE video_version_id = $1`,
+      [versionId],
+    );
+    return res.rows[0]!;
   }
 
   async recordPoster(
@@ -244,11 +395,36 @@ export class JobRepository {
     );
   }
 
+  async recordPreviews({ videoId, version }: VersionRef, vttKey: string): Promise<void> {
+    await this.pool.query(
+      "UPDATE video_versions SET previews_key = $3 WHERE video_id = $1 AND version = $2",
+      [videoId, version, vttKey],
+    );
+  }
+
   loadContentKeys(
     version: VideoVersionRow,
     params: { count: number; rotationSegments: number; masterKey: Buffer },
   ): Promise<Buffer[]> {
     return ensureContentKeys(this.pool, version, params);
+  }
+
+  /** Whether viewers can play some version of this video. */
+  async isPlayable(videoId: string): Promise<boolean> {
+    const res = await this.pool.query(
+      "SELECT 1 FROM videos WHERE id = $1 AND current_version_id IS NOT NULL",
+      [videoId],
+    );
+    return res.rows.length > 0;
+  }
+
+  /** The renditions the library wants, or null for all of them. */
+  async findChosenRenditions(libraryId: string): Promise<RenditionName[] | null> {
+    const res = await this.pool.query<{ encoding_ladder: RenditionName[] | null }>(
+      "SELECT encoding_ladder FROM libraries WHERE id = $1",
+      [libraryId],
+    );
+    return res.rows[0]?.encoding_ladder ?? null;
   }
 
   /** The library's own key rotation setting. 0 means the instance default applies. */
@@ -261,25 +437,35 @@ export class JobRepository {
   }
 
   /**
-   * Makes a version the one viewers get. Sessions that already play an older version keep it.
+   * Records the renditions of a version that are in the media bucket. A complete version becomes
+   * the one viewers get, and sessions that already play an older version keep that. An incomplete
+   * one does so only when viewers have nothing else: a playing video never loses quality.
    * Returns false when the video was deleted in the meantime.
    */
-  async finalizeVersion(
+  async publishRenditions(
     { videoId, version }: VersionRef,
-    packaged: { mediaPrefix: string; renditions: PackagedRendition[] },
+    packaged: { mediaPrefix: string; renditions: PackagedRendition[]; isComplete: boolean },
   ): Promise<boolean> {
+    const { mediaPrefix, renditions, isComplete } = packaged;
     return withTransaction(this.pool, async (tx) => {
-      if (!(await lockVideo(tx, videoId))) return false;
+      const video = await lockVideo(tx, videoId);
+      if (!video) return false;
       const res = await tx.query<VideoVersionRow>(
         `UPDATE video_versions
-         SET status = 'ready', progress = 100, media_prefix = $3, renditions = $4::jsonb,
-           error_code = NULL, error_message = NULL, ready_at = now()
+         SET media_prefix = $3, renditions = $4::jsonb,
+           status = CASE WHEN $5 THEN 'ready' ELSE status END,
+           progress = CASE WHEN $5 THEN 100 ELSE progress END,
+           error_code = CASE WHEN $5 THEN NULL ELSE error_code END,
+           error_message = CASE WHEN $5 THEN NULL ELSE error_message END,
+           ready_at = CASE WHEN $5 THEN now() ELSE ready_at END
          WHERE video_id = $1 AND version = $2
          RETURNING *`,
-        [videoId, version, packaged.mediaPrefix, JSON.stringify(packaged.renditions)],
+        [videoId, version, mediaPrefix, JSON.stringify(renditions), isComplete],
       );
       const row = res.rows[0];
       if (!row) return false;
+      const isCurrent = video.current_version_id === row.id;
+      if (isCurrent || (video.current_version_id && !isComplete)) return true;
       await tx.query(
         `UPDATE videos
          SET status = 'ready', progress = 100, current_version_id = $2, duration_seconds = $3,
@@ -287,11 +473,12 @@ export class JobRepository {
          WHERE id = $1`,
         [videoId, row.id, row.duration_seconds, row.width, row.height],
       );
+      await announceVideoEvent(tx, this.boss, "video.ready", { videoId, version });
       return true;
     });
   }
 
-  /** Records that a stage used up its attempts. A failed poster does not fail the video. */
+  /** Records that a stage used up its attempts. Without a poster or seek previews a video still plays. */
   async markVideoFailed(
     params: VersionRef & {
       jobId?: string | undefined;
@@ -308,7 +495,7 @@ export class JobRepository {
          RETURNING NOT EXISTS (
            SELECT 1 FROM jobs newer
            WHERE newer.video_id = jobs.video_id AND newer.version = jobs.version
-             AND newer.queue IN ('probe', 'transcode', 'package')
+             AND newer.queue IN ('fetch', 'probe', 'transcode', 'package')
              AND newer.created_at > jobs.created_at
          ) AS is_latest`,
         [params.jobId ?? null, params.errorCode, params.errorMessage],
@@ -318,9 +505,9 @@ export class JobRepository {
       if (jobs.rows[0]?.is_latest === false) return;
 
       const failure = [params.errorCode, params.errorMessage];
-      await tx.query(
+      const failed = await tx.query(
         `UPDATE video_versions SET status = 'failed', error_code = $3, error_message = $4
-         WHERE video_id = $1 AND version = $2 AND status <> 'ready'`,
+         WHERE video_id = $1 AND version = $2 AND status NOT IN ('ready', 'failed')`,
         [params.videoId, params.version, ...failure],
       );
       await tx.query(
@@ -328,6 +515,7 @@ export class JobRepository {
          WHERE id = $1 AND deleted_at IS NULL AND current_version_id IS NULL`,
         [params.videoId, ...failure],
       );
+      if (failed.rowCount) await announceVideoEvent(tx, this.boss, "video.failed", params);
     });
   }
 
@@ -351,19 +539,15 @@ export class JobRepository {
   }
 
   enqueueProcessingJob(
-    boss: JobSender,
     queue: JobQueueName,
     data: Record<string, unknown>,
     options: EnqueueOptions = {},
   ): Promise<EnqueueResult> {
-    return withTransaction(this.pool, (tx) => enqueueJob(tx, boss, queue, data, options));
+    return withTransaction(this.pool, (tx) => enqueueJob(tx, this.boss, queue, data, options));
   }
 
   /** Queues the package and image jobs of a version, both or neither. */
-  async enqueuePackaging(
-    boss: JobSender,
-    params: Parameters<typeof enqueuePackaging>[2],
-  ): Promise<void> {
-    await withTransaction(this.pool, (tx) => enqueuePackaging(tx, boss, params));
+  async enqueuePackaging(params: Parameters<typeof enqueuePackaging>[2]): Promise<void> {
+    await withTransaction(this.pool, (tx) => enqueuePackaging(tx, this.boss, params));
   }
 }

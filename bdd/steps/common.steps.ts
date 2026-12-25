@@ -23,10 +23,12 @@ Given(
   },
 );
 
-Given(/^a ready video "([^"]+)"(?: in (?:that library|library "[^"]+"))?$/, async function (
+Given(/^a ready video "([^"]+)"(?: in (?:that library|library "([^"]+)"))?$/, async function (
   this: OpenVodWorld,
   name: string,
+  library: string | undefined,
 ) {
+  if (library) await this.useLibrary(library);
   await createReadyVideo(this, name);
 });
 

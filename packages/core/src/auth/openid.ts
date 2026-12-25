@@ -1,37 +1,14 @@
+import { createRemoteJWKSet, decodeJwt, errors as joseErrors, jwtVerify } from "jose";
 import * as client from "openid-client";
 import { AuthError } from "./errors.js";
+import { explainProviderError, readIdentity } from "./profile.js";
 import type {
+  ApiTokenClaims,
   AuthDriver,
   ExternalIdentity,
   OpenIdProviderSettings,
   SignInRedirect,
 } from "./providers.js";
-
-function readGroups(value: unknown): string[] {
-  if (typeof value === "string") return [value];
-  if (Array.isArray(value)) return value.filter((item) => typeof item === "string");
-  return [];
-}
-
-function readString(value: unknown): string | null {
-  return typeof value === "string" && value.trim() ? value.trim() : null;
-}
-
-/**
- * Adds what an operator needs to find a wrong address or client secret. openid-client keeps the
- * provider's answer apart from its own message, and only the message is logged.
- */
-function explain(error: unknown): never {
-  if (!(error instanceof Error)) throw error;
-  const { error: code, error_description: text } = error as Partial<client.ResponseBodyError>;
-  const cause = error.cause as Response | NodeJS.ErrnoException | undefined;
-  let details: string | undefined;
-  if (code) details = text ? `${code}: ${text}` : code;
-  else if (cause instanceof Response) details = `status ${cause.status} from ${cause.url}`;
-  // Several addresses that all refuse the connection leave no message, only a code.
-  else if (cause instanceof Error) details = cause.message.trim() || cause.code;
-  throw details ? new Error(`${error.message}: ${details.slice(0, 500)}`, { cause: error }) : error;
-}
 
 /** OpenID Connect with the authorization code flow and PKCE, on top of openid-client. */
 export class OpenIdDriver implements AuthDriver {
@@ -53,7 +30,7 @@ export class OpenIdDriver implements AuthDriver {
           execute,
           timeout: 10,
         })
-        .catch(explain);
+        .catch(explainProviderError);
       this.configuration = discovery.then((config) => {
         if (clientSecret) {
           // Pick the method the provider supports; client_secret_basic is the default of the spec.
@@ -123,7 +100,7 @@ export class OpenIdDriver implements AuthDriver {
         expectedNonce: nonce,
         idTokenExpected: true,
       })
-      .catch(explain);
+      .catch(explainProviderError);
     const idToken = tokens.claims();
     if (!idToken) {
       throw new AuthError("sign_in_failed", "The provider returned no ID token");
@@ -133,25 +110,78 @@ export class OpenIdDriver implements AuthDriver {
     if (config.serverMetadata().userinfo_endpoint) {
       const userInfo = await client
         .fetchUserInfo(config, tokens.access_token, idToken.sub)
-        .catch(explain);
+        .catch(explainProviderError);
       // The signed ID token wins where both carry a claim.
       profile = { ...userInfo, ...idToken };
     }
 
-    const subject = readString(profile[this.settings.identifierKey]);
-    if (!subject) {
-      throw new AuthError(
-        "sign_in_failed",
-        `The provider sent no "${this.settings.identifierKey}" claim`,
-      );
-    }
     return {
-      subject,
-      email: readString(profile.email),
-      emailVerified: profile.email_verified === true || profile.email_verified === "true",
-      name: readString(profile.name) ?? readString(profile.preferred_username),
-      groups: readGroups(profile[this.settings.groupClaimName]),
-      profile,
+      ...readIdentity(this.settings, profile),
+      idToken: tokens.id_token,
+      refreshToken: tokens.refresh_token,
     };
+  }
+
+  async endSessionUrl(params: { idToken: string; returnUrl: string }): Promise<string | null> {
+    const config = await this.getConfiguration();
+    if (!config.serverMetadata().end_session_endpoint) return null;
+    return client.buildEndSessionUrl(config, {
+      id_token_hint: params.idToken,
+      post_logout_redirect_uri: params.returnUrl,
+    }).href;
+  }
+
+  async refresh(refreshToken: string): Promise<string | null> {
+    const config = await this.getConfiguration();
+    try {
+      const tokens = await client.refreshTokenGrant(config, refreshToken);
+      return tokens.refresh_token ?? refreshToken;
+    } catch (error) {
+      // The answer for someone who was disabled, signed out there or lost their access.
+      if (error instanceof client.ResponseBodyError && error.error === "invalid_grant") return null;
+      return explainProviderError(error);
+    }
+  }
+
+  private keys: ReturnType<typeof createRemoteJWKSet> | undefined;
+
+  async verifyApiToken(token: string): Promise<ApiTokenClaims | null> {
+    const { api } = this.settings;
+    if (!api) return null;
+    const config = await this.getConfiguration();
+    const { issuer, jwks_uri: jwksUri } = config.serverMetadata();
+    let claimedIssuer: string | undefined;
+    try {
+      claimedIssuer = decodeJwt(token).iss;
+    } catch {
+      return null;
+    }
+    if (claimedIssuer !== issuer || !jwksUri) return null;
+
+    // Kept in memory, and fetched again when a token is signed with a key that is not there yet.
+    this.keys ??= createRemoteJWKSet(new URL(jwksUri), { timeoutDuration: 10_000 });
+    try {
+      const { payload } = await jwtVerify(token, this.keys, {
+        issuer,
+        audience: api.audience,
+        // Never a shared secret: whoever can check such a token could also make one.
+        algorithms: ["RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512", "EdDSA", "Ed25519"],
+        requiredClaims: ["sub", "exp"],
+        clockTolerance: 10,
+      });
+      const claim = payload[api.scopeClaim];
+      const values = (Array.isArray(claim) ? claim : String(claim ?? "").split(" ")).filter(
+        (value) => typeof value === "string" && Object.hasOwn(api.scopeMapping, value),
+      ) as string[];
+      const scopes = values.map((value) => api.scopeMapping[value]!);
+      const scope = scopes.includes("full") ? "full" : (scopes[0] ?? null);
+      return { subject: payload.sub!, scope };
+    } catch (error) {
+      // Keys that could not be fetched say nothing about the token.
+      if (error instanceof joseErrors.JWKSTimeout || !(error instanceof joseErrors.JOSEError)) {
+        throw error;
+      }
+      throw new AuthError("invalid_api_token", "This access token is not valid here or has expired");
+    }
   }
 }

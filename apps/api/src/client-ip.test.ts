@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseTrustedProxies, resolveClientIp } from "./client-ip.js";
+import { cameThrough, parseTrustedProxies, resolveClientIp } from "./client-ip.js";
 
 const trusted = parseTrustedProxies("private");
 
@@ -24,6 +24,24 @@ describe("resolveClientIp", () => {
 
   it("stops at something that is not an address", () => {
     expect(resolveClientIp("127.0.0.1", "unknown", trusted)).toBe("127.0.0.1");
+  });
+});
+
+describe("cameThrough", () => {
+  const proxies = parseTrustedProxies("10.0.0.5");
+  const own = parseTrustedProxies("172.18.0.0/16");
+
+  it("accepts the proxy itself, or through the dashboard", () => {
+    expect(cameThrough("10.0.0.5", "198.51.100.7", proxies, own)).toBe(true);
+    expect(cameThrough("172.18.0.3", "198.51.100.7, 10.0.0.5", proxies, own)).toBe(true);
+  });
+
+  it("refuses everyone else, whatever they claim", () => {
+    // Somebody who goes around the proxy, to the dashboard or to the API.
+    expect(cameThrough("172.18.0.3", "10.0.0.5, 198.51.100.7", proxies, own)).toBe(false);
+    expect(cameThrough("172.18.0.3", undefined, proxies, own)).toBe(false);
+    expect(cameThrough("198.51.100.7", "10.0.0.5", proxies, own)).toBe(false);
+    expect(cameThrough(undefined, "10.0.0.5", proxies, own)).toBe(false);
   });
 });
 

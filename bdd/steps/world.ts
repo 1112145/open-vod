@@ -21,6 +21,7 @@ import { OpenVodClient, OpenVodError, type Video } from "@open-vod/sdk";
 import { Pool } from "pg";
 import { PgBoss } from "pg-boss";
 import type { BrowserContext, FrameLocator, Page } from "playwright";
+import { checkedFetch } from "../support/contract.js";
 import { createDatabase, dropDatabase } from "../support/databases.js";
 import type { HttpSession } from "../support/http-session.js";
 import type { MockOidcProvider } from "../support/oidc-provider.js";
@@ -114,6 +115,8 @@ export class OpenVodWorld extends World {
 
   // --- What the scenario talks about ---
   library!: TestLibrary;
+  /** Libraries by the name the scenario uses. */
+  readonly libraries = new Map<string, TestLibrary>();
   /** Video IDs by the name the scenario uses. */
   readonly videos = new Map<string, string>();
   readonly collections = new Map<string, string>();
@@ -442,8 +445,9 @@ export class OpenVodWorld extends World {
     throw new Error("Worker did not initialize Postgres queues and jobs tables in time");
   }
 
-  runCompose(args: string[], env: Record<string, string> = {}): Promise<string> {
-    return runDocker([...composeArgs(this.composeProject), ...args], { ...stack, ...env });
+  runCompose(args: string[], env: Record<string, string> = {}, input?: string): Promise<string> {
+    const composed = [...composeArgs(this.composeProject), ...args];
+    return runDocker(composed, { ...stack, ...env }, undefined, input);
   }
 
   /** Replaces the worker container, and puts the normal one back after the scenario. */
@@ -490,7 +494,10 @@ export class OpenVodWorld extends World {
     await this.closeDashboardProxy();
     const proxy = createHttpServer((req, res) => {
       const isApi = /^\/(v1(\/|$)|healthz$|readyz$)/.test(req.url ?? "");
-      const target = new URL(req.url ?? "/", isApi ? this.spawnedApiUrl : stack.OPEN_VOD_DASHBOARD_URL);
+      const base = isApi ? this.spawnedApiUrl : stack.OPEN_VOD_DASHBOARD_URL;
+      // A page may still ask while the scenario is being cleaned up.
+      if (!base) return void res.writeHead(502).end();
+      const target = new URL(req.url ?? "/", base);
       const forwarded = httpRequest(
         target,
         { method: req.method, headers: req.headers },
@@ -523,6 +530,25 @@ export class OpenVodWorld extends World {
     this.apiUrl = this.spawnedApiUrl!;
   }
 
+  /** Starts a worker of this source tree that works for the database of this scenario. */
+  startWorkerProcess(env: Record<string, string | undefined>): void {
+    const child = spawn(
+      process.execPath,
+      ["--import", "tsx", "--conditions=development", "src/index.ts"],
+      {
+        cwd: resolve(repoRoot, "apps/worker"),
+        env: { ...process.env, ...this.buildApiEnv(env), NODE_OPTIONS: "" },
+        stdio: ["ignore", "ignore", "inherit"],
+      },
+    );
+    const ended = new Promise((done) => child.once("exit", done));
+    // The database of the scenario is dropped afterwards, so nothing has to end in good order.
+    this.cleanups.push(async () => {
+      child.kill("SIGKILL");
+      await ended;
+    });
+  }
+
   private dashboardProxy?: HttpServer | undefined;
 
   async closeDashboardProxy(): Promise<void> {
@@ -540,7 +566,16 @@ export class OpenVodWorld extends World {
     const row = await createLibrary(pool, { name, slug: `bdd-${uuidv7()}`, masterKey });
     const { key } = await createApiKey(pool, { libraryId: row.id, name: "bdd", scope: "full" });
     this.library = { row, key };
+    this.libraries.set(name, this.library);
     return this.library;
+  }
+
+  /** The steps after this work in the library with this name, which is made on first use. */
+  async useLibrary(name: string): Promise<TestLibrary> {
+    const library = this.libraries.get(name);
+    if (!library) return this.createLibrary(name);
+    this.library = library;
+    return library;
   }
 
   async requireLibrary(): Promise<TestLibrary> {
@@ -548,7 +583,11 @@ export class OpenVodWorld extends World {
   }
 
   get client(): OpenVodClient {
-    return new OpenVodClient({ baseUrl: this.apiUrl, apiKey: this.library.key });
+    return new OpenVodClient({
+      baseUrl: this.apiUrl,
+      apiKey: this.library.key,
+      fetch: checkedFetch(),
+    });
   }
 
   videoId(name: string): string {

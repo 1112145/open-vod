@@ -1,0 +1,7 @@
+open-vod {{ .Values.image.tag | default .Chart.AppVersion }} is starting.
+
+Dashboard: {{ .Values.urls.dashboard }}
+The first person to open it creates the owner's account.
+
+Watch the pods start:
+  kubectl get pods -n {{ .Release.Namespace }} -l app.kubernetes.io/instance={{ .Release.Name }}

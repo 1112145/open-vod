@@ -3,7 +3,15 @@ import { createCipheriv } from "node:crypto";
 import { mkdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { deriveSegmentIv } from "@open-vod/core";
+import {
+  deriveSegmentIv,
+  PREVIEW_COLUMNS,
+  PREVIEW_INTERVAL_SECONDS,
+  PREVIEW_ROWS,
+  type PreviewLayout,
+  type RenditionName,
+} from "@open-vod/core";
+import { DEFAULT_ENCODER, type Encoder, videoEncoderArgs } from "./encoder.js";
 import { ProcessingError } from "./errors.js";
 
 const execFileAsync = promisify(execFile);
@@ -240,7 +248,7 @@ interface FfprobeStream {
 
 interface FfprobeOutput {
   streams?: FfprobeStream[];
-  format?: { duration?: string };
+  format?: { duration?: string; start_time?: string };
 }
 
 /** Messages FFmpeg prints when the bytes are not a media file it understands. */
@@ -339,6 +347,35 @@ export async function probeMediaFile(input: string, signal?: AbortSignal): Promi
   };
 }
 
+/** The timestamp at which a file starts. Some formats, such as MPEG-TS, do not start at 0. */
+export async function readStartTime(input: string, signal?: AbortSignal): Promise<number> {
+  return Number((await runFfprobe(input, signal)).format?.start_time) || 0;
+}
+
+/** Lists the video packets that are read when one seeks to `from`, up to `to` or the end. */
+export async function readVideoPackets(
+  sourcePath: string,
+  from: number,
+  to: number | null,
+  signal?: AbortSignal,
+): Promise<{ time: number; isKeyframe: boolean }[]> {
+  // FFmpeg 8 finds nothing when the interval has no end.
+  const end = to ?? from + 1_000_000;
+  const { stdout } = await execFileAsync(
+    "ffprobe",
+    [
+      ...["-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time,flags"],
+      ...["-read_intervals", `${from.toFixed(6)}%${end.toFixed(6)}`],
+      ...["-of", "csv=p=0", sourcePath],
+    ],
+    { maxBuffer: 64 * 1024 * 1024, ...(signal ? { signal } : {}) },
+  );
+  return stdout
+    .split("\n")
+    .map((line) => ({ time: Number.parseFloat(line), isKeyframe: line.includes(",K") }))
+    .filter(({ time }) => Number.isFinite(time));
+}
+
 const MAX_FRAME_RATE = 60;
 
 const STANDARD_FRAME_RATES: readonly { value: number; expression: string }[] = [
@@ -373,7 +410,7 @@ export function selectFrameRate(sourceFps: number): { value: number; expression:
 }
 
 interface LadderRung {
-  name: string;
+  name: RenditionName;
   /** Longest and shortest side of the box the picture must fit in, whatever its orientation. */
   longSide: number;
   shortSide: number;
@@ -400,10 +437,15 @@ export interface TranscodeTarget {
 
 const even = (value: number): number => Math.max(2, Math.round(value / 2) * 2);
 
-/** Chooses the renditions of a source: every rung it fills, never larger than the source. */
+/**
+ * Chooses the renditions of a source: every rung it fills, never larger than the source. `chosen`
+ * limits the rungs to those a library wants.
+ */
 export function selectTranscodeLadder(
   source: Pick<ProbeResult, "width" | "height">,
+  chosen: readonly RenditionName[] | null = null,
 ): TranscodeTarget[] {
+  const ladder = DEFAULT_LADDER.filter((rung) => !chosen || chosen.includes(rung.name));
   const long = Math.max(source.width, source.height);
   const short = Math.min(source.width, source.height);
   const isPortrait = source.height > source.width;
@@ -422,10 +464,10 @@ export function selectTranscodeLadder(
   const fitScale = (rung: LadderRung): number =>
     Math.min(rung.longSide / long, rung.shortSide / short);
 
-  const targets = DEFAULT_LADDER.filter((rung) => fitScale(rung) <= 1).map((rung) =>
-    target(rung.name, fitScale(rung), rung.maxrateKbps),
-  );
-  const next = DEFAULT_LADDER[targets.length];
+  const targets = ladder
+    .filter((rung) => fitScale(rung) <= 1)
+    .map((rung) => target(rung.name, fitScale(rung), rung.maxrateKbps));
+  const next = ladder[targets.length];
   const top = targets.at(-1);
   const topScale = top ? Math.max(top.width, top.height) / long : 0;
   if (next && topScale * SOURCE_RUNG_MIN_GAIN < 1) {
@@ -448,11 +490,44 @@ export interface EncodedRenditionFile {
   hasAudio: boolean;
 }
 
+/** Decoded once, scaled for every target. The outputs are called [v0], [v1] and so on. */
+export function scaleFilters(targets: readonly TranscodeTarget[]): string {
+  const splits = targets.map((_, index) => `[s${index}]`).join("");
+  const scales = targets.map(
+    ({ width, height }, index) =>
+      `[s${index}]scale=${width}:${height}:flags=bicubic,setsar=1[v${index}]`,
+  );
+  return `split=${targets.length}${splits};${scales.join(";")}`;
+}
+
+export const audioEncoderArgs: readonly string[] = [
+  ...["-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000"],
+  // Fills gaps in the sound, so it stays in step with the picture.
+  ...["-af", "aresample=async=1:first_pts=0"],
+];
+
+export function toEncodedFiles(
+  targets: readonly TranscodeTarget[],
+  probe: ProbeResult,
+  outputDir: string,
+): EncodedRenditionFile[] {
+  return targets.map(({ name, width, height }) => ({
+    name,
+    filePath: join(outputDir, `${name}.mp4`),
+    width,
+    height,
+    frameRate: selectFrameRate(probe.fps).value,
+    hasAudio: probe.hasAudio,
+  }));
+}
+
 export interface TranscodeParams {
   sourcePath: string;
   outputDir: string;
   probe: ProbeResult;
-  preset?: string | undefined;
+  /** The renditions to make. By default all that fit the source. */
+  ladder?: readonly TranscodeTarget[] | undefined;
+  encoder?: Encoder | undefined;
 }
 
 /** Builds one FFmpeg command that decodes once and encodes every rendition. */
@@ -460,87 +535,23 @@ export function buildTranscodeCommand(params: TranscodeParams): {
   args: string[];
   outputs: EncodedRenditionFile[];
 } {
-  const { sourcePath, outputDir, probe, preset = "veryfast" } = params;
-  const ladder = selectTranscodeLadder(probe);
+  const { sourcePath, outputDir, probe, encoder = DEFAULT_ENCODER } = params;
+  const ladder = params.ladder ?? selectTranscodeLadder(probe);
   const frameRate = selectFrameRate(probe.fps);
-  const gop = Math.max(1, Math.round(frameRate.value * 2));
-
-  const splits = ladder.map((_, index) => `[s${index}]`).join("");
-  const scales = ladder
-    .map(
-      (rung, index) =>
-        `[s${index}]scale=${rung.width}:${rung.height}:flags=bicubic,setsar=1[v${index}]`,
-    )
-    .join(";");
+  const outputs = toEncodedFiles(ladder, probe, outputDir);
   const args = [
-    "-hide_banner",
-    "-nostdin",
-    "-y",
-    "-i",
-    sourcePath,
-    "-filter_complex",
-    `[0:v:0]fps=${frameRate.expression},split=${ladder.length}${splits};${scales}`,
-  ];
-
-  const outputs = ladder.map((rung, index): EncodedRenditionFile => {
-    const filePath = join(outputDir, `${rung.name}.mp4`);
-    args.push(
-      "-map",
-      `[v${index}]`,
-      ...(probe.hasAudio ? ["-map", "0:a:0"] : []),
+    ...["-hide_banner", "-nostdin", "-y", "-i", sourcePath, "-filter_complex"],
+    // From 0, even if the sound starts a moment before the picture.
+    `[0:v:0]fps=${frameRate.expression}:start_time=0,${scaleFilters(ladder)}`,
+    ...ladder.flatMap((target, index) => [
+      ...["-map", `[v${index}]`, ...(probe.hasAudio ? ["-map", "0:a:0"] : [])],
       // Phones store where a video was taken; none of that belongs in the renditions.
-      "-map_metadata",
-      "-1",
-      "-map_chapters",
-      "-1",
-      "-c:v",
-      "libx264",
-      "-preset",
-      preset,
-      "-profile:v",
-      "high",
-      "-pix_fmt",
-      "yuv420p",
-      "-crf",
-      "23",
-      "-maxrate",
-      `${rung.maxrateKbps}k`,
-      "-bufsize",
-      `${rung.bufsizeKbps}k`,
-      "-g",
-      String(gop),
-      "-sc_threshold",
-      "0",
-      "-force_key_frames",
-      "expr:gte(t,n_forced*2)",
-      ...(probe.hasAudio
-        ? [
-            "-c:a",
-            "aac",
-            "-b:a",
-            "128k",
-            "-ac",
-            "2",
-            "-ar",
-            "48000",
-            // Fills gaps in the sound, so it stays in step with the picture.
-            "-af",
-            "aresample=async=1:first_pts=0",
-          ]
-        : []),
-      "-movflags",
-      "+faststart",
-      filePath,
-    );
-    return {
-      name: rung.name,
-      filePath,
-      width: rung.width,
-      height: rung.height,
-      frameRate: frameRate.value,
-      hasAudio: probe.hasAudio,
-    };
-  });
+      ...["-map_metadata", "-1", "-map_chapters", "-1"],
+      ...videoEncoderArgs(encoder, target, { frameRate: frameRate.value }),
+      ...(probe.hasAudio ? audioEncoderArgs : []),
+      ...["-movflags", "+faststart", outputs[index]!.filePath],
+    ]),
+  ];
   return { args, outputs };
 }
 
@@ -784,4 +795,51 @@ export async function extractPosterFrames(params: {
     { signal },
   );
   return { jpegPath, webpPath };
+}
+
+/** Captures one frame every 10 seconds and packs them into sheets. Returns the files in order. */
+export async function extractPreviewSheets(params: {
+  /** A local file or a URL. */
+  input: string;
+  outputDir: string;
+  layout: PreviewLayout;
+  signal?: AbortSignal | undefined;
+}): Promise<string[]> {
+  const { input, outputDir, layout, signal } = params;
+  await mkdir(outputDir, { recursive: true });
+  const filters = [
+    // Every tile shows the last keyframe before its time. Rounding up makes that exact.
+    `fps=1/${PREVIEW_INTERVAL_SECONDS}:start_time=0:round=up`,
+    // Rounding can also give one frame too few or too many at the end.
+    "tpad=stop_mode=clone:stop=2",
+    `trim=end_frame=${layout.tiles}`,
+    `scale=${layout.tileWidth}:${layout.tileHeight}:flags=area`,
+    "setsar=1",
+    `tile=${PREVIEW_COLUMNS}x${PREVIEW_ROWS}`,
+  ];
+  await runFfmpegWithProgress(
+    [
+      "-hide_banner",
+      "-nostdin",
+      "-y",
+      // Renditions have a keyframe every two seconds; decoding only those is many times faster.
+      "-skip_frame",
+      "nokey",
+      "-i",
+      input,
+      "-map",
+      "0:v:0",
+      "-vf",
+      filters.join(","),
+      "-fps_mode",
+      "passthrough",
+      "-q:v",
+      "5",
+      join(outputDir, "%03d.jpg"),
+    ],
+    { signal },
+  );
+  return Array.from({ length: layout.sheets }, (_, index) =>
+    join(outputDir, `${String(index + 1).padStart(3, "0")}.jpg`),
+  );
 }

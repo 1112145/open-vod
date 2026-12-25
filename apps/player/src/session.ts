@@ -1,3 +1,7 @@
+import type { CaptionSource } from "./captions.js";
+import type { Chapter } from "./chapters.js";
+import type { PlayerTheme } from "./theme.js";
+
 /** What the page was asked to show, read from its address. */
 export interface EmbedRequest {
   library: string;
@@ -23,13 +27,25 @@ export function readEmbedRequest(location: Pick<Location, "pathname" | "search">
 export interface PlaySession {
   sessionToken: string;
   manifestUrl: string;
+  /** The signature in the query of every segment, or null when the CDN asks for none. */
+  segmentQuery: string | null;
+  /** Unwraps the keys in strict mode. */
+  keySecret: string | null;
+  /** WebVTT that maps times to small pictures, or null while there are none. */
+  previewsUrl: string | null;
+  captions: CaptionSource[];
   expiresAt: string;
   viewerId: string;
   watermark: string | null;
+  /** How often to report that the player is still open, or null when nobody counts. */
+  heartbeatSeconds: number | null;
+  /** The look that the owner of the library chose. */
+  theme: PlayerTheme;
   video: {
     id: string;
     title: string;
     durationSeconds: number | null;
+    chapters: Chapter[];
     posterUrl: { webp: string; jpeg: string } | null;
   };
 }
@@ -78,11 +94,42 @@ export function refreshPlaySession(
   apiUrl: string,
   session: PlaySession,
   token: string,
-): Promise<{ expiresAt: string }> {
+): Promise<Pick<PlaySession, "expiresAt" | "segmentQuery">> {
   return post(`${apiUrl}/play/sessions/refresh`, {
     sessionToken: session.sessionToken,
     video: session.video.id,
     token,
+  });
+}
+
+/**
+ * Tells the server that the player is still open, and when it closes, so that a library can limit
+ * how many places one viewer watches in. `onRefused` gets the reason once the session has to stop.
+ */
+export function reportPresence(
+  apiUrl: string,
+  session: PlaySession,
+  onRefused: (code: string) => void,
+): void {
+  if (!session.heartbeatSeconds) return;
+  const { sessionToken, video } = session;
+  const report = async (): Promise<void> => {
+    try {
+      await post(`${apiUrl}/play/sessions/heartbeat`, { sessionToken, video: video.id });
+    } catch (error) {
+      const code = error instanceof PlayError ? error.code : "";
+      if (code !== "too_many_sessions" && code !== "session_revoked") return;
+      window.clearInterval(timer);
+      onRefused(code);
+    }
+  };
+  const timer = window.setInterval(() => void report(), session.heartbeatSeconds * 1000);
+  window.addEventListener("pagehide", () => {
+    navigator.sendBeacon(`${apiUrl}/play/sessions/end`, JSON.stringify({ sessionToken }));
+  });
+  // The browser can bring the page back as it was.
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) void report();
   });
 }
 
@@ -95,7 +142,7 @@ export function refreshDelay(expiresAt: number, now: number): number {
   return Math.max(0, remaining - Math.min(MAX_LEAD_MS, remaining / 2));
 }
 
-/** Asks for tokens in time and keeps the session alive until `stop` is called. */
+/** Asks for tokens in time and keeps the session, which it updates, alive. */
 export function keepSessionAlive(params: {
   apiUrl: string;
   session: PlaySession;
@@ -112,8 +159,8 @@ export function keepSessionAlive(params: {
     window.clearTimeout(timer);
     let delay = RETRY_MS;
     try {
-      const { expiresAt } = await refreshPlaySession(apiUrl, session, await requestToken());
-      const expiry = Date.parse(expiresAt);
+      Object.assign(session, await refreshPlaySession(apiUrl, session, await requestToken()));
+      const expiry = Date.parse(session.expiresAt);
       // A host page that answers with the old token would otherwise be asked without pause.
       delay = Math.max(RETRY_MS, refreshDelay(expiry, Date.now()));
       onRefreshed();

@@ -48,6 +48,14 @@ Feature: Users and roles
     Given "editor@example.com" is an editor of library "Training" only
     When they open the dashboard
     Then they only see library "Training"
+    And the API hides library "Default" from them
+
+  @v0.2
+  Scenario: Someone can have a different role in each library
+    Given "editor@example.com" is an owner of library "Training" and an editor of library "Default"
+    Then they can change the settings of library "Training"
+    But not those of library "Default"
+    And they cannot manage users
 
   @v0.2
   Scenario: Library roles can come from provider groups

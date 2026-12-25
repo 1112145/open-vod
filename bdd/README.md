@@ -1,13 +1,13 @@
 # Behaviour specifications
 
-These Gherkin features describe what open-vod must do. They are written before the code and are the acceptance criteria of each milestone. Every scenario tagged `@v0.1` runs as a test.
+These Gherkin features describe what open-vod must do. They are written before the code and are the acceptance criteria of each milestone. Every scenario runs as a test, except those tagged `@planned`.
 
 ## Layout
 
 ```
 features/
   upload/       direct multipart upload, bulk import
-  library/      videos, collections, status lifecycle
+  library/      libraries, videos, collections, status lifecycle
   processing/   probe, transcode, package, images, jobs
   protection/   playback sessions, playlists, key server, allowlist, watermark, strict mode
   playback/     embed, player controls, player events, compatibility
@@ -23,6 +23,7 @@ features/
 | Tag | Meaning |
 | --- | --- |
 | `@v0.1`, `@v0.2` | Milestone that must make the scenario pass |
+| `@planned` | Not built yet, so it is never run. The pull request that builds it removes this tag |
 | `@upload`, `@library`, `@processing`, `@security`, `@playback`, `@delivery`, `@api`, `@auth`, `@dashboard`, `@ops` | Area |
 | `@e2e` | Needs a real browser |
 | `@compat` | Runs on the device matrix before each release |
@@ -56,15 +57,23 @@ A tag on a feature applies to all of its scenarios. Features that mix milestones
 
 ```sh
 pnpm --filter @open-vod/bdd run install:browsers   # once
-pnpm test:bdd:stack -- --tags "@v0.1"              # starts the stack, tests, removes it
+pnpm test:bdd:stack                                # starts the stack, tests, removes it
 ```
 
 You also need Docker and FFmpeg. The whole run takes about 20 minutes on two cores. To work on a few scenarios, keep the stack:
 
 ```sh
 BDD_KEEP_STACK=1 pnpm test:bdd:stack
-pnpm test:bdd -- --tags "@v0.1" features/playback/embed.feature
+pnpm test:bdd -- features/playback/embed.feature
 docker compose -p open-vod-bdd down -v             # when you are done
+```
+
+The scenarios for [Kubernetes](features/operations/kubernetes.feature) need Helm, and a cluster next to that stack:
+
+```sh
+sh bdd/kubernetes/start.sh
+BDD_KUBERNETES=1 pnpm test:bdd -- features/operations/kubernetes.feature
+docker rm -fv open-vod-k3s
 ```
 
 If a page now and then stops loading with `ERR_NETWORK_CHANGED`, look for another container on your computer that keeps restarting. Chromium drops its requests whenever a network interface comes or goes.

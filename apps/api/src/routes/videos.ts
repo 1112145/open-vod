@@ -1,35 +1,49 @@
 import {
-  assertVideoIdle,
+  announceVideoEvent,
+  findCaptions,
   isUniqueViolation,
   JOB_PRIORITIES,
+  languageName,
   lockVideo,
-  planParts,
+  normalizeLanguage,
+  OutboundError,
+  parseOutboundUrl,
+  readDailyStats,
   repackageVideo,
   retryProcessing,
   signEmbedToken,
+  startVersionFromUrl,
+  sumStats,
+  toWebVtt,
   unwrapEmbedSecrets,
   type UploadRow,
   uuidv7,
-  VideoStatusSchema,
   withTransaction,
 } from "@open-vod/core";
-import { Hono } from "hono";
-import { z } from "zod";
+import { type Context, Hono } from "hono";
+import { readPeriod } from "../analytics.js";
+import { auditRequest } from "../audit.js";
+import * as contract from "../contract/schemas.js";
 import { ApiError, notFound, readBody, readIdParam, readQuery } from "../http.js";
 import { createPlaybackSession, playbackSessionResource } from "../playback.js";
-import { requireCan, requireLibrary, requireUser } from "../principal.js";
+import { requireLibrary, requirePrincipal, requireUser } from "../principal.js";
 import { embedUrl, uploadResource, videoResource } from "../resources.js";
 import type { ApiHonoEnv, ApiServices } from "../services.js";
+import { openUpload } from "../uploads.js";
 import { findVideo, findVideos } from "../videos.js";
 
 const PREVIEW_TTL_SECONDS = 3600;
 
-const TitleSchema = z.string().trim().min(1).max(500);
-const ExternalIdSchema = z.string().trim().min(1).max(255);
-const MetadataSchema = z.record(z.string().max(100), z.unknown()).refine(
-  (value) => JSON.stringify(value).length <= 16_384,
-  "must be at most 16 KiB of JSON",
-);
+function readLanguageParam(c: Context<ApiHonoEnv>): string {
+  const language = normalizeLanguage(c.req.param("language") ?? "");
+  if (!language) {
+    throw new ApiError(400, "invalid_request", 'language: must be a tag such as "en" or "pt-BR"');
+  }
+  return language;
+}
+
+const captionsNotFound = (): ApiError =>
+  new ApiError(404, "captions_not_found", "This video has no captions in this language");
 
 /** Explains constraint failures of the videos table in terms of the request. */
 function explainVideoError(error: unknown): never {
@@ -57,18 +71,8 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   };
 
   routes.get("/", async (c) => {
-    const library = await requireLibrary(pool, requireCan(c, "read", "video"));
-    const query = readQuery(
-      c,
-      z.object({
-        status: VideoStatusSchema.exclude(["deleted"]).optional(),
-        q: z.string().max(200).optional(),
-        collectionId: z.union([z.uuid(), z.literal("none")]).optional(),
-        externalId: ExternalIdSchema.optional(),
-        limit: z.coerce.number().int().min(1).max(100).default(50),
-        cursor: z.uuid().optional(),
-      }),
-    );
+    const library = await requireLibrary(c, pool, "read", "video");
+    const query = readQuery(c, contract.VideoFilter);
     const videos = await findVideos(pool, {
       libraryId: library.id,
       status: query.status,
@@ -86,21 +90,13 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   });
 
   routes.post("/", async (c) => {
-    const library = await requireLibrary(pool, requireCan(c, "create", "video"));
-    const body = await readBody(
-      c,
-      z.object({
-        title: TitleSchema,
-        collectionId: z.uuid().nullish(),
-        externalId: ExternalIdSchema.nullish(),
-        metadata: MetadataSchema.optional(),
-      }),
-    );
+    const library = await requireLibrary(c, pool, "create", "video");
+    const body = await readBody(c, contract.NewVideo);
     const id = uuidv7();
-    await pool
-      .query(
-        `INSERT INTO videos (id, library_id, title, collection_id, external_id, metadata)
-         VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
+    await withTransaction(pool, async (tx) => {
+      await tx.query(
+        `INSERT INTO videos (id, library_id, title, collection_id, external_id, metadata, chapters)
+         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb)`,
         [
           id,
           library.id,
@@ -108,36 +104,31 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
           body.collectionId ?? null,
           body.externalId ?? null,
           JSON.stringify(body.metadata ?? {}),
+          JSON.stringify(body.chapters ?? []),
         ],
-      )
-      .catch(explainVideoError);
+      );
+      await announceVideoEvent(tx, boss, "video.created", { videoId: id });
+    }).catch(explainVideoError);
     return c.json({ video: await readVideo(library.id, id) }, 201);
   });
 
   routes.get("/:id", async (c) => {
-    const library = await requireLibrary(pool, requireCan(c, "read", "video"));
+    const library = await requireLibrary(c, pool, "read", "video");
     return c.json({ video: await readVideo(library.id, readIdParam(c, "video")) });
   });
 
   routes.patch("/:id", async (c) => {
-    const library = await requireLibrary(pool, requireCan(c, "update", "video"));
+    const library = await requireLibrary(c, pool, "update", "video");
     const id = readIdParam(c, "video");
-    const body = await readBody(
-      c,
-      z.object({
-        title: TitleSchema.optional(),
-        collectionId: z.uuid().nullable().optional(),
-        externalId: ExternalIdSchema.nullable().optional(),
-        metadata: MetadataSchema.optional(),
-      }),
-    );
+    const body = await readBody(c, contract.VideoChanges);
     const res = await pool
       .query(
         `UPDATE videos SET
            title = COALESCE($3, title),
            collection_id = CASE WHEN $4 THEN $5::uuid ELSE collection_id END,
            external_id = CASE WHEN $6 THEN $7::text ELSE external_id END,
-           metadata = COALESCE($8::jsonb, metadata)
+           metadata = COALESCE($8::jsonb, metadata),
+           chapters = COALESCE($9::jsonb, chapters)
          WHERE id = $1 AND library_id = $2 AND deleted_at IS NULL`,
         [
           id,
@@ -148,6 +139,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
           body.externalId !== undefined,
           body.externalId ?? null,
           body.metadata ? JSON.stringify(body.metadata) : null,
+          body.chapters ? JSON.stringify(body.chapters) : null,
         ],
       )
       .catch(explainVideoError);
@@ -158,7 +150,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
   // Hides the video at once. Its files stay for a while, so a mistake can be undone by an
   // operator; the maintenance job removes them after DELETED_VIDEO_RETENTION.
   routes.delete("/:id", async (c) => {
-    const library = await requireLibrary(pool, requireCan(c, "delete", "video"));
+    const library = await requireLibrary(c, pool, "delete", "video");
     const id = readIdParam(c, "video");
     const openUpload = await withTransaction(pool, async (tx) => {
       const video = await lockVideo(tx, id, library.id);
@@ -177,6 +169,12 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
          RETURNING *`,
         [id],
       );
+      await announceVideoEvent(tx, boss, "video.deleted", { videoId: id });
+      await auditRequest(services, c, tx, {
+        action: "video_deleted",
+        library,
+        target: { id, name: video.title },
+      });
       return upload.rows[0];
     });
     if (openUpload) {
@@ -187,83 +185,98 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
           console.warn("Could not abort the upload of a deleted video:", error);
         });
     }
-    return c.json({ id, status: "deleted" });
+    return c.body(null, 204);
+  });
+
+  routes.get("/:id/captions/:language", async (c) => {
+    const library = await requireLibrary(c, pool, "read", "video");
+    const video = await findVideo(pool, library.id, readIdParam(c, "video"));
+    if (!video) throw notFound("video");
+    const captions = await findCaptions(pool, video.id, readLanguageParam(c));
+    if (!captions) throw captionsNotFound();
+    return c.json({ captions });
+  });
+
+  routes.put("/:id/captions/:language", async (c) => {
+    const library = await requireLibrary(c, pool, "update", "video");
+    const id = readIdParam(c, "video");
+    const language = readLanguageParam(c);
+    const body = await readBody(c, contract.NewCaptions);
+    const content = toWebVtt(body.content);
+    if (!content) {
+      throw new ApiError(
+        400,
+        "invalid_captions",
+        "This is not a WebVTT or SubRip file, or it has no captions in it",
+      );
+    }
+    const label = body.label ?? languageName(language);
+    const res = await pool.query(
+      `INSERT INTO video_captions (video_id, language, label, content)
+       SELECT id, $3, $4, $5 FROM videos
+       WHERE id = $1 AND library_id = $2 AND deleted_at IS NULL
+       ON CONFLICT (video_id, language) DO UPDATE
+         SET label = EXCLUDED.label, content = EXCLUDED.content, updated_at = now()`,
+      [id, library.id, language, label, content],
+    );
+    if (res.rowCount === 0) throw notFound("video");
+    return c.json({ captions: { language, label } });
+  });
+
+  routes.delete("/:id/captions/:language", async (c) => {
+    const library = await requireLibrary(c, pool, "update", "video");
+    const video = await findVideo(pool, library.id, readIdParam(c, "video"));
+    if (!video) throw notFound("video");
+    const res = await pool.query(
+      "DELETE FROM video_captions WHERE video_id = $1 AND language = $2",
+      [video.id, readLanguageParam(c)],
+    );
+    if (res.rowCount === 0) throw captionsNotFound();
+    return c.body(null, 204);
   });
 
   routes.post("/:id/uploads", async (c) => {
-    const library = await requireLibrary(pool, requireCan(c, "create", "upload"));
+    const library = await requireLibrary(c, pool, "create", "upload");
     const videoId = readIdParam(c, "video");
-    const body = await readBody(
-      c,
-      z.object({
-        filename: z.string().trim().min(1).max(500),
-        fileSize: z.number().int().positive(),
-        contentType: z.string().trim().max(200).optional(),
-      }),
-    );
-    if (body.fileSize > env.MAX_UPLOAD_SIZE) {
-      throw new ApiError(
-        413,
-        "file_too_large",
-        `The file is larger than the limit of ${env.MAX_UPLOAD_SIZE} bytes`,
-      );
-    }
-
-    const upload = await withTransaction(pool, async (tx) => {
-      const video = await lockVideo(tx, videoId, library.id);
-      if (!video) throw notFound("video");
-      await assertVideoIdle(tx, video);
-
-      const uploadId = uuidv7();
-      const objectKey = `sources/${videoId}/${uploadId}`;
-      const contentType = body.contentType || "application/octet-stream";
-      const { partSizeBytes, partCount } = planParts(body.fileSize);
-      const multipart = await storage.createMultipartUpload("private", objectKey, { contentType });
-      const res = await tx.query<UploadRow>(
-        `INSERT INTO uploads (id, library_id, video_id, s3_upload_id, object_key, filename,
-           content_type, file_size_bytes, part_size_bytes, part_count)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-         RETURNING *`,
-        [
-          uploadId,
-          library.id,
-          videoId,
-          multipart.uploadId,
-          objectKey,
-          body.filename,
-          contentType,
-          body.fileSize,
-          partSizeBytes,
-          partCount,
-        ],
-      );
-      await tx.query(
-        `UPDATE videos SET
-           status = CASE WHEN current_version_id IS NULL THEN 'uploading' ELSE status END,
-           progress = CASE WHEN current_version_id IS NULL THEN 0 ELSE progress END,
-           error_code = NULL,
-           error_message = NULL
-         WHERE id = $1`,
-        [videoId],
-      );
-      return res.rows[0]!;
-    });
+    const body = await readBody(c, contract.NewUpload);
+    const upload = await openUpload(services, library, videoId, body);
     return c.json({ upload: uploadResource(upload, []) }, 201);
   });
 
+  routes.post("/:id/import", async (c) => {
+    const library = await requireLibrary(c, pool, "create", "upload");
+    const id = readIdParam(c, "video");
+    const body = await readBody(c, contract.VideoImport);
+    let url: string;
+    try {
+      url = parseOutboundUrl(body.url).href;
+    } catch (error) {
+      if (error instanceof OutboundError) throw new ApiError(400, error.code, error.message);
+      throw error;
+    }
+    const isPerson = requirePrincipal(c).type === "user";
+    const priority = JOB_PRIORITIES[body.priority ?? (isPerson ? "interactive" : "normal")];
+    await withTransaction(pool, async (tx) => {
+      const video = await lockVideo(tx, id, library.id);
+      if (!video) throw notFound("video");
+      await startVersionFromUrl(tx, boss, { video, url, priority });
+    });
+    return c.json({ video: await readVideo(library.id, id) }, 202);
+  });
+
   routes.post("/:id/retry", async (c) => {
-    const library = await requireLibrary(pool, requireCan(c, "update", "video"));
+    const library = await requireLibrary(c, pool, "update", "video");
     const id = readIdParam(c, "video");
     await withTransaction(pool, async (tx) => {
       const video = await lockVideo(tx, id, library.id);
       if (!video) throw notFound("video");
       await retryProcessing(tx, boss, video, JOB_PRIORITIES.interactive);
     });
-    return c.json({ video: await readVideo(library.id, id) });
+    return c.json({ video: await readVideo(library.id, id) }, 202);
   });
 
   routes.post("/:id/repackage", async (c) => {
-    const library = await requireLibrary(pool, requireCan(c, "update", "video"));
+    const library = await requireLibrary(c, pool, "update", "video");
     const id = readIdParam(c, "video");
     await withTransaction(pool, async (tx) => {
       const video = await lockVideo(tx, id, library.id);
@@ -275,16 +288,9 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
 
   // For native apps: their own server creates the session and hands the manifest URL to the app.
   routes.post("/:id/playback-sessions", async (c) => {
-    const library = await requireLibrary(pool, requireCan(c, "create", "playback_session"));
+    const library = await requireLibrary(c, pool, "create", "playback_session");
     const id = readIdParam(c, "video");
-    const body = await readBody(
-      c,
-      z.object({
-        viewerId: z.string().trim().min(1).max(255),
-        watermark: z.string().max(200).optional(),
-        expiresIn: z.number().int().positive().optional(),
-      }),
-    );
+    const body = await readBody(c, contract.NewPlaybackSession);
     const ttlSeconds = Math.min(body.expiresIn ?? 3600, env.PLAYBACK_SESSION_MAX_TTL);
     const session = await createPlaybackSession(services, {
       library,
@@ -293,16 +299,27 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
       watermark: body.watermark ?? null,
       expiresAt: new Date(Date.now() + ttlSeconds * 1000),
       origin: null,
+      heartbeat: false,
+      isPreview: false,
       ipAddress: null,
       userAgent: null,
     });
     return c.json({ session: playbackSessionResource(session, env) }, 201);
   });
 
+  routes.get("/:id/analytics", async (c) => {
+    const library = await requireLibrary(c, pool, "read", "video");
+    const video = await findVideo(pool, library.id, readIdParam(c, "video"));
+    if (!video) throw notFound("video");
+    const period = readPeriod(readQuery(c, contract.AnalyticsFilter));
+    const days = await readDailyStats(pool, { ...period, libraryId: library.id, videoId: video.id });
+    return c.json({ analytics: { ...period, totals: sumStats(days), days } });
+  });
+
   // A short-lived embed URL for the dashboard's own preview, watermarked with who is looking.
   routes.post("/:id/preview", async (c) => {
     const principal = requireUser(c);
-    const library = await requireLibrary(pool, requireCan(c, "read", "video"));
+    const library = await requireLibrary(c, pool, "read", "video");
     const video = await findVideo(pool, library.id, readIdParam(c, "video"));
     if (!video) throw notFound("video");
     const secret = unwrapEmbedSecrets(library, masterKey).at(-1);

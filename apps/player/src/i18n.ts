@@ -9,6 +9,8 @@ const en = {
   normalSpeed: "Normal",
   quality: "Quality",
   auto: "Auto",
+  captions: "Captions",
+  captionsOff: "Off",
   fullscreen: "Full screen",
   exitFullscreen: "Exit full screen",
   pictureInPicture: "Picture in picture",
@@ -19,8 +21,11 @@ const en = {
   notAllowed: "This link does not give access to the video. Reload the page and try again.",
   expired: "Your access has expired. Reload the page to continue.",
   revoked: "Your access to this video has ended.",
+  tooManySessions: "You are already watching in other places. Close one of them and try again.",
   unavailable: "The video cannot be loaded right now. Check your connection and try again.",
   unsupported: "This browser cannot play this video. Please use a newer browser.",
+  unsupportedProtected:
+    "This device cannot play protected video. An iPhone or iPad needs iOS 17.1 or newer; you can also watch on a computer.",
 };
 export type Messages = typeof en;
 
@@ -35,6 +40,8 @@ const vi: Messages = {
   normalSpeed: "Bình thường",
   quality: "Chất lượng",
   auto: "Tự động",
+  captions: "Phụ đề",
+  captionsOff: "Tắt",
   fullscreen: "Toàn màn hình",
   exitFullscreen: "Thoát toàn màn hình",
   pictureInPicture: "Hình trong hình",
@@ -45,8 +52,11 @@ const vi: Messages = {
   notAllowed: "Liên kết này không có quyền xem video. Hãy tải lại trang và thử lại.",
   expired: "Quyền xem đã hết hạn. Hãy tải lại trang để xem tiếp.",
   revoked: "Quyền xem video này của bạn đã kết thúc.",
+  tooManySessions: "Bạn đang xem ở nơi khác. Hãy đóng bớt một nơi rồi thử lại.",
   unavailable: "Hiện không tải được video. Hãy kiểm tra kết nối mạng rồi thử lại.",
   unsupported: "Trình duyệt này không phát được video. Hãy dùng trình duyệt mới hơn.",
+  unsupportedProtected:
+    "Thiết bị này không phát được video được bảo vệ. iPhone và iPad cần iOS 17.1 trở lên; bạn cũng có thể xem trên máy tính.",
 };
 
 const LANGUAGES: Record<string, Messages> = { en, vi };

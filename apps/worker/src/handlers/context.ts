@@ -1,11 +1,12 @@
-import type { AppEnv, JobQueueName, JobSender, ObjectStorage } from "@open-vod/core";
+import type { AppEnv, JobQueueName, ObjectStorage } from "@open-vod/core";
+import type { Pool } from "pg";
 import type { JobWithMetadata } from "pg-boss";
 import type { JobRepository } from "../repository.js";
 import type { ObjectStore } from "../storage.js";
 
 export interface HandlerContext {
   env: AppEnv;
-  boss: JobSender;
+  pool: Pool;
   repo: JobRepository;
   /** The shared storage driver, for signed URLs and multipart uploads. */
   storage: ObjectStorage;

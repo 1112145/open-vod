@@ -1,18 +1,25 @@
-import type {
-  ApiKeyRow,
-  AppEnv,
-  CdnClient,
-  CollectionRow,
-  InvitationRow,
-  LibraryRow,
-  UploadedPart,
-  UploadRow,
-  UserRow,
-  VideoRow,
-  VideoVersionRow,
+import {
+  type ApiKeyRow,
+  type AppEnv,
+  type AuditLogRow,
+  type CdnClient,
+  type CollectionRow,
+  type InvitationRow,
+  type LibraryRoleRow,
+  type LibraryRow,
+  type Role,
+  RenditionNameSchema,
+  type UploadedPart,
+  type UploadRow,
+  type UserRow,
+  type VideoRow,
+  type VideoVersionRow,
+  type WebhookDeliveryRow,
 } from "@open-vod/core";
 import type {
   ApiKey,
+  AuditEntry,
+  CaptionTrack,
   Collection,
   Invitation,
   Library,
@@ -20,20 +27,35 @@ import type {
   Upload,
   User,
   Video,
+  WebhookDelivery,
 } from "@open-vod/sdk";
 
 // The return types come from the SDK, so the client and the server cannot drift apart.
 
 const iso = (date: Date | null): string | null => date?.toISOString() ?? null;
 
-export function userResource(user: UserRow): User {
+/** For the audit log, such as "member (training: editor)". */
+export function describeAccess(role: Role, libraryRoles: User["libraryRoles"]): string {
+  const extra = Object.entries(libraryRoles)
+    .map(([slug, libraryRole]) => `${slug}: ${libraryRole}`)
+    .sort();
+  return extra.length > 0 ? `${role} (${extra.join(", ")})` : role;
+}
+
+export function libraryRolesResource(roles: readonly LibraryRoleRow[]): User["libraryRoles"] {
+  return Object.fromEntries(roles.map(({ library_slug, role }) => [library_slug, role]));
+}
+
+export function userResource(user: UserRow, libraryRoles: readonly LibraryRoleRow[]): User {
   return {
     id: user.id,
     email: user.email,
     name: user.name,
     role: user.role,
+    libraryRoles: libraryRolesResource(libraryRoles),
     roleManagedBy: user.role_managed_by,
     hasPassword: user.password_hash !== null,
+    twoFactorEnabled: user.totp_enabled,
     lastSignInAt: iso(user.last_sign_in_at),
     createdAt: user.created_at.toISOString(),
   };
@@ -62,13 +84,51 @@ export function apiKeyResource(key: ApiKeyRow): ApiKey {
   };
 }
 
-export function libraryResource(library: LibraryRow): Library {
+export function auditEntryResource(entry: AuditLogRow): AuditEntry {
+  return {
+    id: entry.id,
+    actor: { type: entry.actor_type, id: entry.actor_id, name: entry.actor_name },
+    action: entry.action,
+    library: entry.library_id ? { id: entry.library_id, name: entry.library_name ?? "" } : null,
+    target:
+      entry.target_name !== null ? { id: entry.target_id, name: entry.target_name } : null,
+    details: entry.details,
+    ipAddress: entry.ip_address,
+    createdAt: entry.created_at.toISOString(),
+  };
+}
+
+export function webhookDeliveryResource(delivery: WebhookDeliveryRow): WebhookDelivery {
+  return {
+    id: delivery.webhook_id,
+    event: delivery.event,
+    videoId: delivery.video_id,
+    status: delivery.status,
+    attempts: delivery.attempt_count,
+    lastStatusCode: delivery.last_status_code,
+    lastError: delivery.last_error,
+    createdAt: delivery.created_at.toISOString(),
+    lastAttemptAt: delivery.last_attempt_at?.toISOString() ?? null,
+  };
+}
+
+export function logoUrl(env: AppEnv, library: LibraryRow): string | null {
+  const version = library.player_theme.logoVersion;
+  return version ? `${env.PUBLIC_API_URL}/logos/${library.id}/${version}` : null;
+}
+
+export function libraryResource(library: LibraryRow, env: AppEnv): Library {
   return {
     id: library.id,
     name: library.name,
     slug: library.slug,
     allowedOrigins: library.allowed_origins,
     watermarkEnabled: library.watermark_enabled,
+    strictMode: library.strict_mode,
+    maxConcurrentSessions: library.max_concurrent_sessions,
+    renditions: library.encoding_ladder ?? [...RenditionNameSchema.options],
+    accentColor: library.player_theme.accentColor ?? null,
+    logoUrl: logoUrl(env, library),
     createdAt: library.created_at.toISOString(),
     updatedAt: library.updated_at.toISOString(),
   };
@@ -122,6 +182,7 @@ export interface VideoRowWithRelations extends VideoRow {
   current_version: VideoVersionRow | null;
   latest_version: VideoVersionRow | null;
   open_upload: UploadRow | null;
+  captions: CaptionTrack[];
 }
 
 export function embedUrl(env: AppEnv, librarySlug: string, videoId: string): string {
@@ -162,6 +223,8 @@ export function videoResource(
     collectionId: video.collection_id,
     externalId: video.external_id,
     metadata: video.metadata,
+    chapters: video.chapters,
+    captions: video.captions,
     durationSeconds: video.duration_seconds,
     width: video.width,
     height: video.height,

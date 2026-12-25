@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { Given, Then, When } from "@cucumber/cucumber";
 import { createApiKey, sha256Hex } from "@open-vod/core";
 import { OpenVodClient, type PlaybackSession } from "@open-vod/sdk";
-import { signInAs } from "../../support/accounts.js";
+import { clientFor, signInAs } from "../../support/accounts.js";
 import { createReadyVideo } from "../../support/videos.js";
 import type { OpenVodWorld } from "../world.js";
 
@@ -12,15 +12,16 @@ interface KeysWorld extends OpenVodWorld {
   owner: OpenVodClient;
 }
 
-const clientOf = (world: KeysWorld): OpenVodClient =>
-  new OpenVodClient({ baseUrl: world.apiUrl, apiKey: world.otherKey });
+const clientOf = (world: KeysWorld, library?: string): OpenVodClient =>
+  new OpenVodClient({ baseUrl: world.apiUrl, apiKey: world.otherKey, library });
 
 When(
   "an admin creates an API key named {string} for library {string}",
   async function (this: KeysWorld, name: string, library: string) {
-    this.owner = await signInAs(this, `owner-${Date.now()}@example.com`, "owner");
-    // v0.1 has one library per instance, which is the one owners work in.
-    await this.owner.library.update({ name: library });
+    const email = `owner-${Date.now()}@example.com`;
+    await signInAs(this, email, "owner");
+    const { row } = await this.useLibrary(library);
+    this.owner = clientFor(this, this.sessions.get(email)!, row.slug);
     this.created = await this.owner.apiKeys.create({ name, scope: "full" });
   },
 );
@@ -38,10 +39,14 @@ Then("only a hash of the key is stored", async function (this: KeysWorld) {
   assert.ok(!JSON.stringify(res.rows[0]).includes(this.created.key));
 });
 
+Given("an API key of library {string}", async function (this: KeysWorld, library: string) {
+  this.otherKey = (await this.useLibrary(library)).key;
+});
+
 Given(
   "an API key of library {string} with the scope {string}",
   async function (this: KeysWorld, library: string, scope: "playback") {
-    const { row } = await this.createLibrary(library);
+    const { row } = await this.useLibrary(library);
     this.otherKey = (
       await createApiKey(this.getPool(), { libraryId: row.id, name: "limited", scope })
     ).key;
@@ -73,4 +78,13 @@ Given("an API key that was revoked", async function (this: KeysWorld) {
 
 When("I list videos with that key", async function (this: KeysWorld) {
   await this.attempt(() => clientOf(this).videos.list());
+});
+
+When("I request video {string} with that key", async function (this: KeysWorld, name: string) {
+  await this.attempt(() => clientOf(this).videos.get(this.videoId(name)));
+});
+
+When("I ask for library {string} with that key", async function (this: KeysWorld, name: string) {
+  const { row } = await this.useLibrary(name);
+  await this.attempt(() => clientOf(this, row.slug).library.get());
 });

@@ -1,6 +1,6 @@
 {
   "name": "@open-vod/bdd",
-  "version": "0.1.0",
+  "version": "1.0.0-rc.1",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -19,12 +19,15 @@
     "@cucumber/messages": "^34.2.1",
     "@open-vod/core": "workspace:*",
     "@open-vod/sdk": "workspace:*",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
     "jose": "^6.3.1",
     "pg": "^8.23.1",
     "pg-boss": "^12.40.0",
     "playwright": "^1.65.1"
   },
   "devDependencies": {
-    "@types/pg": "^8.23.1"
+    "@types/pg": "^8.23.1",
+    "tus-js-client": "4.3.1"
   }
 }

@@ -1,3 +1,4 @@
+import { type CdnSigningOptions, createFolderSigner } from "./cdn-signing.js";
 import type { AppEnv } from "./env.js";
 import type { CdnDriver } from "./schemas.js";
 
@@ -12,18 +13,16 @@ const R2_ENDPOINT_SUFFIX = ".r2.cloudflarestorage.com";
 const DNS_LABEL_RE = /^[a-z0-9-]+$/i;
 const ABSOLUTE_SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//;
 
-export interface CdnPlaybackSessionContext {
-  sessionId?: string | undefined;
-  expiresAt?: Date | undefined;
-}
-
 export interface CdnClient {
   readonly driver: CdnDriver;
   readonly baseUrl: string;
   /** Resolves a media object key (segment, poster, sprite) to a delivery URL. */
-  resolveUrl(objectKey: string, session?: CdnPlaybackSessionContext): string;
-  /** Resolves an HLS segment object key to a delivery URL for a playback session. */
-  resolveSegmentUrl(objectKey: string, session?: CdnPlaybackSessionContext): string;
+  resolveUrl(objectKey: string): string;
+  /**
+   * The query that opens every file below a prefix until the given time, or null when the CDN
+   * serves segments to anybody. One signature for a whole version lets the player replace it.
+   */
+  signPrefix(objectPrefix: string, expiresAt: Date): string | null;
 }
 
 export interface CdnClientOptions {
@@ -32,6 +31,7 @@ export interface CdnClientOptions {
   s3Endpoint?: string | undefined;
   s3BucketMedia?: string | undefined;
   s3ForcePathStyle?: boolean | undefined;
+  signing?: CdnSigningOptions | undefined;
 }
 
 export interface CloudflareCacheRuleSpec {
@@ -49,7 +49,8 @@ export interface RenderMediaPlaylistOptions {
   mediaPrefix?: string | undefined;
   cdn: CdnClient;
   resolveKeyUri: (keyId: string) => string;
-  session?: CdnPlaybackSessionContext | undefined;
+  /** From `signPrefix`: added to every segment URL. */
+  segmentQuery?: string | null | undefined;
 }
 
 /** Checks whether a string is a clean HTTP(S) base URL without query params or hash fragments. */
@@ -169,9 +170,9 @@ function resolveConfiguredBaseUrl(options: CdnClientOptions): string {
     return normalizeBaseUrl(trimmedBase);
   }
 
-  if (options.driver === "generic") {
+  if (options.driver !== "none") {
     if (!trimmedBase) {
-      throw new Error("CDN_BASE_URL is required when CDN_DRIVER is \"generic\"");
+      throw new Error(`CDN_BASE_URL is required when CDN_DRIVER is "${options.driver}"`);
     }
     return normalizeBaseUrl(trimmedBase);
   }
@@ -197,16 +198,14 @@ function resolveConfiguredBaseUrl(options: CdnClientOptions): string {
 export function createCdnClient(options: CdnClientOptions): CdnClient {
   const baseUrl = resolveConfiguredBaseUrl(options);
 
-  const resolveUrl = (objectKey: string, _session?: CdnPlaybackSessionContext): string => {
-    const normalizedKey = normalizeObjectPath(objectKey, false);
-    return `${baseUrl}/${normalizedKey}`;
-  };
+  const resolveUrl = (objectKey: string): string => `${baseUrl}/${normalizeObjectPath(objectKey)}`;
+  const signFolder = options.signing ? createFolderSigner(options.signing) : null;
 
   return {
     driver: options.driver,
     baseUrl,
     resolveUrl,
-    resolveSegmentUrl: resolveUrl,
+    signPrefix: (prefix, expiresAt) => signFolder?.(`${resolveUrl(prefix)}/`, expiresAt) ?? null,
   };
 }
 
@@ -220,6 +219,10 @@ export function createCdnClientFromEnv(env: AppEnv): CdnClient {
       env.CDN_DRIVER === "none" ? (env.S3_PUBLIC_ENDPOINT ?? env.S3_ENDPOINT) : env.S3_ENDPOINT,
     s3BucketMedia: env.S3_BUCKET_MEDIA,
     s3ForcePathStyle: env.S3_FORCE_PATH_STYLE,
+    signing:
+      env.CDN_SIGNING === "none"
+        ? undefined
+        : { signing: env.CDN_SIGNING, key: env.CDN_SIGNING_KEY!, keyId: env.CDN_SIGNING_KEY_ID },
   });
 }
 
@@ -292,7 +295,8 @@ export function renderMediaPlaylist(options: RenderMediaPlaylistOptions): string
 
     const relativeSegment = normalizeObjectPath(trimmed, false);
     const objectKey = prefix ? `${prefix}/${relativeSegment}` : relativeSegment;
-    return options.cdn.resolveSegmentUrl(objectKey, options.session);
+    const url = options.cdn.resolveUrl(objectKey);
+    return options.segmentQuery ? `${url}?${options.segmentQuery}` : url;
   });
 
   return rendered.join("\n");

@@ -1,5 +1,6 @@
 import type { QueryExecutor } from "../db/client.js";
 import type { InvitationRow, UserRow } from "../db/types.js";
+import { type LibraryRoles, setLibraryRoles } from "../library-roles.js";
 import type { InvitationKind, Role } from "../schemas.js";
 import { generateToken, hashToken } from "../tokens.js";
 import { AuthError } from "./errors.js";
@@ -12,6 +13,9 @@ const LINK_TTL_SECONDS: Record<InvitationKind, number> = {
   password_reset: 24 * 3600,
   one_time_sign_in: 15 * 60,
 };
+
+/** Shorter than a link that an operator hands over: it arrives at once. */
+const EMAILED_RESET_TTL_SECONDS = 30 * 60;
 
 const LINK_PATHS: Record<InvitationKind, string> = {
   invite: "/accept-invitation",
@@ -33,8 +37,10 @@ async function createLink(
     kind: InvitationKind;
     email: string;
     role: Role;
+    libraryRoles?: LibraryRoles | undefined;
     userId?: string | undefined;
     invitedBy?: string | undefined;
+    ttlSeconds?: number | undefined;
   },
 ): Promise<{ token: string; invitation: InvitationRow }> {
   const email = normalizeEmail(params.email);
@@ -46,8 +52,8 @@ async function createLink(
   );
   const { token, hash } = generateToken();
   const res = await db.query<InvitationRow>(
-    `INSERT INTO invitations (kind, email, role, user_id, invited_by, token_hash, expires_at)
-     VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(secs => $7))
+    `INSERT INTO invitations (kind, email, role, user_id, invited_by, token_hash, expires_at, library_roles)
+     VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(secs => $7), $8::jsonb)
      RETURNING *`,
     [
       params.kind,
@@ -56,7 +62,8 @@ async function createLink(
       params.userId ?? null,
       params.invitedBy ?? null,
       hash,
-      LINK_TTL_SECONDS[params.kind],
+      params.ttlSeconds ?? LINK_TTL_SECONDS[params.kind],
+      JSON.stringify(params.libraryRoles ?? {}),
     ],
   );
   return { token, invitation: res.rows[0]! };
@@ -64,7 +71,12 @@ async function createLink(
 
 export async function inviteUser(
   db: QueryExecutor,
-  params: { email: string; role: Role; invitedBy?: string | undefined },
+  params: {
+    email: string;
+    role: Role;
+    libraryRoles?: LibraryRoles | undefined;
+    invitedBy?: string | undefined;
+  },
 ): Promise<{ token: string; invitation: InvitationRow }> {
   if (await findUserByEmail(db, params.email)) {
     throw new AuthError("email_taken", "Someone with this email already has an account");
@@ -84,6 +96,27 @@ export async function createPasswordResetLink(
     role: user.role,
     userId: user.id,
   });
+}
+
+/**
+ * Creates a reset link for whoever reads the mail of this address. Everybody can ask for one, so
+ * it signs nobody out until it is used. Returns null when no password belongs to the address:
+ * people who sign in through a provider must not get around it.
+ */
+export async function createEmailedResetLink(
+  db: QueryExecutor,
+  email: string,
+): Promise<{ token: string; user: UserRow } | null> {
+  const user = await findUserByEmail(db, email);
+  if (!user?.password_hash || user.disabled_at) return null;
+  const { token } = await createLink(db, {
+    kind: "password_reset",
+    email: user.email,
+    role: user.role,
+    userId: user.id,
+    ttlSeconds: EMAILED_RESET_TTL_SECONDS,
+  });
+  return { token, user };
 }
 
 /** Creates a link that signs a user in once, for when their identity provider is down. */
@@ -137,12 +170,14 @@ export async function acceptInvitation(
 ): Promise<UserRow> {
   const passwordHash = await hashPassword(params.password);
   const invitation = await consumeLink(tx, params.token, "invite");
-  return createUser(tx, {
+  const user = await createUser(tx, {
     email: invitation.email,
     role: invitation.role,
     name: params.name,
     passwordHash,
   });
+  await setLibraryRoles(tx, user.id, invitation.library_roles);
+  return user;
 }
 
 /** Sets a new password through a reset link. Must run inside a transaction. */

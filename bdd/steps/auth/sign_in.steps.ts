@@ -299,7 +299,7 @@ Then(
     await page.getByRole("heading", { name: "Videos" }).waitFor();
 
     const anonymous = clientFor(this, this.sessions.get(email)!);
-    await assert.rejects(anonymous.auth.inspectLink(link.split("#")[1]!), { code: "invalid_link" });
+    await assert.rejects(anonymous.auth.inspectLink({ token: link.split("#")[1]! }), { code: "invalid_link" });
     await signIn(this, email, "a brand new password");
   },
 );

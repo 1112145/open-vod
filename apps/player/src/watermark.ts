@@ -1,4 +1,5 @@
 const MOVE_EVERY_MS = 7_000;
+const RESTORE_EVERY_MS = 500;
 
 /** Centres of the watermark, in percent. Kept away from the edges, where cropping is easy. */
 const POSITIONS = [
@@ -18,21 +19,41 @@ export function nextPosition(recent: readonly number[], random: () => number = M
   return choices[Math.floor(random() * choices.length)]!;
 }
 
-/** Shows the viewer's own text over the video and keeps moving it to another place. */
-export function showWatermark(container: HTMLElement, text: string): void {
+// On the element itself and important, so that no rule in a style sheet can hide it.
+const STYLE = `
+  all: initial;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  max-width: 45%;
+  overflow-wrap: anywhere;
+  text-align: center;
+  font: clamp(12px, 2.2vw, 22px) system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: rgb(255 255 255 / 45%);
+  text-shadow: 0 0 3px rgb(0 0 0 / 70%);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+`.replaceAll(";", " !important;");
+
+/**
+ * Shows the viewer's own text over the video and keeps moving it to another place. A viewer can
+ * remove or change it with the browser's developer tools, so it is put right twice a second.
+ */
+export function showWatermark(video: HTMLVideoElement, text: string): void {
   const element = document.createElement("div");
-  element.className = "watermark";
   element.dataset.testid = "watermark";
-  element.textContent = text;
   let recent: number[] = [];
+  const restore = (): void => {
+    const [left, top] = POSITIONS[recent[0]!]!;
+    element.textContent = text;
+    element.style.cssText = `${STYLE} left: ${left}% !important; top: ${top}% !important;`;
+    if (video.nextSibling !== element) video.after(element);
+  };
   const move = (): void => {
-    const next = nextPosition(recent);
-    recent = [next, ...recent].slice(0, 2);
-    const [left, top] = POSITIONS[next]!;
-    element.style.left = `${left}%`;
-    element.style.top = `${top}%`;
+    recent = [nextPosition(recent), ...recent].slice(0, 2);
+    restore();
   };
   move();
-  container.append(element);
   window.setInterval(move, MOVE_EVERY_MS);
+  window.setInterval(restore, RESTORE_EVERY_MS);
 }

@@ -38,11 +38,37 @@ Feature: CDN chosen by environment
     Examples:
       | driver     | signing    |
       | cloudflare | hmac       |
+      | generic    | hmac       |
       | cloudfront | cloudfront |
       | bunny      | bunny      |
 
   @v0.2
-  Scenario: Deleted videos are purged from the CDN
-    Given a video deleted 7 days ago
+  Scenario: Playback goes on when the signature is replaced
+    Given a CDN that refuses segments without a valid signature
+    And a viewer is watching video "v1" with a token that expires in 30 seconds
+    When the player asks the host page for a new token
+    And the host page answers with a fresh token
+    Then playback continues without interruption
+    And a part that was not loaded before plays with the new signature
+
+  @v0.2
+  Scenario Outline: Deleted videos are purged from the CDN
+    Given an instance that may purge the CDN "<driver>"
+    And a video deleted 7 days ago
     When the purge job runs
+    Then the CDN purge API is called for the video's media prefix
+
+    Examples:
+      | driver     |
+      | cloudfront |
+      | bunny      |
+
+  @v0.2
+  Scenario: A CDN that does not answer is asked again
+    Given an instance that may purge the CDN "bunny"
+    And the purge API of the CDN is down
+    And a video deleted 7 days ago
+    When the purge job runs
+    And the purge API of the CDN is back
+    And the purge job runs
     Then the CDN purge API is called for the video's media prefix

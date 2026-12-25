@@ -4,14 +4,15 @@ import { Pencil, Trash2 } from "@lucide/vue";
 import { computed, ref } from "vue";
 import AppDialog from "@/components/ui/AppDialog.vue";
 import { Button } from "@/components/ui/button";
-import { api } from "@/lib/api";
 import { attempt, confirmAction } from "@/lib/feedback";
 import { collectionOptions } from "@/lib/format";
+import { useLibrary } from "@/lib/library";
 
 const props = defineProps<{ collections: Collection[] }>();
 const emit = defineEmits<{ changed: [] }>();
 const open = defineModel<boolean>("open", { required: true });
 
+const { api } = useLibrary();
 const options = computed(() => collectionOptions(props.collections));
 const editing = ref<string | null>(null);
 const name = ref("");

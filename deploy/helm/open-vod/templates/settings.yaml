@@ -1,0 +1,24 @@
+{{- $labels := include "open-vod.labels" (dict "root" . "part" "settings") -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "open-vod.fullname" . }}
+  labels: {{- $labels | nindent 4 }}
+data:
+  PUBLIC_API_URL: {{ required "Set urls.api to the address of the API" .Values.urls.api | quote }}
+  PUBLIC_DASHBOARD_URL: {{ required "Set urls.dashboard to the address of the dashboard" .Values.urls.dashboard | quote }}
+  PUBLIC_PLAYER_URL: {{ required "Set urls.player to the address of the player" .Values.urls.player | quote }}
+  {{- range $name, $value := .Values.config }}
+  {{- if ne (toString $value) "" }}
+  {{ $name }}: {{ $value | quote }}
+  {{- end }}
+  {{- end }}
+{{- if not .Values.existingSecret }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "open-vod.secretName" . }}
+  labels: {{- $labels | nindent 4 }}
+stringData: {{- toYaml .Values.secrets | nindent 2 }}
+{{- end }}
