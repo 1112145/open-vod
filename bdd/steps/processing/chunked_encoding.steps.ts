@@ -73,7 +73,14 @@ Then(
       for (const stream of ["v", "a"] as const) {
         const expected = await listPackets(whole[index]!.path, stream);
         assert.ok(expected.length > 1000);
-        assert.deepEqual(await listPackets(path, stream), expected, `${name} ${stream}`);
+        const packets = await listPackets(path, stream);
+        if (stream === "a") {
+          // The last one is cut where the sound ends. Copying it rounds that to a millisecond.
+          const [last, wanted] = [packets.pop()!, expected.pop()!].map((line) => line.split(","));
+          assert.equal(last![0], wanted![0]);
+          assert.ok(Math.abs(Number(last![1]) - Number(wanted![1])) <= 48, `${name}: ${last}`);
+        }
+        assert.deepEqual(packets, expected, `${name} ${stream}`);
       }
     }
   },
