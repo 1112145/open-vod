@@ -114,6 +114,7 @@ function startPlayer(request: EmbedRequest, session: PlaySession, messages: Mess
     messages,
     duration,
     startAt,
+    previewsUrl: session.previewsUrl,
     allowBareVideo: !session.watermark,
     onPlay: play,
     onSeek: seek,
@@ -131,6 +132,7 @@ function startPlayer(request: EmbedRequest, session: PlaySession, messages: Mess
     session,
     requestToken: () => bridge.requestToken(),
     onRefreshed: () => {
+      ui.renew();
       if (!retryAfterRefresh) {
         engine.renew();
         return;

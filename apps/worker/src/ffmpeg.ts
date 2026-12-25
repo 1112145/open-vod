@@ -3,7 +3,14 @@ import { createCipheriv } from "node:crypto";
 import { mkdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { deriveSegmentIv, type RenditionName } from "@open-vod/core";
+import {
+  deriveSegmentIv,
+  PREVIEW_COLUMNS,
+  PREVIEW_INTERVAL_SECONDS,
+  PREVIEW_ROWS,
+  type PreviewLayout,
+  type RenditionName,
+} from "@open-vod/core";
 import { ProcessingError } from "./errors.js";
 
 const execFileAsync = promisify(execFile);
@@ -791,4 +798,51 @@ export async function extractPosterFrames(params: {
     { signal },
   );
   return { jpegPath, webpPath };
+}
+
+/** Captures one frame every 10 seconds and packs them into sheets. Returns the files in order. */
+export async function extractPreviewSheets(params: {
+  /** A local file or a URL. */
+  input: string;
+  outputDir: string;
+  layout: PreviewLayout;
+  signal?: AbortSignal | undefined;
+}): Promise<string[]> {
+  const { input, outputDir, layout, signal } = params;
+  await mkdir(outputDir, { recursive: true });
+  const filters = [
+    // Every tile shows the last keyframe before its time. Rounding up makes that exact.
+    `fps=1/${PREVIEW_INTERVAL_SECONDS}:start_time=0:round=up`,
+    // Rounding can also give one frame too few or too many at the end.
+    "tpad=stop_mode=clone:stop=2",
+    `trim=end_frame=${layout.tiles}`,
+    `scale=${layout.tileWidth}:${layout.tileHeight}:flags=area`,
+    "setsar=1",
+    `tile=${PREVIEW_COLUMNS}x${PREVIEW_ROWS}`,
+  ];
+  await runFfmpegWithProgress(
+    [
+      "-hide_banner",
+      "-nostdin",
+      "-y",
+      // Renditions have a keyframe every two seconds; decoding only those is many times faster.
+      "-skip_frame",
+      "nokey",
+      "-i",
+      input,
+      "-map",
+      "0:v:0",
+      "-vf",
+      filters.join(","),
+      "-fps_mode",
+      "passthrough",
+      "-q:v",
+      "5",
+      join(outputDir, "%03d.jpg"),
+    ],
+    { signal },
+  );
+  return Array.from({ length: layout.sheets }, (_, index) =>
+    join(outputDir, `${String(index + 1).padStart(3, "0")}.jpg`),
+  );
 }

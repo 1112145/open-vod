@@ -126,6 +126,24 @@ svg {
 .controls:focus-within {
   opacity: 1;
 }
+.preview {
+  position: absolute;
+  bottom: 78px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px #000;
+  pointer-events: none;
+}
+.preview-picture {
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 40%), 0 4px 16px rgb(0 0 0 / 60%);
+}
+
 .row {
   display: flex;
   align-items: center;

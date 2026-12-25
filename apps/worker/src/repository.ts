@@ -258,6 +258,13 @@ export class JobRepository {
     );
   }
 
+  async recordPreviews({ videoId, version }: VersionRef, vttKey: string): Promise<void> {
+    await this.pool.query(
+      "UPDATE video_versions SET previews_key = $3 WHERE video_id = $1 AND version = $2",
+      [videoId, version, vttKey],
+    );
+  }
+
   loadContentKeys(
     version: VideoVersionRow,
     params: { count: number; rotationSegments: number; masterKey: Buffer },
@@ -315,7 +322,7 @@ export class JobRepository {
     });
   }
 
-  /** Records that a stage used up its attempts. A failed poster does not fail the video. */
+  /** Records that a stage used up its attempts. Without a poster or seek previews a video still plays. */
   async markVideoFailed(
     params: VersionRef & {
       jobId?: string | undefined;

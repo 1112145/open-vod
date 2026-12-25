@@ -13,6 +13,7 @@ import {
   type JobQueueName,
   PackageJobDataSchema,
   ProbeJobDataSchema,
+  SpriteJobDataSchema,
   TranscodeJobDataSchema,
   WebhookJobDataSchema,
 } from "./schemas.js";
@@ -56,6 +57,7 @@ const JOB_SCHEMAS = {
   transcode: TranscodeJobDataSchema,
   package: PackageJobDataSchema,
   image: ImageJobDataSchema,
+  sprite: SpriteJobDataSchema,
   webhook: WebhookJobDataSchema,
 } as const;
 

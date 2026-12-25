@@ -6,6 +6,7 @@ import {
   sendToPlayer,
   useSharedVideo,
 } from "../../support/playback.js";
+import { waitForPreviews } from "../../support/videos.js";
 import { waitFor } from "../../support/wait.js";
 import type { OpenVodWorld } from "../world.js";
 
@@ -131,3 +132,48 @@ Then("the player interface is in {word}", async function (this: OpenVodWorld, la
     await this.player.getByRole("button", { name, exact: true }).first().waitFor();
   }
 });
+
+Given(
+  "a viewer is watching a ready video of {int} minutes with seek previews",
+  async function (this: OpenVodWorld, minutes: number) {
+    const id = await useSharedVideo(this, "v1", {
+      seconds: minutes * 60,
+      renditions: ["360p", "720p", "1080p"],
+    });
+    await waitForPreviews(this, id);
+    await openHostPage(this, id);
+    await pressPlay(this);
+    await this.waitForPlayback("the video to play", (state) => state.time > 0.5);
+  },
+);
+
+When(
+  "the viewer points at {int} minute {int} seconds on the seek bar",
+  async function (this: OpenVodWorld, minutes: number, seconds: number) {
+    const slider = this.player.getByRole("slider", { name: "Seek" });
+    const { width, height } = (await slider.boundingBox())!;
+    const duration = Number(await slider.getAttribute("max"));
+    const share = (minutes * 60 + seconds + 0.5) / duration;
+    // Playwright does not count the border of the frame, which is 2 pixels wide.
+    await slider.hover({ position: { x: width * share + 2, y: height / 2 } });
+  },
+);
+
+Then(
+  "the player shows the time {string} and the picture of that moment",
+  async function (this: OpenVodWorld, time: string) {
+    const preview = this.player.locator(".preview");
+    await preview.getByText(time, { exact: true }).waitFor();
+    const picture = preview.locator(".preview-picture");
+    await picture.waitFor();
+    const [minutes, seconds] = time.split(":").map(Number);
+    const tile = Math.floor((minutes! * 60 + seconds!) / 10);
+    const { image, position } = await picture.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { image: /url\("(.+)"\)/.exec(style.backgroundImage)![1]!, position: style.backgroundPosition };
+    });
+    assert.equal(position, `${tile === 0 ? 0 : -160 * tile}px 0px`);
+    assert.match(image, /\/previews-v1\/sheet_000\.jpg$/);
+    assert.equal((await fetch(image)).status, 200);
+  },
+);

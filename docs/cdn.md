@@ -108,7 +108,7 @@ The Volume network has far fewer locations than the Standard one. Try it with vi
 
 Segments are encrypted, so nobody can watch them without a key. But anyone who knows an address can load the file, and you pay for the traffic. With `CDN_SIGNING`, the CDN only answers addresses that the API has signed for a playback session. A signature opens the files of one video and expires with the session. When the player extends the session, it gets a new one and goes on.
 
-- Only segments are signed. Poster images stay public, because pages show them without a session.
+- Segments and the previews on the seek bar are signed. Poster images stay public, because pages show them without a session.
 - A signature cannot be taken back: after you end a session, its addresses work until they expire. The keys stop at once.
 - On iPhones and iPads the system player has to load the video again whenever a session is extended, which viewers may notice as a short pause. Give tokens there a lifetime longer than the video.
 

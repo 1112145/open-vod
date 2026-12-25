@@ -13,7 +13,7 @@ A wrong or missing value stops a service at start-up with a message that names t
 | `S3_ENDPOINT` | Address of the object storage, as the servers reach it |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Credentials with read and write access to both buckets |
 | `S3_BUCKET_PRIVATE` | Bucket for source files and clean renditions. Never make it public |
-| `S3_BUCKET_MEDIA` | Bucket for encrypted segments and poster images, which the CDN serves |
+| `S3_BUCKET_MEDIA` | Bucket for encrypted segments, poster images and seek previews, which the CDN serves |
 | `CDN_BASE_URL` | Public address of the media bucket. Optional only with `CDN_DRIVER=none` |
 
 ## Addresses

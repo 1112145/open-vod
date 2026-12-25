@@ -74,6 +74,17 @@ export const WORKER_QUEUES: readonly QueueConfig[] = [
     notify: true,
   },
   {
+    name: "sprite",
+    deadLetter: "sprite.dlq",
+    policy: "exclusive",
+    retryLimit: 2,
+    retryDelay: 15,
+    retryBackoff: true,
+    retryDelayMax: 300,
+    warningQueueSize: 100,
+    notify: true,
+  },
+  {
     name: "webhook",
     deadLetter: "webhook.dlq",
     policy: "standard",
@@ -144,6 +155,14 @@ export function mediaTargetPrefix(videoId: string, version: number): string {
 
 export function imagesTargetPrefix(videoId: string, version: number): string {
   return `images/${videoId}/v${version}/`;
+}
+
+/**
+ * Not in the folder of the segments, which packaging empties before it writes to it, but below
+ * videos/, where a CDN asks for signatures.
+ */
+export function previewsTargetPrefix(videoId: string, version: number): string {
+  return `videos/${videoId}/previews-v${version}/`;
 }
 
 export interface SqlQueryable {

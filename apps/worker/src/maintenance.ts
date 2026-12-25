@@ -101,6 +101,7 @@ function storagePrefixes(videoId: string): [StorageBucket, string][] {
     ["media", `images/${videoId}/`],
     ["media", `_tmp/package/${videoId}/`],
     ["media", `_tmp/image/${videoId}/`],
+    ["media", `_tmp/sprite/${videoId}/`],
   ];
 }
 

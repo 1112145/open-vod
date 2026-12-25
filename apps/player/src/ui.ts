@@ -1,5 +1,7 @@
 import type { Quality } from "./engine.js";
 import type { Messages } from "./i18n.js";
+import { attachPreviews } from "./previews.js";
+import { formatTime } from "./time.js";
 
 const ICONS = {
   play: "M8 5v14l11-7z",
@@ -37,16 +39,6 @@ function createButton(label: string, className = ""): HTMLButtonElement {
 function setLabel(element: HTMLElement, label: string): void {
   element.setAttribute("aria-label", label);
   element.title = label;
-}
-
-export function formatTime(seconds: number): string {
-  const total = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
-  const pad = (value: number): string => String(value).padStart(2, "0");
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor(total / 60) % 60;
-  return hours > 0
-    ? `${hours}:${pad(minutes)}:${pad(total % 60)}`
-    : `${minutes}:${pad(total % 60)}`;
 }
 
 interface MenuItem<T> {
@@ -155,6 +147,8 @@ export interface PlayerUiOptions {
   /** Known before any media is loaded. */
   duration: number;
   startAt: number;
+  /** WebVTT with small pictures for the seek bar. */
+  previewsUrl: string | null;
   /** Picture in picture and the phone's own full screen show the bare video, without watermark. */
   allowBareVideo: boolean;
   onPlay: () => void;
@@ -168,6 +162,7 @@ export class PlayerUi {
   private readonly spinner = document.createElement("div");
   private readonly bigPlay: HTMLButtonElement;
   private readonly controls = document.createElement("div");
+  private readonly previews: { renew: () => void };
   private hideTimer: number | undefined;
 
   constructor(private readonly options: PlayerUiOptions) {
@@ -184,7 +179,8 @@ export class PlayerUi {
     seek.className = "seek";
     seek.min = "0";
     seek.step = "any";
-    setLabel(seek, messages.seek);
+    // Without a title, whose tooltip would cover the preview.
+    seek.setAttribute("aria-label", messages.seek);
     let dragging = false;
     seek.addEventListener("input", () => {
       dragging = true;
@@ -275,6 +271,12 @@ export class PlayerUi {
     this.controls.className = "controls";
     this.controls.append(seek, row);
     root.append(this.spinner, this.bigPlay, this.controls);
+    this.previews = attachPreviews({
+      controls: this.controls,
+      seek,
+      getDuration: () => this.duration,
+      previewsUrl: options.previewsUrl,
+    });
 
     const update = (): void => {
       const position = this.position;
@@ -320,6 +322,11 @@ export class PlayerUi {
     video.addEventListener("play", wake);
     video.addEventListener("pause", wake);
     document.addEventListener("keydown", (event) => this.onKey(event, toggleFullscreen));
+  }
+
+  /** The session was extended. */
+  renew(): void {
+    this.previews.renew();
   }
 
   setQualities(qualities: Quality[]): void {

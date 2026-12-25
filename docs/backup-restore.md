@@ -39,7 +39,7 @@ Uploads and jobs from after the backup are missing. Start them again.
 
 ## The media bucket was lost
 
-Create the bucket again and package every video from its clean renditions. Nothing is encoded, so this is fast. Poster images are made again too:
+Create the bucket again and package every video from its clean renditions. Nothing is encoded, so this is fast. Poster images and seek previews are made again too:
 
 ```sh
 docker compose exec -e OPEN_VOD_API_KEY=ovk_… api open-vod repackage --all

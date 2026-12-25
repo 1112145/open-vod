@@ -51,7 +51,7 @@ Drop files on the **Videos** page. Big files go straight to the storage in parts
 | Failed | See the reason on the video's page, then try again or upload another file |
 
 - **Replace the file:** open the video and choose a new one. Viewers keep the old version until the new one is ready. The embed code stays the same.
-- **Repackage:** encrypts the video again with new keys, without encoding. Use it when a key may have leaked, or after changing `KEY_ROTATION_SEGMENTS`.
+- **Repackage:** encrypts the video again with new keys, without encoding. Use it when a key may have leaked, after changing `KEY_ROTATION_SEGMENTS`, or to give a video from before version 0.2 its previews on the seek bar.
 - **Delete:** playback stops at once. The files are removed after 7 days, or what `DELETED_VIDEO_RETENTION` says.
 
 open-vod makes 360p, 480p, 720p and 1080p versions, as far as the source is large enough. It never enlarges a video. Each library can choose [fewer qualities](#settings).

@@ -10,6 +10,7 @@ import {
   type QueryExecutor,
   renderMasterPlaylist,
   renderMediaPlaylist,
+  renderPreviewsVtt,
   streamToString,
   unwrapEmbedSecrets,
   unwrapKey,
@@ -160,6 +161,10 @@ export function createPlayRoutes(services: ApiServices): {
         manifestUrl: masterPlaylistUrl(env, session.video.id, session.token),
         /** The signature in the query of every segment, or null when the CDN asks for none. */
         segmentQuery: segmentQuery(session.version, session.row.expires_at),
+        /** WebVTT that maps times to small pictures, or null while there are none. */
+        previewsUrl: session.version.previews_key
+          ? `${env.PUBLIC_API_URL}/play/${session.video.id}/previews.vtt?token=${encodeURIComponent(session.token)}`
+          : null,
         expiresAt: session.row.expires_at.toISOString(),
         viewerId: session.row.viewer_id,
         watermark: session.row.watermark_text,
@@ -289,6 +294,19 @@ export function createPlayRoutes(services: ApiServices): {
     }
     return template;
   };
+
+  play.get("/:videoId/previews.vtt", async (c) => {
+    const { version, expiresAt } = await findSessionVersion(c);
+    const key = version.previews_key;
+    if (!key) throw notFound("previews");
+    const folder = key.slice(0, key.lastIndexOf("/") + 1);
+    const query = cdn.signPrefix(folder, expiresAt);
+    const vtt = renderPreviewsVtt(await loadTemplate(key), (name) => {
+      const url = cdn.resolveUrl(`${folder}${name}`);
+      return query ? `${url}?${query}` : url;
+    });
+    return c.body(vtt, 200, { "Content-Type": "text/vtt; charset=utf-8" });
+  });
 
   play.get("/:videoId/:rendition/index.m3u8", async (c) => {
     const { version, token, expiresAt } = await findSessionVersion(c);

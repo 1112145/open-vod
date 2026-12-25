@@ -23,7 +23,7 @@ describe("job queue configuration and helpers", () => {
     expect(transcode.policy).toBe("exclusive");
     expect(transcode.warningQueueSize).toBe(50);
 
-    for (const queueName of ["probe", "transcode", "package", "image"] as const) {
+    for (const queueName of ["probe", "transcode", "package", "image", "sprite"] as const) {
       const cfg = getQueueConfig(queueName);
       expect(cfg.retryLimit).toBe(2);
       expect(cfg.retryBackoff).toBe(true);
@@ -34,7 +34,7 @@ describe("job queue configuration and helpers", () => {
     const webhook = getQueueConfig("webhook");
     expect(webhook.retryLimit).toBe(100);
     expect(webhook.retryDelayMax).toBe(3600);
-    expect(WORKER_QUEUES).toHaveLength(5);
+    expect(WORKER_QUEUES).toHaveLength(6);
   });
 
   it("prioritizes interactive uploads above bulk imports and reprocessing", () => {

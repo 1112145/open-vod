@@ -169,7 +169,7 @@ export async function startVersionFromUpload(
   return version;
 }
 
-/** Queues packaging and the poster of a version whose clean renditions are in storage. */
+/** Queues packaging, the poster and the seek previews of a version whose clean renditions are in storage. */
 export async function enqueuePackaging(
   db: QueryExecutor,
   boss: JobSender,
@@ -182,7 +182,8 @@ export async function enqueuePackaging(
   },
 ): Promise<void> {
   const { videoId, version, renditions, durationSeconds, priority } = params;
-  const best = renditions.reduce((a, b) => (b.width * b.height > a.width * a.height ? b : a));
+  const [smallest, ...larger] = [...renditions].sort((a, b) => a.width * a.height - b.width * b.height);
+  const best = larger.at(-1) ?? smallest!;
   await enqueueJob(
     db,
     boss,
@@ -197,6 +198,15 @@ export async function enqueuePackaging(
     "image",
     { jobId: uuidv7(), videoId, version, sourceKey: best.key, durationSeconds },
     { priority: priority + 1 },
+  );
+  if (!durationSeconds) return;
+  const { key: sourceKey, width, height } = smallest!;
+  await enqueueJob(
+    db,
+    boss,
+    "sprite",
+    { jobId: uuidv7(), videoId, version, sourceKey, width, height, durationSeconds },
+    { priority },
   );
 }
 
@@ -265,7 +275,7 @@ export async function retryProcessing(
 
   const failed = await tx.query<Pick<JobRow, "queue">>(
     `SELECT queue FROM jobs
-     WHERE video_id = $1 AND version = $2 AND status = 'failed' AND queue <> 'image'
+     WHERE video_id = $1 AND version = $2 AND status = 'failed' AND queue NOT IN ('image', 'sprite')
      ORDER BY created_at DESC, id DESC
      LIMIT 1`,
     [video.id, version.version],

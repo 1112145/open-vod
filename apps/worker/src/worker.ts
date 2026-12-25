@@ -22,6 +22,7 @@ import { handleDeadLetterJob } from "./handlers/dead-letter.js";
 import { handleImageJob } from "./handlers/image.js";
 import { handlePackageJob } from "./handlers/package.js";
 import { handleProbeJob } from "./handlers/probe.js";
+import { handleSpriteJob } from "./handlers/sprite.js";
 import { handleTranscodeJob } from "./handlers/transcode.js";
 import { handleWebhookJob } from "./handlers/webhook.js";
 import { runMaintenance } from "./maintenance.js";
@@ -58,6 +59,7 @@ const DEFAULT_HANDLERS: Record<QueueConfig["name"], JobHandler> = {
   transcode: handleTranscodeJob,
   package: handlePackageJob,
   image: handleImageJob,
+  sprite: handleSpriteJob,
   webhook: handleWebhookJob,
 };
 
@@ -78,7 +80,9 @@ function parsePayloadIds(data: Record<string, unknown>, fallbackId: string): {
 
 /** A finished job can be delivered again when a worker stops before it could say so. */
 function isAlreadyDone(queue: QueueConfig, version: VideoVersionRow): boolean {
-  return queue.name === "image" ? version.poster_jpeg_key !== null : version.status === "ready";
+  if (queue.name === "image") return version.poster_jpeg_key !== null;
+  if (queue.name === "sprite") return version.previews_key !== null;
+  return version.status === "ready";
 }
 
 export async function executeJobAttempt(

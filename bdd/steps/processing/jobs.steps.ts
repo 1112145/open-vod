@@ -481,7 +481,7 @@ When("9 videos are uploaded", { timeout: 90_000 }, async function (this: OpenVod
       if (Number(row.failed_count) > 0) {
         throw new Error(`One or more batch videos failed unexpectedly`);
       }
-      return Number(row.ready_count) === 9 && Number(row.completed_jobs) === 27 ? true : null;
+      return Number(row.ready_count) === 9 && Number(row.completed_jobs) === 36 ? true : null;
     },
     75_000,
     "all 9 uploaded videos to finish",
@@ -538,11 +538,13 @@ Then("each video is processed exactly once", async function (this: OpenVodWorld)
     assert.equal(packageJobs[0]!.status, "completed");
     assert.equal(packageJobs[0]!.attempts, 1);
     assert.equal(packageJobs[0]!.progress, 100);
-    const imageJobs = jobsRes.rows.filter((j) => j.video_id === videoId && j.queue === "image");
-    assert.deepEqual(imageJobs.map((j) => [j.status, j.attempts]), [["completed", 1]]);
+    for (const queue of ["image", "sprite"]) {
+      const jobs = jobsRes.rows.filter((j) => j.video_id === videoId && j.queue === queue);
+      assert.deepEqual(jobs.map((j) => [j.status, j.attempts]), [["completed", 1]], queue);
+    }
 
     const videoAttempts = attemptsRes.rows.filter((a) => a.video_id === videoId);
-    assert.equal(videoAttempts.length, 3, `Expected one attempt per stage of ${videoId}`);
+    assert.equal(videoAttempts.length, 4, `Expected one attempt per stage of ${videoId}`);
 
     const mediaKeys = await listS3Keys(this.getS3(), this.s3BucketMedia, `videos/${videoId}/v1/`);
     assert.ok(mediaKeys.includes(`videos/${videoId}/v1/master.m3u8`));

@@ -27,6 +27,8 @@ export interface PlaySession {
   segmentQuery: string | null;
   /** Unwraps the keys in strict mode. */
   keySecret: string | null;
+  /** WebVTT that maps times to small pictures, or null while there are none. */
+  previewsUrl: string | null;
   expiresAt: string;
   viewerId: string;
   watermark: string | null;

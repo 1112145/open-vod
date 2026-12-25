@@ -114,6 +114,7 @@ export const JobQueueNameSchema = z.enum([
   "transcode",
   "package",
   "image",
+  "sprite",
   "webhook",
 ]);
 export type JobQueueName = z.infer<typeof JobQueueNameSchema>;
@@ -202,6 +203,17 @@ export const ImageJobDataSchema = z.object({
   durationSeconds: z.number().nonnegative().optional(),
 });
 export type ImageJobData = z.infer<typeof ImageJobDataSchema>;
+
+export const SpriteJobDataSchema = z.object({
+  jobId: z.string().uuid(),
+  videoId: z.string().uuid(),
+  version: z.number().int().positive().default(1),
+  sourceKey: z.string().min(1),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  durationSeconds: z.number().nonnegative(),
+});
+export type SpriteJobData = z.infer<typeof SpriteJobDataSchema>;
 
 export const WebhookJobDataSchema = z.object({
   jobId: z.string().uuid().optional(),

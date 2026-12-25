@@ -221,6 +221,11 @@ export async function createCleanVideo(
   return id;
 }
 
+/** Returns the key of the WebVTT file of the seek previews. */
+export function waitForPreviews(world: OpenVodWorld, videoId: string): Promise<string> {
+  return waitFor("the seek previews", async () => (await findVersion(world, videoId)).previews_key);
+}
+
 /** Queues packaging of the newest version, which is the last stage before "ready". */
 export async function startPackaging(world: OpenVodWorld, videoId: string): Promise<void> {
   const version = await findVersion(world, videoId);

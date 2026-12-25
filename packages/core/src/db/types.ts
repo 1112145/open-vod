@@ -182,6 +182,7 @@ export interface VideoVersionRow {
   clean_renditions: RenditionInput[];
   poster_webp_key: string | null;
   poster_jpeg_key: string | null;
+  previews_key: string | null;
   progress: number;
   error_code: string | null;
   error_message: string | null;

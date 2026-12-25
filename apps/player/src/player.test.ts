@@ -3,7 +3,8 @@ import { createEngine, isIos } from "./engine.js";
 import { pickLanguage } from "./i18n.js";
 import { createResumeStore } from "./resume.js";
 import { readEmbedRequest, refreshDelay } from "./session.js";
-import { formatTime } from "./ui.js";
+import { parsePreviews } from "./previews.js";
+import { formatTime } from "./time.js";
 import { nextPosition } from "./watermark.js";
 
 const hlsListeners = new Map<string, (event: string, data: object) => void>();
@@ -102,5 +103,14 @@ describe("watermark", () => {
     }
     expect(nextPosition([0, 1], () => 0)).toBe(2);
     expect(nextPosition([], () => 0.999)).toBe(7);
+  });
+});
+
+describe("seek previews", () => {
+  it("reads the tiles from the WebVTT file", () => {
+    const vtt = "WEBVTT\n\n01:00:10.000 --> 01:00:14.500\nhttps://m.example.com/s.jpg?a=b#xywh=160,90,160,90\n";
+    expect(parsePreviews(vtt)).toEqual([
+      { start: 3610, end: 3614.5, url: "https://m.example.com/s.jpg?a=b", x: 160, y: 90, width: 160, height: 90 },
+    ]);
   });
 });
