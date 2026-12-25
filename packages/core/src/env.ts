@@ -77,6 +77,11 @@ export const X264_PRESETS = [
   "slower",
   "veryslow",
 ] as const;
+export type X264Preset = (typeof X264_PRESETS)[number];
+
+/** What encodes the renditions: the processor, or an NVIDIA graphics card. */
+export const TRANSCODERS = ["ffmpeg", "ffmpeg-nvenc"] as const;
+export type Transcoder = (typeof TRANSCODERS)[number];
 
 /** The ways to sign segment URLs that something in front of the bucket can check. */
 const SIGNINGS: Record<CdnDriver, readonly CdnSigning[]> = {
@@ -165,6 +170,7 @@ export const EnvSchema = z
     KEY_ROTATION_SEGMENTS: nonNegativeInteger("0"),
     EARLY_PLAYBACK_MIN_SECONDS: nonNegativeInteger("60"),
     ENCODING_CHUNK_SECONDS: nonNegativeInteger("0"),
+    TRANSCODER: withDefault("ffmpeg").pipe(z.enum(TRANSCODERS)),
     TRANSCODE_PRESET: withDefault("veryfast").pipe(z.enum(X264_PRESETS)),
     AUTH_RECHECK_INTERVAL: duration("15m"),
     SMTP_URL: OptionalTrimmedStringSchema,

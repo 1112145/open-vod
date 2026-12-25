@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { type Encoder, videoEncoderArgs } from "./encoder.js";
 import { ProcessingError } from "./errors.js";
 import {
   audioEncoderArgs,
@@ -12,7 +13,6 @@ import {
   selectFrameRate,
   toEncodedFiles,
   type TranscodeTarget,
-  videoEncoderArgs,
 } from "./ffmpeg.js";
 
 /** Frames are counted on the time line of the renditions, which starts at 0. */
@@ -31,6 +31,7 @@ export interface EncodingPlan {
   /** Renditions that are encoded in chunks. */
   chunked: TranscodeTarget[];
   probe: ProbeResult;
+  encoder: Encoder;
   /** The timestamp in the source that becomes 0. */
   sourceStart: number;
   chunks: EncodingChunk[];
@@ -113,9 +114,8 @@ export function buildChunkCommand(params: {
   outputDir: string;
   plan: EncodingPlan;
   index: number;
-  preset: string;
 }): string[] {
-  const { input, outputDir, plan, index, preset } = params;
+  const { input, outputDir, plan, index } = params;
   const { startFrame, endFrame, seekSeconds } = plan.chunks[index]!;
   const frameRate = selectFrameRate(plan.probe.fps);
   const startSeconds = startFrame / frameRate.value;
@@ -149,9 +149,8 @@ export function buildChunkCommand(params: {
       "-1",
       "-map_chapters",
       "-1",
-      ...videoEncoderArgs(target, {
+      ...videoEncoderArgs(plan.encoder, target, {
         frameRate: frameRate.value,
-        preset,
         startSeconds: startSeconds - keyframeTime,
       }),
       join(outputDir, `${target.name}.mp4`),

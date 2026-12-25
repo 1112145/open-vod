@@ -11,6 +11,7 @@ import {
   type PreviewLayout,
   type RenditionName,
 } from "@open-vod/core";
+import { DEFAULT_ENCODER, type Encoder, videoEncoderArgs } from "./encoder.js";
 import { ProcessingError } from "./errors.js";
 
 const execFileAsync = promisify(execFile);
@@ -497,26 +498,6 @@ export function scaleFilters(targets: readonly TranscodeTarget[]): string {
   return `split=${targets.length}${splits};${scales.join(";")}`;
 }
 
-/** H.264 with a keyframe every 2 seconds, at the same times in every rendition. */
-export function videoEncoderArgs(
-  target: TranscodeTarget,
-  options: {
-    frameRate: number;
-    preset: string;
-    /** The time of the first frame since the last moment at which a keyframe is due. */
-    startSeconds?: number;
-  },
-): string[] {
-  const { frameRate, preset, startSeconds = 0 } = options;
-  const time = startSeconds > 0 ? `t+${startSeconds.toFixed(6)}` : "t";
-  return [
-    ...["-c:v", "libx264", "-preset", preset, "-profile:v", "high", "-pix_fmt", "yuv420p"],
-    ...["-crf", "23", "-maxrate", `${target.maxrateKbps}k`, "-bufsize", `${target.bufsizeKbps}k`],
-    ...["-g", String(Math.max(1, Math.round(frameRate * 2))), "-sc_threshold", "0"],
-    ...["-force_key_frames", `expr:gte(${time},n_forced*2)`],
-  ];
-}
-
 export const audioEncoderArgs: readonly string[] = [
   ...["-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000"],
   // Fills gaps in the sound, so it stays in step with the picture.
@@ -544,7 +525,7 @@ export interface TranscodeParams {
   probe: ProbeResult;
   /** The renditions to make. By default all that fit the source. */
   ladder?: readonly TranscodeTarget[] | undefined;
-  preset?: string | undefined;
+  encoder?: Encoder | undefined;
 }
 
 /** Builds one FFmpeg command that decodes once and encodes every rendition. */
@@ -552,7 +533,7 @@ export function buildTranscodeCommand(params: TranscodeParams): {
   args: string[];
   outputs: EncodedRenditionFile[];
 } {
-  const { sourcePath, outputDir, probe, preset = "veryfast" } = params;
+  const { sourcePath, outputDir, probe, encoder = DEFAULT_ENCODER } = params;
   const ladder = params.ladder ?? selectTranscodeLadder(probe);
   const frameRate = selectFrameRate(probe.fps);
   const outputs = toEncodedFiles(ladder, probe, outputDir);
@@ -563,7 +544,7 @@ export function buildTranscodeCommand(params: TranscodeParams): {
       ...["-map", `[v${index}]`, ...(probe.hasAudio ? ["-map", "0:a:0"] : [])],
       // Phones store where a video was taken; none of that belongs in the renditions.
       ...["-map_metadata", "-1", "-map_chapters", "-1"],
-      ...videoEncoderArgs(target, { frameRate: frameRate.value, preset }),
+      ...videoEncoderArgs(encoder, target, { frameRate: frameRate.value }),
       ...(probe.hasAudio ? audioEncoderArgs : []),
       ...["-movflags", "+faststart", outputs[index]!.filePath],
     ]),

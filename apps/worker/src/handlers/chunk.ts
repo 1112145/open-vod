@@ -51,7 +51,6 @@ export async function encodeNextChunk(
         outputDir,
         plan,
         index,
-        preset: ctx.env.TRANSCODE_PRESET,
         signal,
         onProgress: async (percent) => {
           await ctx.repo.renewChunk(claim, percent);
@@ -84,6 +83,8 @@ export const handleChunkJob: JobHandler = async (job, _attempt, ctx) => {
   const version = await ctx.repo.requireVersion(ChunkJobDataSchema.parse(job.data));
   const plan = version.encoding_plan as EncodingPlan | null;
   if (!plan || !version.source_key) return { encoded: false };
+  // Chunks from different encoders cannot be joined, so leave them to workers of the right kind.
+  if (plan.encoder.transcoder !== ctx.env.TRANSCODER) return { encoded: false };
   // Over a signed URL: only the part that is needed is read from a source of many gigabytes.
   const input = await ctx.storage.presignGetObject("private", version.source_key, {
     expiresInSeconds: SOURCE_URL_TTL_SECONDS,

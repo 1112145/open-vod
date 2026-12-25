@@ -6,7 +6,8 @@
 import { spawnSync } from "node:child_process";
 import { cpus } from "node:os";
 import { join, resolve } from "node:path";
-import { X264_PRESETS } from "@open-vod/core";
+import { TRANSCODERS, X264_PRESETS } from "@open-vod/core";
+import { checkEncoder, type Encoder } from "./encoder.js";
 import { probeMediaFile, transcodeMediaToRenditions } from "./ffmpeg.js";
 import { withWorkDir } from "./workdir.js";
 
@@ -26,16 +27,24 @@ const generatedSource = (seconds: number): string[] => [
   ...["-crf", "18", "-c:a", "aac"],
 ];
 
+function readChoice<T extends string>(name: string, choices: readonly T[], fallback: T): T {
+  const value = process.env[name]?.trim() || fallback;
+  const choice = choices.find((known) => known === value);
+  if (!choice) throw new Error(`${name} must be one of ${choices.join(", ")}`);
+  return choice;
+}
+
 async function main(): Promise<void> {
   const [file, rawSeconds = "20"] = process.argv.slice(2);
   const seconds = Number(rawSeconds);
   if (!Number.isInteger(seconds) || seconds < 1) {
     throw new Error("Usage: node apps/worker/dist/benchmark.js [video file] [seconds]");
   }
-  const preset = process.env.TRANSCODE_PRESET?.trim() || "veryfast";
-  if (!X264_PRESETS.some((known) => known === preset)) {
-    throw new Error(`TRANSCODE_PRESET must be one of ${X264_PRESETS.join(", ")}`);
-  }
+  const encoder: Encoder = {
+    transcoder: readChoice("TRANSCODER", TRANSCODERS, "ffmpeg"),
+    preset: readChoice("TRANSCODE_PRESET", X264_PRESETS, "veryfast"),
+  };
+  await checkEncoder(encoder);
 
   await withWorkDir("benchmark", async (workDir) => {
     const sourcePath = join(workDir, "source.mkv");
@@ -49,14 +58,14 @@ async function main(): Promise<void> {
       sourcePath,
       outputDir: join(workDir, "renditions"),
       probe,
-      preset,
+      encoder,
     });
     const elapsed = (performance.now() - startedAt) / 1000;
     const speed = probe.durationSeconds / elapsed;
 
     console.log(`CPU         ${cpus()[0]?.model.trim() ?? "unknown"}, ${cpus().length} threads`);
     console.log(`Source      ${probe.width}x${probe.height}, ${probe.fps.toFixed(2)} fps, ${probe.durationSeconds.toFixed(1)} s${file ? "" : " (generated)"}`);
-    console.log(`Renditions  ${outputs.map((output) => output.name).join(", ")}, preset ${preset}`);
+    console.log(`Renditions  ${outputs.map((output) => output.name).join(", ")}, ${encoder.transcoder}, preset ${encoder.preset}`);
     console.log(`Time        ${elapsed.toFixed(1)} s`);
     console.log(`Speed       ${speed.toFixed(2)} minutes of video per minute`);
     console.log(`            An hour of video like this takes about ${Math.ceil(60 / speed)} minutes.`);

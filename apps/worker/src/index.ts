@@ -7,6 +7,7 @@ import {
   verifyOrInitMasterKeyCheck,
   type AppEnv,
 } from "@open-vod/core";
+import { checkEncoder, readEncoder } from "./encoder.js";
 import { S3ObjectStore } from "./storage.js";
 import { createWorkerRuntime } from "./worker.js";
 import { WORKER_QUEUES } from "./queues.js";
@@ -49,6 +50,7 @@ const healthServer = createServer((_req, res) => {
 
 async function start(): Promise<void> {
   if (env.WORKER_HEALTH_PORT > 0) healthServer.listen(env.WORKER_HEALTH_PORT);
+  await checkEncoder(readEncoder(env));
   await verifyOrInitMasterKeyCheck(pool, env.KEY_ENCRYPTION_KEY);
   await runtime.start();
   ready = true;

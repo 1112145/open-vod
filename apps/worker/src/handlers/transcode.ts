@@ -12,6 +12,7 @@ import {
   type VideoVersionRow,
 } from "@open-vod/core";
 import { encodeAudio, type EncodingPlan, joinChunks, planChunks } from "../chunks.js";
+import { readEncoder } from "../encoder.js";
 import { ProcessingError } from "../errors.js";
 import {
   type EncodedRenditionFile,
@@ -54,7 +55,7 @@ function encodeWhole(
     outputDir,
     probe,
     ladder,
-    preset: ctx.env.TRANSCODE_PRESET,
+    encoder: readEncoder(ctx.env),
     signal,
     onProgress: (percent) =>
       ctx.repo.updateJobProgress(data, "transcode", from + ((to - from) * percent) / 100),
@@ -109,6 +110,11 @@ async function encodeInChunks(
 async function encodeLadder(encoding: Encoding, attemptId: string): Promise<EncodedRenditionFile[]> {
   const { ctx, data, version, sourcePath, probe, priority, signal } = encoding;
   let plan = version.encoding_plan as EncodingPlan | null;
+  if (plan && plan.encoder.transcoder !== ctx.env.TRANSCODER) {
+    // Another kind of worker had this job before. What it encoded cannot be continued here.
+    await ctx.repo.discardChunks(data);
+    plan = null;
+  }
   const ladder = plan
     ? [...plan.first, ...plan.chunked]
     : selectTranscodeLadder(probe, await ctx.repo.findChosenRenditions(version.library_id));
@@ -130,7 +136,7 @@ async function encodeLadder(encoding: Encoding, attemptId: string): Promise<Enco
     const chunkSeconds = ctx.env.ENCODING_CHUNK_SECONDS;
     const split = await planChunks({ sourcePath, probe, chunkSeconds, signal });
     if (split) {
-      plan = { first, chunked: others, probe, ...split };
+      plan = { first, chunked: others, probe, encoder: readEncoder(ctx.env), ...split };
       await ctx.repo.startChunks(version, plan, { chunkSeconds, priority });
     }
   }

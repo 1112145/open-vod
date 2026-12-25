@@ -139,6 +139,26 @@ ENCODING_CHUNK_SECONDS=300
 
 A source of more than one and a half times this length is then cut into chunks, and every worker that is free encodes some of them. The result has the same frames, keyframes and sound as without chunks. If a worker stops, another one takes over its chunk, and the chunks that were finished are kept. The chunks go through your storage, about as many bytes as the renditions have. With a single worker, leave this off.
 
+## NVIDIA graphics cards
+
+A worker can encode on an NVIDIA graphics card (NVENC) instead of the processor. The host needs the NVIDIA driver and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html). Then add one more Compose file:
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+```
+
+It sets `TRANSCODER=ffmpeg-nvenc`. A worker that cannot use the card says so and stops, instead of failing with the first video.
+
+- The qualities, their bitrate limits and the keyframes are the same as on the processor. For the same picture quality, NVENC usually needs a bit more data.
+- Only encoding moves to the card. Reading the source and scaling stay on the processor, so a fast card can still wait for a slow processor.
+- Measure your card with the benchmark, which uses the same settings as the worker:
+
+  ```sh
+  docker compose -f docker-compose.yml -f docker-compose.gpu.yml run --rm --no-deps worker node apps/worker/dist/benchmark.js
+  ```
+
+- Workers with and without a card can share a queue. Only the [chunks](#more-workers) of one video always come from the same kind.
+
 ## Upgrades
 
 Back up the database first, then:

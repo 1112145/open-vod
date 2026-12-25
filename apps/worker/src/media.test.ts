@@ -13,6 +13,7 @@ import {
   planChunks,
   splitTimeline,
 } from "./chunks.js";
+import type { Encoder } from "./encoder.js";
 import {
   extractPosterFrames,
   packageRenditionToHls,
@@ -21,6 +22,7 @@ import {
   transcodeMediaToRenditions,
 } from "./ffmpeg.js";
 
+const encoder: Encoder = { transcoder: "ffmpeg", preset: "ultrafast" };
 const hasFfmpeg = spawnSync("ffmpeg", ["-version"]).status === 0;
 
 function ffmpeg(...args: string[]): void {
@@ -132,7 +134,7 @@ describe.skipIf(!hasFfmpeg)("media files", () => {
       sourcePath: at("source.mp4"),
       outputDir: at("renditions"),
       probe,
-      preset: "ultrafast",
+      encoder,
     });
     expect(renditions.map((r) => r.name)).toEqual(["360p", "480p", "540p"]);
     for (const rendition of renditions) {
@@ -208,11 +210,11 @@ describe.skipIf(!hasFfmpeg)("media files", () => {
     const ladder = selectTranscodeLadder(probe);
     const { sourceStart, chunks } = (await planChunks({ sourcePath, probe, chunkSeconds: 10 }))!;
     expect(chunks).toHaveLength(3);
-    const plan: EncodingPlan = { first: [], chunked: ladder, probe, sourceStart, chunks };
+    const plan: EncodingPlan = { first: [], chunked: ladder, probe, encoder, sourceStart, chunks };
     const chunksDir = at(`${name}-chunks`);
     for (const index of chunks.keys()) {
       const outputDir = join(chunksDir, String(index));
-      await encodeChunk({ input: sourcePath, outputDir, plan, index, preset: "ultrafast" });
+      await encodeChunk({ input: sourcePath, outputDir, plan, index });
     }
     const audioPath = join(chunksDir, "audio.m4a");
     await encodeAudio({ sourcePath, outputPath: audioPath });
@@ -221,7 +223,7 @@ describe.skipIf(!hasFfmpeg)("media files", () => {
       sourcePath,
       outputDir: at(`${name}-whole`),
       probe,
-      preset: "ultrafast",
+      encoder,
     });
     expect(joined.map((file) => file.name)).toEqual(whole.map((file) => file.name));
     for (const [index, { filePath }] of joined.entries()) {
@@ -243,7 +245,7 @@ describe.skipIf(!hasFfmpeg)("media files", () => {
       sourcePath: at("fast.mp4"),
       outputDir: at("fast"),
       probe,
-      preset: "ultrafast",
+      encoder,
     });
     expect(await probeMediaFile(rendition!.filePath)).toMatchObject({ fps: 60, hasAudio: false });
   }, 60_000);
