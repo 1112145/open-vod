@@ -138,8 +138,13 @@ async function remove(): Promise<void> {
         <section class="panel p-5">
           <VideoStatus :video="video" />
           <p v-if="video.latestVersion?.error && video.status === 'ready'" class="mt-2 text-sm text-destructive">
-            Version {{ video.latestVersion.version }} failed: {{ video.latestVersion.error.message }}. Viewers still get
-            version {{ video.version }}.
+            <template v-if="video.latestVersion.version === video.version">
+              Some qualities are missing: {{ video.latestVersion.error.message }}. Viewers get the others.
+            </template>
+            <template v-else>
+              Version {{ video.latestVersion.version }} failed: {{ video.latestVersion.error.message }}. Viewers still
+              get version {{ video.version }}.
+            </template>
           </p>
           <dl class="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
             <dt class="text-muted-foreground">Length</dt><dd>{{ formatDuration(video.durationSeconds) }}</dd>

@@ -218,7 +218,7 @@ Given("a package job that crashes half way", { timeout: 60_000 }, async function
   const videoId = uuidv7();
   const crashedJobId = uuidv7();
   const rendition360Key = `renditions/${videoId}/v1/360p.mp4`;
-  const missing720Key = `renditions/${videoId}/v1/720p.mp4`;
+  const missing480Key = `renditions/${videoId}/v1/480p.mp4`;
   const sampleBytes = await readFile(sampleMp4Path);
 
   await createVideoRecord(this, videoId, "crash-recovery-package");
@@ -256,8 +256,8 @@ Given("a package job that crashes half way", { timeout: 60_000 }, async function
       version: 1,
       renditions: [
         { name: "360p", key: rendition360Key, width: 320, height: 180, frameRate: 30, hasAudio: true },
-        // Intentionally missing from S3 so packaging 360p succeeds to temp prefix, then crashes on 720p.
-        { name: "720p", key: missing720Key, width: 1280, height: 720, frameRate: 30, hasAudio: true },
+        // Missing from S3, so the job packages 360p and then crashes.
+        { name: "480p", key: missing480Key, width: 854, height: 480, frameRate: 30, hasAudio: true },
       ],
       durationSeconds: 2,
       markVideoReady: true,
@@ -286,13 +286,14 @@ Given("a package job that crashes half way", { timeout: 60_000 }, async function
     "crashed package job to fail half way",
   );
 
-  // Crashed run must not have committed anything under videos/{videoId}/v1/.
+  // The rendition that was finished can be played already. Nothing of the other one is there.
   const committedAfterCrash = await listS3Keys(
     this.getS3(),
     this.s3BucketMedia,
     `videos/${videoId}/`,
   );
-  assert.deepEqual(committedAfterCrash, []);
+  assert.ok(committedAfterCrash.length > 0);
+  for (const key of committedAfterCrash) assert.ok(key.startsWith(`videos/${videoId}/v1/360p/`), key);
 
   this.currentVideoId = videoId;
   this.currentJobId = crashedJobId;
@@ -328,7 +329,8 @@ When("the job is run again", { timeout: 60_000 }, async function (this: OpenVodW
       videoId,
       version: 1,
       renditions: [
-        { name: "480p", key: rendition480Key, width: 320, height: 180, frameRate: 30, hasAudio: true },
+        { name: "360p", key: `renditions/${videoId}/v1/360p.mp4`, width: 320, height: 180, frameRate: 30, hasAudio: true },
+        { name: "480p", key: rendition480Key, width: 854, height: 480, frameRate: 30, hasAudio: true },
       ],
       durationSeconds: 2,
       markVideoReady: true,
@@ -379,10 +381,20 @@ Then(
     assert.deepEqual(leftoverTempKeys, [], "Expected all temporary staging keys to be cleaned");
     assert.ok(committedKeys.length >= 3, "Expected master.m3u8, rendition playlist, and segments");
     assert.ok(committedKeys.includes(`videos/${videoId}/v1/master.m3u8`));
-    assert.ok(committedKeys.includes(`videos/${videoId}/v1/480p/index.m3u8`));
-    for (const key of committedKeys) {
-      assert.ok(!key.includes("360p/"), `Unexpected crashed-run output leaked: ${key}`);
+    const expected: string[] = [`videos/${videoId}/v1/master.m3u8`];
+    const { renditions } = (
+      await this.getPool().query<{ renditions: { name: string; segments: number }[] }>(
+        "SELECT renditions FROM video_versions WHERE video_id = $1",
+        [videoId],
+      )
+    ).rows[0]!;
+    assert.deepEqual(renditions.map(({ name }) => name), ["360p", "480p"]);
+    for (const { name, segments } of renditions) {
+      const ownKeys = committedKeys.filter((key) => key.startsWith(`videos/${videoId}/v1/${name}/`));
+      assert.equal(ownKeys.length, segments + 1);
+      expected.push(...ownKeys);
     }
+    assert.deepEqual(committedKeys, expected.sort());
   },
 );
 

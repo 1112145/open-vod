@@ -163,6 +163,7 @@ export const EnvSchema = z
     PLAYBACK_SESSION_MAX_TTL: duration("24h"),
     KEY_REQUESTS_PER_MINUTE: positiveInteger("60"),
     KEY_ROTATION_SEGMENTS: nonNegativeInteger("0"),
+    EARLY_PLAYBACK_MIN_SECONDS: nonNegativeInteger("60"),
     TRANSCODE_PRESET: withDefault("veryfast").pipe(z.enum(X264_PRESETS)),
     AUTH_RECHECK_INTERVAL: duration("15m"),
     SMTP_URL: OptionalTrimmedStringSchema,

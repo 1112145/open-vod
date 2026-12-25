@@ -297,6 +297,15 @@ export class JobRepository {
     return ensureContentKeys(this.pool, version, params);
   }
 
+  /** Whether viewers can play some version of this video. */
+  async isPlayable(videoId: string): Promise<boolean> {
+    const res = await this.pool.query(
+      "SELECT 1 FROM videos WHERE id = $1 AND current_version_id IS NOT NULL",
+      [videoId],
+    );
+    return res.rows.length > 0;
+  }
+
   /** The renditions the library wants, or null for all of them. */
   async findChosenRenditions(libraryId: string): Promise<RenditionName[] | null> {
     const res = await this.pool.query<{ encoding_ladder: RenditionName[] | null }>(
@@ -316,25 +325,35 @@ export class JobRepository {
   }
 
   /**
-   * Makes a version the one viewers get. Sessions that already play an older version keep it.
+   * Records the renditions of a version that are in the media bucket. A complete version becomes
+   * the one viewers get, and sessions that already play an older version keep that. An incomplete
+   * one does so only when viewers have nothing else: a playing video never loses quality.
    * Returns false when the video was deleted in the meantime.
    */
-  async finalizeVersion(
+  async publishRenditions(
     { videoId, version }: VersionRef,
-    packaged: { mediaPrefix: string; renditions: PackagedRendition[] },
+    packaged: { mediaPrefix: string; renditions: PackagedRendition[]; isComplete: boolean },
   ): Promise<boolean> {
+    const { mediaPrefix, renditions, isComplete } = packaged;
     return withTransaction(this.pool, async (tx) => {
-      if (!(await lockVideo(tx, videoId))) return false;
+      const video = await lockVideo(tx, videoId);
+      if (!video) return false;
       const res = await tx.query<VideoVersionRow>(
         `UPDATE video_versions
-         SET status = 'ready', progress = 100, media_prefix = $3, renditions = $4::jsonb,
-           error_code = NULL, error_message = NULL, ready_at = now()
+         SET media_prefix = $3, renditions = $4::jsonb,
+           status = CASE WHEN $5 THEN 'ready' ELSE status END,
+           progress = CASE WHEN $5 THEN 100 ELSE progress END,
+           error_code = CASE WHEN $5 THEN NULL ELSE error_code END,
+           error_message = CASE WHEN $5 THEN NULL ELSE error_message END,
+           ready_at = CASE WHEN $5 THEN now() ELSE ready_at END
          WHERE video_id = $1 AND version = $2
          RETURNING *`,
-        [videoId, version, packaged.mediaPrefix, JSON.stringify(packaged.renditions)],
+        [videoId, version, mediaPrefix, JSON.stringify(renditions), isComplete],
       );
       const row = res.rows[0];
       if (!row) return false;
+      const isCurrent = video.current_version_id === row.id;
+      if (isCurrent || (video.current_version_id && !isComplete)) return true;
       await tx.query(
         `UPDATE videos
          SET status = 'ready', progress = 100, current_version_id = $2, duration_seconds = $3,

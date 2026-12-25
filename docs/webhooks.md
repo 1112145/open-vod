@@ -17,7 +17,7 @@ Only owners see the address and the secret.
 | `video.created` | A video was added, still without a file |
 | `video.uploaded` | A file is complete and waits for processing. Not sent for a video from an address, which starts with `video.processing` |
 | `video.processing` | Processing started |
-| `video.ready` | The video, or its new version, can be played |
+| `video.ready` | The video, or its new version, can be played. A long new video starts with its lowest rendition: it has them all when `latestVersion.status` is `ready` |
 | `video.failed` | Processing failed after all attempts, or the upload was never finished |
 | `video.deleted` | Somebody deleted the video |
 

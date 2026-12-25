@@ -464,8 +464,8 @@ export interface TranscodeParams {
   sourcePath: string;
   outputDir: string;
   probe: ProbeResult;
-  /** The renditions the library wants, or null for all of them. */
-  chosenRenditions?: readonly RenditionName[] | null | undefined;
+  /** The renditions to make. By default all that fit the source. */
+  ladder?: readonly TranscodeTarget[] | undefined;
   preset?: string | undefined;
 }
 
@@ -474,8 +474,8 @@ export function buildTranscodeCommand(params: TranscodeParams): {
   args: string[];
   outputs: EncodedRenditionFile[];
 } {
-  const { sourcePath, outputDir, probe, chosenRenditions, preset = "veryfast" } = params;
-  const ladder = selectTranscodeLadder(probe, chosenRenditions);
+  const { sourcePath, outputDir, probe, preset = "veryfast" } = params;
+  const ladder = params.ladder ?? selectTranscodeLadder(probe);
   const frameRate = selectFrameRate(probe.fps);
   const gop = Math.max(1, Math.round(frameRate.value * 2));
 

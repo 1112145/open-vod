@@ -45,6 +45,8 @@ A video exists before its file does: create it, then [upload](#uploads) the file
 | `ready` | Can be played |
 | `failed` | `error` has a code and a message |
 
+A long video becomes `ready` as soon as its lowest rendition can be played. The others join `renditions` one by one, until `latestVersion.status` is `ready` too. Viewers get those that were there when they opened the player.
+
 While a new file replaces that of a playing video, `status` stays `ready`, and `latestVersion` shows how the new one is doing. [Webhooks](webhooks.md) tell your server about each step, so it does not have to ask again and again.
 
 | `video.error.code` | What to do |

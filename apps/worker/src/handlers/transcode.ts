@@ -1,15 +1,25 @@
 import { join } from "node:path";
 import {
   JOB_PRIORITIES,
+  mediaTargetPrefix,
   type RenditionInput,
   renditionsTargetPrefix,
   stagingBasePrefix,
   TranscodeJobDataSchema,
 } from "@open-vod/core";
-import { type ProbeResult, probeMediaFile, transcodeMediaToRenditions } from "../ffmpeg.js";
+import {
+  type ProbeResult,
+  probeMediaFile,
+  selectTranscodeLadder,
+  transcodeMediaToRenditions,
+} from "../ffmpeg.js";
 import { runWithStagingPrefix, StagedOutputSession } from "../storage.js";
 import { withWorkDir } from "../workdir.js";
 import type { JobHandler } from "./context.js";
+import { packageRendition } from "./package.js";
+
+/** The share of the encoding progress that the early rendition gets. */
+const EARLY_PROGRESS = 15;
 
 /** Encodes the source into clean renditions, which stay in the private bucket. */
 export const handleTranscodeJob: JobHandler = async (job, attempt, ctx) => {
@@ -46,6 +56,51 @@ export const handleTranscodeJob: JobHandler = async (job, attempt, ctx) => {
       }
       await ctx.repo.recordProbe(data, probe);
 
+      const ladder = selectTranscodeLadder(
+        probe,
+        await ctx.repo.findChosenRenditions(version.library_id),
+      );
+      const outputDir = join(workDir, "renditions");
+      const encode = (targets: typeof ladder, [from, to]: readonly [number, number]) =>
+        transcodeMediaToRenditions({
+          sourcePath,
+          outputDir,
+          probe,
+          ladder: targets,
+          preset: ctx.env.TRANSCODE_PRESET,
+          signal: job.signal,
+          onProgress: (percent) =>
+            ctx.repo.updateJobProgress(data, "transcode", from + ((to - from) * percent) / 100),
+        });
+
+      // The lowest rendition takes a fraction of the time, so a video nobody can watch yet gets it
+      // first. A retry has published it already and makes them all in one go.
+      const minSeconds = ctx.env.EARLY_PLAYBACK_MIN_SECONDS;
+      const isEarly =
+        minSeconds > 0 &&
+        probe.durationSeconds >= minSeconds &&
+        ladder.length > 1 &&
+        version.renditions.length === 0 &&
+        data.chainPackage &&
+        !(await ctx.repo.isPlayable(data.videoId));
+      const early = isEarly ? await encode(ladder.slice(0, 1), [0, EARLY_PROGRESS]) : [];
+      for (const { filePath, ...rendition } of early) {
+        const packaged = await packageRendition(ctx, {
+          ref: data,
+          version,
+          rendition,
+          inputPath: filePath,
+          attemptId: attempt.attemptId,
+          durationSeconds: probe.durationSeconds,
+          signal: job.signal,
+        });
+        await ctx.repo.publishRenditions(data, {
+          mediaPrefix: mediaTargetPrefix(data.videoId, data.version),
+          renditions: [packaged],
+          isComplete: false,
+        });
+      }
+
       const session = new StagedOutputSession(
         ctx.store,
         ctx.env.S3_BUCKET_PRIVATE,
@@ -54,15 +109,10 @@ export const handleTranscodeJob: JobHandler = async (job, attempt, ctx) => {
         targetPrefix,
       );
       const { result } = await runWithStagingPrefix(session, async (staging) => {
-        const encoded = await transcodeMediaToRenditions({
-          sourcePath,
-          outputDir: join(workDir, "renditions"),
-          probe,
-          chosenRenditions: await ctx.repo.findChosenRenditions(version.library_id),
-          preset: ctx.env.TRANSCODE_PRESET,
-          signal: job.signal,
-          onProgress: (percent) => ctx.repo.updateJobProgress(data, "transcode", percent),
-        });
+        const encoded = [
+          ...early,
+          ...(await encode(ladder.slice(early.length), [early.length ? EARLY_PROGRESS : 0, 100])),
+        ];
         const uploaded: RenditionInput[] = [];
         for (const { filePath, ...rendition } of encoded) {
           const key = await staging.uploadFile(`${rendition.name}.mp4`, filePath, {
