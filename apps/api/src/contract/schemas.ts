@@ -339,6 +339,16 @@ export const Library = z
   })
   .meta({ id: "Library" });
 
+export const LibraryUsage = z
+  .object({
+    videos: count.meta({ description: "In every status. Deleted videos do not count." }),
+    sourceBytes: count.meta({
+      description:
+        "Size of the source files of these videos, with those that were replaced. What open-vod makes from them takes more space.",
+    }),
+  })
+  .meta({ id: "LibraryUsage" });
+
 export const NewLibrary = z
   .object({
     name: libraryName,
