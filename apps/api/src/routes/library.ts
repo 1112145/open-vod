@@ -32,6 +32,7 @@ import { ApiError, notFound, readBody, readIdParam, readQuery } from "../http.js
 import { requireInstanceOwner, requireLibrary, visibleLibraries } from "../principal.js";
 import { libraryResource, logoUrl, webhookDeliveryResource } from "../resources.js";
 import type { ApiHonoEnv, ApiServices } from "../services.js";
+import { readLibraryUsage } from "../videos.js";
 
 const MAX_LOGO_BYTES = 256 * 1024;
 
@@ -61,6 +62,11 @@ export function createLibraryRoutes(services: ApiServices): Hono<ApiHonoEnv> {
     ]);
     const { from, to } = period;
     return c.json({ analytics: { from, to, totals: sumStats(days), days, videos } });
+  });
+
+  routes.get("/usage", async (c) => {
+    const library = await requireLibrary(c, pool, "read", "video");
+    return c.json({ usage: await readLibraryUsage(pool, library.id) });
   });
 
   routes.patch("/", async (c) => {

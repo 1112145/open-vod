@@ -21,6 +21,7 @@ import type {
   LibraryAnalytics,
   LibraryAnalyticsFilter,
   LibraryChanges,
+  LibraryUsage,
   LinkInfo,
   LinkToken,
   NewApiKey,
@@ -163,6 +164,8 @@ export function createOperations(request: SendRequest) {
       webhookDeliveries: async (query: DeliveryFilter = {}) => (await request<{ deliveries: WebhookDelivery[] }>("GET", "/v1/library/webhook/deliveries", { query: { ...query } })).deliveries,
       /** Get views, watch time and data of all videos, for each day. At most 366 days at once. */
       analytics: async (query: LibraryAnalyticsFilter = {}) => (await request<{ analytics: LibraryAnalytics }>("GET", "/v1/library/analytics", { query: { ...query } })).analytics,
+      /** Get the number of videos and the size of their source files. */
+      usage: async () => (await request<{ usage: LibraryUsage }>("GET", "/v1/library/usage")).usage,
     },
     libraries: {
       /** List the libraries you may work in, oldest first. An API key only sees its own. */

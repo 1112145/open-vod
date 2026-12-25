@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Collection, Video, VideoFilter } from "@open-vod/sdk";
+import type { Collection, LibraryUsage, Video, VideoFilter } from "@open-vod/sdk";
 import { Copy, Film, FolderTree, Link, Upload } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import VideoStatus from "@/components/VideoStatus.vue";
 import { errorText } from "@/lib/api";
 import { copyText } from "@/lib/feedback";
-import { collectionOptions, formatDate, formatDuration } from "@/lib/format";
+import { collectionOptions, formatBytes, formatDate, formatDuration, formatNumber } from "@/lib/format";
 import { useLibrary } from "@/lib/library";
 import { usePolling } from "@/lib/polling";
 import { activeUploads, uploadNewVideos } from "@/lib/uploads";
@@ -20,6 +20,7 @@ const router = useRouter();
 const { slug, api, path } = useLibrary();
 
 const videos = ref<Video[] | null>(null);
+const usage = ref<LibraryUsage | null>(null);
 const hasMore = ref(false);
 const pages = ref(1);
 const error = ref("");
@@ -33,9 +34,15 @@ const status = ref(text("status"));
 const collectionId = ref(text("collection"));
 const isFiltered = computed(() => Boolean(search.value || status.value || collectionId.value));
 
+/** The whole library, whatever the filters show. The list does not wait for it. */
+async function loadUsage(): Promise<void> {
+  usage.value = await api.library.usage().catch(() => usage.value);
+}
+
 let latestLoad = 0;
 async function load(): Promise<number> {
   const current = ++latestLoad;
+  void loadUsage();
   try {
     const found: Video[] = [];
     let cursor: string | null = null;
@@ -114,6 +121,12 @@ function loadMore(): void {
 
 <template>
   <h1 class="text-2xl font-semibold">Videos</h1>
+  <p class="mt-1 min-h-5 text-sm" data-testid="library-usage">
+    <template v-if="usage">
+      <span class="font-medium">{{ formatNumber(usage.videos) }}</span> {{ usage.videos === 1 ? "video" : "videos" }}
+      <template v-if="usage.sourceBytes">· <span class="font-medium">{{ formatBytes(usage.sourceBytes) }}</span> of source files</template>
+    </template>
+  </p>
 
   <label
     class="mt-5 flex cursor-pointer flex-col items-center gap-1 rounded-lg border-2 border-dashed p-6 text-center text-sm transition-colors focus-within:ring-2 focus-within:ring-ring"

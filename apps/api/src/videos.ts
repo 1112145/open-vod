@@ -121,6 +121,27 @@ export async function findVideo(
   return video ?? null;
 }
 
+/** Counts the videos of a library that are not deleted, and adds up their source files. */
+export async function readLibraryUsage(
+  db: QueryExecutor,
+  libraryId: string,
+): Promise<{ videos: number; sourceBytes: number }> {
+  // Versions made by repackaging share the source file of an older one.
+  const res = await db.query<{ videos: string; source_bytes: string }>(
+    `SELECT
+       (SELECT count(*) FROM videos WHERE library_id = $1 AND deleted_at IS NULL) AS videos,
+       (SELECT COALESCE(sum(size), 0) FROM (
+          SELECT max(x.source_size_bytes) AS size
+          FROM video_versions x JOIN videos v ON v.id = x.video_id
+          WHERE x.library_id = $1 AND v.deleted_at IS NULL
+          GROUP BY x.source_key
+        ) sources) AS source_bytes`,
+    [libraryId],
+  );
+  const row = res.rows[0]!;
+  return { videos: Number(row.videos), sourceBytes: Number(row.source_bytes) };
+}
+
 /** Puts a video back to the state it had before its upload was opened. */
 export async function restoreStatusWithoutUpload(
   tx: QueryExecutor,

@@ -252,6 +252,16 @@ export type LibraryRole = "owner" | "editor";
 /** Short name of a library to the role in it. */
 export type LibraryRoles = Record<string, LibraryRole>;
 
+export interface LibraryUsage {
+  /** In every status. Deleted videos do not count. */
+  videos: number;
+  /**
+   * Size of the source files of these videos, with those that were replaced. What open-vod
+   * makes from them takes more space.
+   */
+  sourceBytes: number;
+}
+
 export interface LinkInfo {
   kind: LinkKind;
   email: string;
