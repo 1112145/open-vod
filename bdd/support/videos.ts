@@ -234,6 +234,7 @@ export async function startPackaging(world: OpenVodWorld, videoId: string): Prom
     videoId,
     version: version.version,
     renditions: version.clean_renditions,
+    audioTracks: [],
     durationSeconds: version.duration_seconds ?? undefined,
     priority: JOB_PRIORITIES.interactive,
   });

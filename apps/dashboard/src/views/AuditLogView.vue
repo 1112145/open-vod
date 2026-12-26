@@ -12,8 +12,9 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/compon
 import { api } from "@/lib/api";
 import { attempt } from "@/lib/feedback";
 import { formatDate } from "@/lib/format";
+import { type Message, t } from "@/lib/i18n";
 
-const ACTIONS: Record<AuditAction, string> = {
+const ACTIONS: Record<AuditAction, Message> = {
   signed_in: "Signed in",
   sign_in_failed: "Sign-in failed",
   password_changed: "Changed their password",
@@ -87,8 +88,8 @@ watch(
 );
 
 const show = (value: unknown): string => {
-  if (value === null || value === undefined || value === "") return "none";
-  if (Array.isArray(value)) return value.length ? value.map(show).join(", ") : "none";
+  if (value === null || value === undefined || value === "") return t("none");
+  if (Array.isArray(value)) return value.length ? value.map(show).join(", ") : t("none");
   return typeof value === "object" ? JSON.stringify(value) : String(value);
 };
 function detailLines(details: Record<string, unknown>): string[] {
@@ -103,27 +104,27 @@ function detailLines(details: Record<string, unknown>): string[] {
 </script>
 
 <template>
-  <h1 class="text-2xl font-semibold">Audit log</h1>
-  <p class="mt-1 text-sm text-muted-foreground">Who did what in this instance, from where and when. Entries cannot be changed.</p>
+  <h1 class="text-2xl font-semibold">{{ t("Audit log") }}</h1>
+  <p class="mt-1 text-sm text-muted-foreground">{{ t("Who did what in this instance, from where and when. Entries cannot be changed.") }}</p>
 
   <form class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4" @submit.prevent="load()">
     <Field>
-      <FieldLabel for="audit-person">User, key or video</FieldLabel>
+      <FieldLabel for="audit-person">{{ t("User, key or video") }}</FieldLabel>
       <Input id="audit-person" v-model="filter.person" type="search" />
     </Field>
     <Field>
-      <FieldLabel for="audit-action">Action</FieldLabel>
+      <FieldLabel for="audit-action">{{ t("Action") }}</FieldLabel>
       <NativeSelect id="audit-action" v-model="filter.action">
-        <NativeSelectOption value="">Everything</NativeSelectOption>
-        <NativeSelectOption v-for="(label, action) in ACTIONS" :key="action" :value="action">{{ label }}</NativeSelectOption>
+        <NativeSelectOption value="">{{ t("Everything") }}</NativeSelectOption>
+        <NativeSelectOption v-for="(label, action) in ACTIONS" :key="action" :value="action">{{ t(label) }}</NativeSelectOption>
       </NativeSelect>
     </Field>
     <Field>
-      <FieldLabel for="audit-from">From</FieldLabel>
+      <FieldLabel for="audit-from">{{ t("From") }}</FieldLabel>
       <Input id="audit-from" v-model="filter.from" type="date" />
     </Field>
     <Field>
-      <FieldLabel for="audit-to">To</FieldLabel>
+      <FieldLabel for="audit-to">{{ t("To") }}</FieldLabel>
       <Input id="audit-to" v-model="filter.to" type="date" />
     </Field>
   </form>
@@ -131,10 +132,10 @@ function detailLines(details: Record<string, unknown>): string[] {
   <ListTable v-if="entries.length" class="mt-5">
     <TableHeader>
       <TableRow>
-        <TableHead>When</TableHead>
-        <TableHead>Who</TableHead>
-        <TableHead>What</TableHead>
-        <TableHead>IP address</TableHead>
+        <TableHead>{{ t("When") }}</TableHead>
+        <TableHead>{{ t("Who") }}</TableHead>
+        <TableHead>{{ t("What") }}</TableHead>
+        <TableHead>{{ t("IP address") }}</TableHead>
       </TableRow>
     </TableHeader>
     <TableBody>
@@ -142,12 +143,12 @@ function detailLines(details: Record<string, unknown>): string[] {
         <TableCell class="text-muted-foreground">{{ formatDate(entry.createdAt) }}</TableCell>
         <TableCell class="min-w-48 whitespace-normal">
           <p class="break-all font-medium">{{ entry.actor.name }}</p>
-          <p v-if="entry.actor.type === 'api_key'" class="text-xs text-muted-foreground">API key</p>
-          <p v-else-if="entry.actor.type === 'unknown'" class="text-xs text-muted-foreground">not signed in</p>
+          <p v-if="entry.actor.type === 'api_key'" class="text-xs text-muted-foreground">{{ t("API key") }}</p>
+          <p v-else-if="entry.actor.type === 'unknown'" class="text-xs text-muted-foreground">{{ t("not signed in") }}</p>
         </TableCell>
         <TableCell class="min-w-64 whitespace-normal">
-          <p>{{ ACTIONS[entry.action] ?? entry.action }}<template v-if="entry.target">: <span class="break-all font-medium">{{ entry.target.name }}</span></template></p>
-          <p v-if="entry.library" class="text-xs text-muted-foreground">in {{ entry.library.name }}</p>
+          <p>{{ ACTIONS[entry.action] ? t(ACTIONS[entry.action]) : entry.action }}<template v-if="entry.target">: <span class="break-all font-medium">{{ entry.target.name }}</span></template></p>
+          <p v-if="entry.library" class="text-xs text-muted-foreground">{{ t("in {place}", { place: entry.library.name }) }}</p>
           <p v-for="line in detailLines(entry.details)" :key="line" class="break-words text-xs text-muted-foreground">{{ line }}</p>
         </TableCell>
         <TableCell class="font-mono text-xs">{{ entry.ipAddress ?? "–" }}</TableCell>
@@ -157,8 +158,8 @@ function detailLines(details: Record<string, unknown>): string[] {
   <Empty v-else-if="loaded" class="mt-5 border">
     <EmptyHeader>
       <EmptyMedia variant="icon"><Search /></EmptyMedia>
-      <EmptyTitle>Nothing matches</EmptyTitle>
+      <EmptyTitle>{{ t("Nothing matches") }}</EmptyTitle>
     </EmptyHeader>
   </Empty>
-  <div v-if="nextCursor" class="mt-4 text-center"><Button variant="outline" @click="load(nextCursor)">Show more</Button></div>
+  <div v-if="nextCursor" class="mt-4 text-center"><Button variant="outline" @click="load(nextCursor)">{{ t("Show more") }}</Button></div>
 </template>

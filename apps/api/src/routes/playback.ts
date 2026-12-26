@@ -177,6 +177,7 @@ export function createPlayRoutes(services: ApiServices): {
         video: {
           id: session.video.id,
           title: session.video.title,
+          titles: session.video.titles,
           chapters: session.video.chapters,
           durationSeconds: session.version.duration_seconds,
           width: session.version.width,
@@ -277,8 +278,9 @@ export function createPlayRoutes(services: ApiServices): {
     const query = `token=${encodeURIComponent(token)}`;
     const playlist = renderMasterPlaylist(
       version.renditions,
-      (rendition) =>
-        `${env.PUBLIC_API_URL}/play/${version.video_id}/${encodeURIComponent(rendition.name)}/index.m3u8?${query}`,
+      ({ name }) =>
+        `${env.PUBLIC_API_URL}/play/${version.video_id}/${encodeURIComponent(name)}/index.m3u8?${query}`,
+      version.audio_tracks,
     );
     return c.body(playlist, 200, { "Content-Type": PLAYLIST_CONTENT_TYPE });
   });
@@ -320,9 +322,11 @@ export function createPlayRoutes(services: ApiServices): {
 
   play.get("/:videoId/:rendition/index.m3u8", async (c) => {
     const { version, token, expiresAt } = await findSessionVersion(c);
-    const rendition = version.renditions.find(({ name }) => name === c.req.param("rendition"));
-    if (!rendition) throw notFound("rendition");
-    const mediaPrefix = `${version.media_prefix}${rendition.name}`;
+    // A sound track of its own is packaged and protected like a rendition.
+    const media = [...version.renditions, ...version.audio_tracks.filter((track) => !track.isInVideo)];
+    const found = media.find(({ name }) => name === c.req.param("rendition"));
+    if (!found) throw notFound("rendition");
+    const mediaPrefix = `${version.media_prefix}${found.name}`;
     const playlist = renderMediaPlaylist({
       template: await loadTemplate(`${mediaPrefix}/index.m3u8`),
       mediaPrefix,

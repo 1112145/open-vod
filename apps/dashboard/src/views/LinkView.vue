@@ -9,8 +9,14 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { api, errorText } from "@/lib/api";
 import { user } from "@/lib/session";
+import { Phrase, t } from "@/lib/i18n";
 
 const MIN_PASSWORD_LENGTH = 12;
+const INVITED_AS = {
+  owner: "You are invited as an owner",
+  editor: "You are invited as an editor",
+  member: "You are invited as a member",
+} as const;
 
 const router = useRouter();
 // The part after # never reaches a server or its logs. Take it out of the address bar too.
@@ -25,7 +31,7 @@ const challenge = ref<Extract<SignInResult, { ticket: string }> | null>(null);
 
 const title = computed(
   () =>
-    ({ invite: "Welcome to open-vod", password_reset: "Choose a new password", one_time_sign_in: "Sign in" })[
+    ({ invite: t("Welcome to open-vod"), password_reset: t("Choose a new password"), one_time_sign_in: t("Sign in") })[
       link.value?.kind ?? "invite"
     ],
 );
@@ -81,31 +87,30 @@ async function submit(): Promise<void> {
     <ErrorAlert class="mt-4" :text="error" />
     <template v-if="link">
       <p class="mt-2 text-sm text-muted-foreground">
-        <template v-if="link.kind === 'invite'">You are invited as {{ link.role === "member" ? "a" : "an" }} {{ link.role }}: {{ link.email }}</template>
+        <template v-if="link.kind === 'invite'">{{ t(INVITED_AS[link.role]) }}: {{ link.email }}</template>
         <template v-else>{{ link.email }}</template>
       </p>
       <p v-if="link.kind === 'invite' && !localEnabled" class="mt-4 text-sm">
-        <RouterLink class="underline" to="/sign-in">Sign in</RouterLink> with a provider account that uses this email
-        address.
+        <Phrase text="{link} with a provider account that uses this email address."><template #link><RouterLink class="underline" to="/sign-in">{{ t("Sign in") }}</RouterLink></template></Phrase>
       </p>
       <form v-else class="mt-6" @submit.prevent="submit">
         <input class="hidden" type="email" autocomplete="username" :value="link.email" readonly tabindex="-1" />
         <FieldGroup class="gap-6">
           <Field v-if="link.kind === 'invite'">
-            <FieldLabel for="name">Your name (optional)</FieldLabel>
+            <FieldLabel for="name">{{ t("Your name (optional)") }}</FieldLabel>
             <Input id="name" v-model="name" autocomplete="name" maxlength="200" />
           </Field>
           <Field v-if="link.kind !== 'one_time_sign_in'">
-            <FieldLabel for="password">Password</FieldLabel>
+            <FieldLabel for="password">{{ t("Password") }}</FieldLabel>
             <Input id="password" v-model="password" type="password" autocomplete="new-password" required />
-            <FieldDescription>At least {{ MIN_PASSWORD_LENGTH }} characters. A few random words work well.</FieldDescription>
+            <FieldDescription>{{ t("At least {count} characters. A few random words work well.", { count: MIN_PASSWORD_LENGTH }) }}</FieldDescription>
           </Field>
           <Button type="submit" :disabled="busy">
-            {{ link.kind === "one_time_sign_in" ? "Sign in" : "Save password and sign in" }}
+            {{ link.kind === "one_time_sign_in" ? t("Sign in") : t("Save password and sign in") }}
           </Button>
         </FieldGroup>
       </form>
     </template>
-    <p v-else-if="error" class="mt-4 text-sm"><RouterLink class="underline" to="/sign-in">Go to sign-in</RouterLink></p>
+    <p v-else-if="error" class="mt-4 text-sm"><RouterLink class="underline" to="/sign-in">{{ t("Go to sign-in") }}</RouterLink></p>
   </template>
 </template>

@@ -2,6 +2,7 @@ import type { LibraryRoles } from "../library-roles.js";
 import type { PlayerTheme } from "../player-theme.js";
 import type {
   ApiKeyScope,
+  AudioInput,
   AuditAction,
   AuditActorType,
   ContentKeyAlgorithm,
@@ -9,6 +10,7 @@ import type {
   InvitationKind,
   JobQueueName,
   JobStatus,
+  PackagedAudio,
   PackagedRendition,
   RenditionInput,
   RenditionName,
@@ -144,6 +146,8 @@ export interface VideoRow {
   collection_id: string | null;
   external_id: string | null;
   title: string;
+  /** The title in other languages. */
+  titles: Record<string, string>;
   status: VideoStatus;
   current_version_id: string | null;
   latest_version_number: number;
@@ -184,6 +188,9 @@ export interface VideoVersionRow {
   renditions: PackagedRendition[];
   /** Unencrypted renditions in the private bucket this version is packaged from. */
   clean_renditions: RenditionInput[];
+  /** The sound tracks viewers can choose from, or none when there is no choice. */
+  audio_tracks: PackagedAudio[];
+  clean_audio_tracks: AudioInput[];
   /** How workers share the encoding of a long source. The worker defines what is in it. */
   encoding_plan: unknown;
   poster_webp_key: string | null;

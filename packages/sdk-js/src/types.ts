@@ -22,6 +22,13 @@ export interface ApiKey {
 /** `full` manages videos; `playback` can only create playback sessions. */
 export type ApiKeyScope = "full" | "playback";
 
+export interface AudioTrack {
+  /** BCP 47, or null when the source file does not say. */
+  language: string | null;
+  /** What viewers see in the menu. */
+  label: string;
+}
+
 export type AuditAction =
   | "signed_in"
   | "sign_in_failed"
@@ -339,6 +346,11 @@ export interface NewUser {
 
 export interface NewVideo {
   title: string;
+  /**
+   * The title in other languages, by BCP 47 tag. Viewers of any other language see `title`.
+   * Replaces all of them.
+   */
+  titles?: Record<string, string> | undefined;
   collectionId?: string | null | undefined;
   /** Your own ID for the video, unique in the library. */
   externalId?: string | null | undefined;
@@ -443,6 +455,7 @@ export interface PlayerSession {
   video: {
     id: string;
     title: string;
+    titles: Record<string, string>;
     chapters: Chapter[];
     durationSeconds: number | null;
     width: number | null;
@@ -614,6 +627,8 @@ export interface UserChanges {
 export interface Video {
   id: string;
   title: string;
+  /** The title in other languages, by BCP 47 tag. */
+  titles: Record<string, string>;
   status: VideoStatus;
   /** 0 to 100 over the whole processing of a video that is not playable yet. */
   progress: number;
@@ -624,6 +639,8 @@ export interface Video {
   /** In order of their start. */
   chapters: Chapter[];
   captions: CaptionTrack[];
+  /** The sound tracks viewers can choose from, the usual one first. Empty when there is one. */
+  audioTracks: AudioTrack[];
   durationSeconds: number | null;
   width: number | null;
   height: number | null;
@@ -652,6 +669,11 @@ export interface VideoAnalytics {
 
 export interface VideoChanges {
   title?: string | undefined;
+  /**
+   * The title in other languages, by BCP 47 tag. Viewers of any other language see `title`.
+   * Replaces all of them.
+   */
+  titles?: Record<string, string> | undefined;
   collectionId?: string | null | undefined;
   /** Your own ID for the video, unique in the library. */
   externalId?: string | null | undefined;
@@ -663,7 +685,7 @@ export interface VideoChanges {
 
 export interface VideoFilter {
   status?: "created" | "uploading" | "uploaded" | "processing" | "ready" | "failed" | undefined;
-  /** Words from the title, with or without diacritics. */
+  /** Words from the title in any language, with or without diacritics. */
   q?: string | undefined;
   /** The ID of a collection, or "none" for videos outside every collection. */
   collectionId?: string | "none" | undefined;

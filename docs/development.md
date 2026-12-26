@@ -86,6 +86,10 @@ When it asks, do not let it replace the components that are already there. These
 - `CardTitle` is a heading.
 - `NativeSelect` has less padding, because the original cuts off the bottom of the letters, and a darker arrow.
 
+### Texts and languages
+
+Write every text of the dashboard as `t("Save chapters")`, and one with elements in it as `<Phrase text="Use {name}.">` with a slot `name`. The English text is the key. Add the Vietnamese one to [`messages.vi.ts`](../apps/dashboard/src/lib/messages.vi.ts); the type check fails while it is missing. Errors of the API are translated by their code, in the same file. The player has its texts in [`i18n.ts`](../apps/player/src/i18n.ts).
+
 In the template, do not write `//` in an attribute of a component, such as `placeholder="https://learn.example.com"`. The type check takes the rest of the line for a comment and then reports errors in other places. Put the text in a constant.
 
 ## API changes

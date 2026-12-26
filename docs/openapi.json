@@ -104,7 +104,7 @@
             "name": "q",
             "in": "query",
             "required": false,
-            "description": "Words from the title, with or without diacritics.",
+            "description": "Words from the title in any language, with or without diacritics.",
             "schema": {
               "type": "string",
               "maxLength": 200
@@ -5376,6 +5376,26 @@
         ],
         "description": "`full` manages videos; `playback` can only create playback sessions."
       },
+      "AudioTrack": {
+        "type": "object",
+        "properties": {
+          "language": {
+            "description": "BCP 47, or null when the source file does not say.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "description": "What viewers see in the menu."
+          }
+        },
+        "required": [
+          "language",
+          "label"
+        ]
+      },
       "AuditAction": {
         "type": "string",
         "enum": [
@@ -6367,6 +6387,18 @@
             "minLength": 1,
             "maxLength": 500
           },
+          "titles": {
+            "description": "The title in other languages, by BCP 47 tag. Viewers of any other language see `title`. Replaces all of them.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
           "collectionId": {
             "anyOf": [
               {
@@ -6770,6 +6802,15 @@
               "title": {
                 "type": "string"
               },
+              "titles": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
               "chapters": {
                 "type": "array",
                 "items": {
@@ -6820,6 +6861,7 @@
             "required": [
               "id",
               "title",
+              "titles",
               "chapters",
               "durationSeconds",
               "width",
@@ -7397,6 +7439,16 @@
           "title": {
             "type": "string"
           },
+          "titles": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The title in other languages, by BCP 47 tag."
+          },
           "status": {
             "$ref": "#/components/schemas/VideoStatus"
           },
@@ -7450,6 +7502,13 @@
             "items": {
               "$ref": "#/components/schemas/CaptionTrack"
             }
+          },
+          "audioTracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AudioTrack"
+            },
+            "description": "The sound tracks viewers can choose from, the usual one first. Empty when there is one."
           },
           "durationSeconds": {
             "type": [
@@ -7559,6 +7618,7 @@
         "required": [
           "id",
           "title",
+          "titles",
           "status",
           "progress",
           "error",
@@ -7567,6 +7627,7 @@
           "metadata",
           "chapters",
           "captions",
+          "audioTracks",
           "durationSeconds",
           "width",
           "height",
@@ -7615,6 +7676,18 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 500
+          },
+          "titles": {
+            "description": "The title in other languages, by BCP 47 tag. Viewers of any other language see `title`. Replaces all of them.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
           },
           "collectionId": {
             "anyOf": [
@@ -7674,7 +7747,7 @@
             ]
           },
           "q": {
-            "description": "Words from the title, with or without diacritics.",
+            "description": "Words from the title in any language, with or without diacritics.",
             "type": "string",
             "maxLength": 200
           },

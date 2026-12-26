@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/breadcrumb";
 import { collectionPage, pathTo } from "@/lib/collections";
 import { useLibrary } from "@/lib/library";
+import { t } from "@/lib/i18n";
 
 /** The way from the top level to a collection, as links. */
 defineProps<{
@@ -26,7 +27,7 @@ const linkClass = "-mx-1 rounded-sm px-1 data-over:bg-primary data-over:text-pri
   <Breadcrumb>
     <BreadcrumbList>
       <BreadcrumbItem>
-        <BreadcrumbLink as-child><RouterLink :to="path('videos')" :class="linkClass" v-bind="linkAttrs?.(null)">Videos</RouterLink></BreadcrumbLink>
+        <BreadcrumbLink as-child><RouterLink :to="path('videos')" :class="linkClass" v-bind="linkAttrs?.(null)">{{ t("Videos") }}</RouterLink></BreadcrumbLink>
       </BreadcrumbItem>
       <template v-for="collection in pathTo(collections, id)" :key="collection.id">
         <BreadcrumbSeparator />

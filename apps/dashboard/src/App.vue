@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { ChartColumn, CircleUser, Film, KeyRound, LogOut, ScrollText, Settings, Users } from "@lucide/vue";
-import { computed } from "vue";
+import { type Component, computed } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
 import FeedbackLayer from "@/components/FeedbackLayer.vue";
+import LanguageSwitcher from "@/components/LanguageSwitcher.vue";
 import LibrarySwitcher from "@/components/LibrarySwitcher.vue";
 import { Card, CardContent } from "@/components/ui/card";
 import { attempt } from "@/lib/feedback";
 import { libraryPath, preferredLibrary } from "@/lib/library";
 import { isOwner, ownsLibrary, signOut, user } from "@/lib/session";
+import { type Message, t } from "@/lib/i18n";
 
 const route = useRoute();
 const router = useRouter();
@@ -15,23 +17,24 @@ const showShell = computed(() => user.value !== null && !route.meta.public);
 
 /** The library in the address, or the last one on pages that belong to the whole instance. */
 const library = computed(() => String(route.params.library ?? preferredLibrary() ?? ""));
+const link = (to: string, label: Message, icon: Component) => ({ to, label, icon });
 const links = computed(() => [
   ...(library.value
     ? [
-        { to: libraryPath(library.value, "videos"), label: "Videos", icon: Film },
-        { to: libraryPath(library.value, "analytics"), label: "Analytics", icon: ChartColumn },
+        link(libraryPath(library.value, "videos"), "Videos", Film),
+        link(libraryPath(library.value, "analytics"), "Analytics", ChartColumn),
       ]
     : []),
   ...(library.value && ownsLibrary(library.value)
     ? [
-        { to: libraryPath(library.value, "api-keys"), label: "API keys", icon: KeyRound },
-        { to: libraryPath(library.value, "settings"), label: "Settings", icon: Settings },
+        link(libraryPath(library.value, "api-keys"), "API keys", KeyRound),
+        link(libraryPath(library.value, "settings"), "Settings", Settings),
       ]
     : []),
   ...(isOwner.value
     ? [
-        { to: "/users", label: "Users", icon: Users },
-        { to: "/audit-log", label: "Audit log", icon: ScrollText },
+        link("/users", "Users", Users),
+        link("/audit-log", "Audit log", ScrollText),
       ]
     : []),
 ]);
@@ -54,26 +57,28 @@ const linkClass =
       <LibrarySwitcher :current="library" />
       <nav class="flex gap-1 md:flex-col">
         <RouterLink
-          v-for="link in links"
-          :key="link.to"
-          :to="link.to"
+          v-for="item in links"
+          :key="item.to"
+          :to="item.to"
           :class="linkClass"
           active-class="bg-accent !text-foreground font-medium"
         >
-          <component :is="link.icon" class="size-4" /> {{ link.label }}
+          <component :is="item.icon" class="size-4" /> {{ t(item.label) }}
         </RouterLink>
       </nav>
       <div class="ml-auto flex gap-1 md:ml-0 md:mt-auto md:flex-col">
+        <LanguageSwitcher class="w-32 md:mb-1 md:w-full" />
         <RouterLink to="/account" :class="linkClass" :title="user!.email" active-class="bg-accent">
           <CircleUser class="size-4 shrink-0" /> <span class="hidden truncate md:block">{{ user!.email }}</span>
         </RouterLink>
-        <button type="button" :class="linkClass" @click="leave"><LogOut class="size-4" /> Sign out</button>
+        <button type="button" :class="linkClass" @click="leave"><LogOut class="size-4" /> {{ t("Sign out") }}</button>
       </div>
     </aside>
     <main class="min-w-0 flex-1 p-4 md:p-8"><RouterView :key="String(route.params.library ?? '')" /></main>
   </div>
-  <main v-else class="flex min-h-screen items-center justify-center bg-muted p-4">
+  <main v-else class="flex min-h-screen flex-col items-center justify-center gap-4 bg-muted p-4">
     <Card class="w-full max-w-sm"><CardContent><RouterView /></CardContent></Card>
+    <LanguageSwitcher class="bg-background" />
   </main>
   <FeedbackLayer />
 </template>

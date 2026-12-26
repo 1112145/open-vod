@@ -1,6 +1,7 @@
 import { ref } from "vue";
 import { type Action, toast as sonner } from "vue-sonner";
 import { errorText } from "./api";
+import { t } from "./i18n";
 
 export function toast(text: string, action?: Action): void {
   // There must be time to use the action.
@@ -49,5 +50,5 @@ export function confirmAction(params: Omit<Question, "answer">): Promise<boolean
 }
 
 export async function copyText(text: string, what: string): Promise<void> {
-  await attempt(() => navigator.clipboard.writeText(text), `${what} copied`);
+  await attempt(() => navigator.clipboard.writeText(text), t("{what} copied", { what }));
 }

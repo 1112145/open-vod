@@ -12,6 +12,7 @@ import { collectionPage, pathText } from "@/lib/collections";
 import { copyText } from "@/lib/feedback";
 import { formatDate, formatDuration } from "@/lib/format";
 import { useLibrary } from "@/lib/library";
+import { Phrase, t } from "@/lib/i18n";
 
 const props = defineProps<{
   videos: Video[];
@@ -38,12 +39,12 @@ function toggle(id: string): void {
   <ListTable>
     <TableHeader>
       <TableRow>
-        <TableHead class="w-0"><Checkbox aria-label="Select all videos" :model-value="isAllSelected" @update:model-value="selectAll" /></TableHead>
-        <TableHead class="w-full">Video</TableHead>
-        <TableHead>Status</TableHead>
-        <TableHead>Length</TableHead>
-        <TableHead>Added</TableHead>
-        <TableHead><span class="sr-only">Actions</span></TableHead>
+        <TableHead class="w-0"><Checkbox :aria-label="t('Select all videos')" :model-value="isAllSelected" @update:model-value="selectAll" /></TableHead>
+        <TableHead class="w-full">{{ t("Video") }}</TableHead>
+        <TableHead>{{ t("Status") }}</TableHead>
+        <TableHead>{{ t("Length") }}</TableHead>
+        <TableHead>{{ t("Added") }}</TableHead>
+        <TableHead><span class="sr-only">{{ t("Actions") }}</span></TableHead>
       </TableRow>
     </TableHeader>
     <TableBody>
@@ -55,7 +56,7 @@ function toggle(id: string): void {
         :data-state="selected.includes(video.id) ? 'selected' : undefined"
         @dragstart="$emit('dragstart', $event, video)"
       >
-        <TableCell><Checkbox :aria-label="`Select ${video.title}`" :model-value="selected.includes(video.id)" @update:model-value="toggle(video.id)" /></TableCell>
+        <TableCell><Checkbox :aria-label="t('Select {name}', { name: video.title })" :model-value="selected.includes(video.id)" @update:model-value="toggle(video.id)" /></TableCell>
         <TableCell class="whitespace-normal">
           <div class="flex items-center gap-3">
             <!-- Inside a row that can be dragged, a link or picture would be dragged on its own. -->
@@ -66,7 +67,7 @@ function toggle(id: string): void {
             <div class="min-w-32 break-words">
               <RouterLink :to="path(`videos/${video.id}`)" class="font-medium hover:underline" draggable="false">{{ video.title }}</RouterLink>
               <p v-if="collections && video.collectionId" class="text-xs text-muted-foreground">
-                in <RouterLink :to="path(collectionPage(video.collectionId))" class="underline hover:text-foreground" draggable="false">{{ pathText(collections, video.collectionId) }}</RouterLink>
+                <Phrase text="in {place}"><template #place><RouterLink :to="path(collectionPage(video.collectionId))" class="underline hover:text-foreground" draggable="false">{{ pathText(collections, video.collectionId) }}</RouterLink></template></Phrase>
               </p>
             </div>
           </div>
@@ -76,10 +77,10 @@ function toggle(id: string): void {
         <TableCell class="text-muted-foreground">{{ formatDate(video.createdAt) }}</TableCell>
         <TableCell class="text-right">
           <template v-if="video.version !== null">
-            <Button variant="ghost" size="sm" :aria-label="`Copy the embed URL of ${video.title}`" @click="copyText(video.embed.url, 'Embed URL')"><Copy /> Embed URL</Button>
-            <Button variant="ghost" size="sm" :aria-label="`Copy the embed code of ${video.title}`" @click="copyText(video.embed.html, 'Embed code')"><Copy /> Embed code</Button>
+            <Button variant="ghost" size="sm" :aria-label="t('Copy the embed URL of {name}', { name: video.title })" @click="copyText(video.embed.url, t('Embed URL'))"><Copy /> {{ t("Embed URL") }}</Button>
+            <Button variant="ghost" size="sm" :aria-label="t('Copy the embed code of {name}', { name: video.title })" @click="copyText(video.embed.html, t('Embed code'))"><Copy /> {{ t("Embed code") }}</Button>
           </template>
-          <Button variant="ghost" size="icon-sm" :aria-label="`Move ${video.title}`" title="Move to…" @click="$emit('move', video)"><FolderInput /></Button>
+          <Button variant="ghost" size="icon-sm" :aria-label="t('Move {name}', { name: video.title })" :title="t('Move to…')" @click="$emit('move', video)"><FolderInput /></Button>
         </TableCell>
       </TableRow>
     </TableBody>

@@ -7,6 +7,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { attempt } from "@/lib/feedback";
 import { useLibrary } from "@/lib/library";
+import { t } from "@/lib/i18n";
 
 // Not in the template: vue-tsc takes the // of an address there for a comment.
 const EXAMPLE = "https://files.example.com/lesson.mp4";
@@ -49,27 +50,27 @@ async function add(): Promise<void> {
       throw error;
     });
     open.value = false;
-  }, "Video added");
+  }, t("Video added"));
   busy.value = false;
   emit("added");
 }
 </script>
 
 <template>
-  <AppDialog v-model:open="open" title="Add from an address" description="The server fetches the file, so you can close this tab. The address must lead to the video file itself, not to a page that shows it.">
+  <AppDialog v-model:open="open" :title="t('Add from an address')" :description="t('The server fetches the file, so you can close this tab. The address must lead to the video file itself, not to a page that shows it.')">
     <form @submit.prevent="add">
       <FieldGroup>
         <Field>
-          <FieldLabel for="import-url">Address</FieldLabel>
+          <FieldLabel for="import-url">{{ t("Address") }}</FieldLabel>
           <Input id="import-url" v-model="url" type="url" required maxlength="8000" :placeholder="EXAMPLE" />
         </Field>
         <Field>
-          <FieldLabel for="import-title">Title</FieldLabel>
+          <FieldLabel for="import-title">{{ t("Title") }}</FieldLabel>
           <Input id="import-title" v-model="title" required maxlength="500" />
         </Field>
         <DialogFooter>
-          <Button variant="outline" @click="open = false">Cancel</Button>
-          <Button type="submit" :disabled="busy">Add video</Button>
+          <Button variant="outline" @click="open = false">{{ t("Cancel") }}</Button>
+          <Button type="submit" :disabled="busy">{{ t("Add video") }}</Button>
         </DialogFooter>
       </FieldGroup>
     </form>

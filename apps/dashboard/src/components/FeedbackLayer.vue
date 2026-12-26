@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { isAsking, question } from "@/lib/feedback";
+import { t } from "@/lib/i18n";
 </script>
 
 <template>
@@ -21,7 +22,7 @@ import { isAsking, question } from "@/lib/feedback";
         <AlertDialogDescription>{{ question?.text }}</AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
-        <AlertDialogCancel>Cancel</AlertDialogCancel>
+        <AlertDialogCancel>{{ t("Cancel") }}</AlertDialogCancel>
         <Button variant="destructive" @click="question?.answer(true)">{{ question?.action }}</Button>
       </AlertDialogFooter>
     </AlertDialogContent>

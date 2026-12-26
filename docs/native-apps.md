@@ -29,6 +29,7 @@ curl -X POST https://api.vod.example.com/v1/videos/VIDEO_ID/playback-sessions \
 
 - **Choose `expiresIn` long enough** for the video and some pauses, at most `PLAYBACK_SESSION_MAX_TTL`. A session of an app cannot be extended. When it has expired, playlists and keys answer with 401: ask for a new one, and go on from the same position. With [signed addresses](cdn.md#signed-addresses), the CDN answers segments with 403 then.
 - **The watermark is up to your app.** System players do not know it. Draw `watermark` in a view above the player, and move it now and then.
+- **Sound in other languages is in the manifest**, as `EXT-X-MEDIA`. AVPlayer and Media3 list it as audio tracks on their own.
 - **Captions are WebVTT files next to the stream**, not inside the manifest. With Media3, add each one as a `SubtitleConfiguration` of the media item. AVPlayer has no way to add files, so draw them in your own view.
 - **When the viewer closes the video**, your server can end the session with `DELETE /v1/playback-sessions/:id`. That matters when the library limits how many players one viewer may have open.
 

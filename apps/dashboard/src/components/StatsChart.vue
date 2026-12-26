@@ -10,6 +10,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { axisTop, type Measure, MEASURES, toBars } from "@/lib/analytics";
+import { t } from "@/lib/i18n";
 
 const props = defineProps<{ totals: WatchStats; days: DailyStats[] }>();
 
@@ -30,7 +31,7 @@ const middle = (index: number): number => ((index + 0.5) / bars.value.length) * 
 </script>
 
 <template>
-  <div class="grid grid-cols-3 gap-2" role="group" aria-label="What the chart shows">
+  <div class="grid grid-cols-3 gap-2" role="group" :aria-label="t('What the chart shows')">
     <button
       v-for="item in MEASURES"
       :key="item.name"
@@ -40,12 +41,12 @@ const middle = (index: number): number => ((index + 0.5) / bars.value.length) * 
       :data-testid="`total-${item.name}`"
       @click="measure = item.name"
     >
-      <span class="block text-xs text-muted-foreground">{{ item.label }}</span>
+      <span class="block text-xs text-muted-foreground">{{ t(item.label) }}</span>
       <span class="block truncate text-lg font-semibold sm:text-xl">{{ item.format(totals[item.name]) }}</span>
     </button>
   </div>
 
-  <figure class="mt-5" :aria-label="`${shown.label}, from ${bars[0]?.label} to ${bars.at(-1)?.label}`">
+  <figure class="mt-5" :aria-label="t('{measure}, from {from} to {to}', { measure: t(shown.label), from: bars[0]?.label ?? '', to: bars.at(-1)?.label ?? '' })">
     <div class="flex text-xs text-muted-foreground">
       <div class="relative h-44 w-16 shrink-0">
         <span v-for="line in lines" :key="line.part" class="absolute right-2 -translate-y-1/2 whitespace-nowrap" :style="{ top: `${(1 - line.part) * 100}%` }">{{ line.value ? shown.format(line.value) : "0" }}</span>
@@ -75,7 +76,7 @@ const middle = (index: number): number => ((index + 0.5) / bars.value.length) * 
           :style="{ left: `${middle(hovered)}%`, transform: `translateX(-${middle(hovered)}%)` }"
         >
           <p class="whitespace-nowrap text-muted-foreground">{{ bars[hovered]!.label }}</p>
-          <p v-for="item in MEASURES" :key="item.name" class="whitespace-nowrap" :class="item.name === measure && 'font-semibold'">{{ item.format(bars[hovered]!.stats[item.name]) }} <span class="font-normal text-muted-foreground">{{ item.label.toLowerCase() }}</span></p>
+          <p v-for="item in MEASURES" :key="item.name" class="whitespace-nowrap" :class="item.name === measure && 'font-semibold'">{{ item.format(bars[hovered]!.stats[item.name]) }} <span class="font-normal text-muted-foreground">{{ t(item.label).toLowerCase() }}</span></p>
         </div>
       </div>
     </div>
@@ -85,13 +86,13 @@ const middle = (index: number): number => ((index + 0.5) / bars.value.length) * 
   </figure>
 
   <details class="mt-3 text-sm">
-    <summary class="cursor-pointer text-muted-foreground hover:text-foreground">Show as a table</summary>
+    <summary class="cursor-pointer text-muted-foreground hover:text-foreground">{{ t("Show as a table") }}</summary>
     <div class="mt-2 max-h-80 overflow-auto">
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Time (UTC)</TableHead>
-            <TableHead v-for="item in MEASURES" :key="item.name" class="text-right">{{ item.label }}</TableHead>
+            <TableHead>{{ t("Time (UTC)") }}</TableHead>
+            <TableHead v-for="item in MEASURES" :key="item.name" class="text-right">{{ t(item.label) }}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>

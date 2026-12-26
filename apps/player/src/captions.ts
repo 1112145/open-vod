@@ -1,45 +1,13 @@
+import { createLanguageChoice } from "./languages.js";
+
 export interface CaptionSource {
   language: string;
   label: string;
   url: string;
 }
 
-const STORAGE_KEY = "open-vod:captions";
-
-/** The language a viewer chose last, in any video. Browsers can refuse storage inside iframes. */
-export const captionChoice = {
-  load(): string | null {
-    try {
-      return window.localStorage.getItem(STORAGE_KEY);
-    } catch {
-      return null;
-    }
-  },
-  save(language: string | null): void {
-    try {
-      if (language) window.localStorage.setItem(STORAGE_KEY, language);
-      else window.localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // The choice then lasts as long as the page.
-    }
-  },
-};
-
-/** The same language, or else another variant of it: "pt-BR" also serves a viewer of "pt". */
-export function matchLanguage(
-  wanted: readonly (string | null)[],
-  available: readonly string[],
-): string | null {
-  const base = (tag: string): string => tag.toLowerCase().split("-")[0]!;
-  for (const tag of wanted) {
-    if (!tag) continue;
-    const found =
-      available.find((language) => language === tag) ??
-      available.find((language) => base(language) === base(tag));
-    if (found) return found;
-  }
-  return null;
-}
+/** The language a viewer chose for captions last, in any video. */
+export const captionChoice = createLanguageChoice("open-vod:captions");
 
 /**
  * Shows captions over the video. The browser reads the WebVTT and says which lines are due; we

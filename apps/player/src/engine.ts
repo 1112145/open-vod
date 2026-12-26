@@ -8,6 +8,15 @@ export interface Quality {
   height: number;
 }
 
+/** A sound track that viewers can choose. */
+export interface AudioTrack {
+  /** Position in the manifest. */
+  index: number;
+  /** BCP 47, or null when nobody knows. */
+  language: string | null;
+  label: string;
+}
+
 export type EngineError = "expired" | "revoked" | "unavailable" | "unsupported";
 
 export interface Engine {
@@ -16,6 +25,7 @@ export interface Engine {
   qualities: Quality[];
   /** Null lets the player adapt to the connection. */
   setQuality(index: number | null): void;
+  setAudioTrack(index: number): void;
   /** Starts loading media at this position. Until then only the manifest is loaded. */
   start(position: number): void;
   /** Tries again after an error, or after the session was extended. */
@@ -37,6 +47,8 @@ export interface EngineSession {
 
 export interface EngineCallbacks {
   onQualities(qualities: Quality[]): void;
+  /** The tracks to choose from, and the one that plays now. Called again when they change. */
+  onAudioTracks(tracks: AudioTrack[], current: number): void;
   onError(error: EngineError): void;
 }
 
@@ -120,6 +132,9 @@ function createHlsJsEngine(
       // Replaces what is already buffered ahead, without a pause in what is on screen.
       hls.nextLevel = index ?? -1;
     },
+    setAudioTrack: (index) => {
+      hls.audioTrack = index;
+    },
     start: (position) => {
       if (started) return;
       started = true;
@@ -143,6 +158,14 @@ function createHlsJsEngine(
       .sort((a, b) => b.height - a.height);
     callbacks.onQualities(engine.qualities);
     if (started) hls.startLoad(video.currentTime || startPosition);
+  });
+  hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, (_event, { audioTracks }) => {
+    const tracks = audioTracks.map(({ lang, name }, index) => ({
+      index,
+      language: lang || null,
+      label: name,
+    }));
+    callbacks.onAudioTracks(tracks, Math.max(0, audioTracks.findIndex((track) => track.default)));
   });
   hls.on(Hls.Events.FRAG_LOADED, (_event, { frag }) => {
     loadedBytes += frag.stats.loaded;
@@ -173,6 +196,10 @@ function createHlsJsEngine(
   return engine;
 }
 
+/** The part of the browser's list of sound tracks that we use. TypeScript does not know it. */
+type NativeAudioTracks = Iterable<{ enabled: boolean; language: string; label: string }> &
+  EventTarget;
+
 function createNativeEngine(
   video: HTMLVideoElement,
   session: EngineSession,
@@ -195,6 +222,19 @@ function createNativeEngine(
   video.addEventListener("timeupdate", () => {
     if (video.currentTime > 0) lastPosition = video.currentTime;
   });
+  // Only Safari has these. It lists them once it has read the manifest, and again after a reload.
+  const { audioTracks } = video as HTMLVideoElement & { audioTracks?: NativeAudioTracks };
+  audioTracks?.addEventListener("addtrack", () => {
+    const tracks = [...audioTracks];
+    callbacks.onAudioTracks(
+      tracks.map(({ language, label }, index) => ({
+        index,
+        language: language && language !== "und" ? language : null,
+        label,
+      })),
+      Math.max(0, tracks.findIndex(({ enabled }) => enabled)),
+    );
+  });
   video.addEventListener("error", () => callbacks.onError("unavailable"));
   const reload = (shouldPlay: boolean): void => {
     const position = lastPosition;
@@ -206,6 +246,11 @@ function createNativeEngine(
     name: "native",
     qualities: [],
     setQuality: () => undefined,
+    setAudioTrack: (index) => {
+      for (const [position, track] of [...(audioTracks ?? [])].entries()) {
+        track.enabled = position === index;
+      }
+    },
     start: (position) => {
       if (started) return;
       started = true;

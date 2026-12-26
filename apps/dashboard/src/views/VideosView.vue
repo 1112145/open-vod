@@ -33,6 +33,7 @@ import { formatBytes, formatNumber } from "@/lib/format";
 import { useLibrary } from "@/lib/library";
 import { usePolling } from "@/lib/polling";
 import { activeUploads, isUploading, uploadNewVideos } from "@/lib/uploads";
+import { t } from "@/lib/i18n";
 
 const PAGE_SIZE = 50;
 
@@ -170,7 +171,7 @@ function pick(event: Event): void {
 }
 
 const nameOf = (id: string | null): string =>
-  collections.value.find((collection) => collection.id === id)?.name ?? "the top level";
+  collections.value.find((collection) => collection.id === id)?.name ?? t("the top level");
 
 async function place(items: { item: Placed; target: string | null }[]): Promise<boolean> {
   const isDone = await attempt(async () => {
@@ -193,8 +194,8 @@ async function move(items: Placed[], target: string | null): Promise<void> {
   const name = nameOf(target);
   selected.value = [];
   if (!(await place(moved.map((item) => ({ item, target }))))) return;
-  toast(`${describeItems(moved)} moved to ${name}`, {
-    label: "Undo",
+  toast(t("{items} moved to {place}", { items: describeItems(moved), place: name }), {
+    label: t("Undo"),
     onClick: () => void place(moved.map((item) => ({ item, target: item.parentId }))),
   });
 }
@@ -258,18 +259,18 @@ function openMoving(items: Placed[]): void {
 }
 
 async function remove(collection: Collection): Promise<void> {
-  const contents = contentsOf(collections.value, collection).join(" and ");
+  const contents = contentsOf(collections.value, collection).join(t(" and "));
   const confirmed = await confirmAction({
-    title: `Delete the collection "${collection.name}"?`,
+    title: t('Delete the collection "{name}"?', { name: collection.name }),
     text: contents
-      ? `What is in it moves to ${nameOf(collection.parentId)}: ${contents}. No video is deleted.`
-      : "It is empty.",
-    action: "Delete collection",
+      ? t("What is in it moves to {place}: {contents}. No video is deleted.", { place: nameOf(collection.parentId), contents })
+      : t("It is empty."),
+    action: t("Delete collection"),
   });
   if (!confirmed) return;
   const isDone = await attempt(
     () => api.collections.remove(collection.id, { contents: "move_up" }),
-    "Collection deleted",
+    t("Collection deleted"),
   );
   if (isDone && collection.id === openId.value) {
     await router.replace(path(collectionPage(collection.parentId)));
@@ -287,54 +288,54 @@ async function remove(collection: Collection): Promise<void> {
     <CollectionPath v-if="opened" class="mb-1" :collections="collections" :id="opened.parentId" :link-attrs="dropTarget" />
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex min-w-0 items-center gap-1">
-        <h1 class="min-w-0 break-words text-2xl font-semibold">{{ opened?.name ?? "Videos" }}</h1>
+        <h1 class="min-w-0 break-words text-2xl font-semibold">{{ opened?.name ?? t("Videos") }}</h1>
         <CollectionMenu v-if="opened" :name="opened.name" @rename="openNaming(opened)" @move="openMoving([placedCollection(opened)])" @remove="remove(opened)" />
       </div>
       <div class="flex flex-wrap gap-2">
-        <Button v-if="!isFlat && !isMissing" variant="outline" @click="openNaming()"><FolderPlus /> New collection</Button>
-        <Button variant="outline" @click="isImporting = true"><Link /> Add from an address</Button>
+        <Button v-if="!isFlat && !isMissing" variant="outline" @click="openNaming()"><FolderPlus /> {{ t("New collection") }}</Button>
+        <Button variant="outline" @click="isImporting = true"><Link /> {{ t("Add from an address") }}</Button>
         <Button as="label" class="cursor-pointer focus-within:ring-3 focus-within:ring-ring/50 max-sm:order-first">
-          <Upload /> Upload
-          <input class="sr-only" type="file" multiple accept="video/*,.mkv,.mxf,.ts,.mts,.m2ts,.flv" aria-label="Upload videos" @change="pick" />
+          <Upload /> {{ t("Upload") }}
+          <input class="sr-only" type="file" multiple accept="video/*,.mkv,.mxf,.ts,.mts,.m2ts,.flv" :aria-label="t('Upload videos')" @change="pick" />
         </Button>
       </div>
     </div>
 
     <p v-if="!openId" class="mt-1 min-h-5 text-sm" data-testid="library-usage">
       <template v-if="usage">
-        <span class="font-medium">{{ formatNumber(usage.videos) }}</span> {{ usage.videos === 1 ? "video" : "videos" }}
-        <template v-if="usage.sourceBytes">· <span class="font-medium">{{ formatBytes(usage.sourceBytes) }}</span> of source files</template>
+        <span class="font-medium">{{ formatNumber(usage.videos) }}</span> {{ usage.videos === 1 ? t("video") : t("videos") }}
+        <template v-if="usage.sourceBytes">· <span class="font-medium">{{ formatBytes(usage.sourceBytes) }}</span> {{ t("of source files") }}</template>
       </template>
     </p>
 
     <Alert v-if="isUploading" class="mt-4" role="status">
       <CloudUpload />
-      <AlertDescription>Uploading. Keep this tab open until it is done.</AlertDescription>
+      <AlertDescription>{{ t("Uploading. Keep this tab open until it is done.") }}</AlertDescription>
     </Alert>
 
     <div class="mt-5 flex flex-wrap items-center gap-2">
       <div class="relative w-full sm:w-64">
         <Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input v-model="search" class="pl-9" type="search" placeholder="Search every title" aria-label="Search titles" />
+        <Input v-model="search" class="pl-9" type="search" :placeholder="t('Search every title')" :aria-label="t('Search titles')" />
       </div>
-      <NativeSelect :model-value="status" aria-label="Status" @update:model-value="filter({ status: String($event) })">
-        <NativeSelectOption value="">Every status</NativeSelectOption>
-        <NativeSelectOption value="uploading">Uploading</NativeSelectOption>
-        <NativeSelectOption value="uploaded">Waiting</NativeSelectOption>
-        <NativeSelectOption value="processing">Processing</NativeSelectOption>
-        <NativeSelectOption value="ready">Ready</NativeSelectOption>
-        <NativeSelectOption value="failed">Failed</NativeSelectOption>
-        <NativeSelectOption value="created">No file yet</NativeSelectOption>
+      <NativeSelect :model-value="status" :aria-label="t('Status')" @update:model-value="filter({ status: String($event) })">
+        <NativeSelectOption value="">{{ t("Every status") }}</NativeSelectOption>
+        <NativeSelectOption value="uploading">{{ t("Uploading") }}</NativeSelectOption>
+        <NativeSelectOption value="uploaded">{{ t("Waiting") }}</NativeSelectOption>
+        <NativeSelectOption value="processing">{{ t("Processing") }}</NativeSelectOption>
+        <NativeSelectOption value="ready">{{ t("Ready") }}</NativeSelectOption>
+        <NativeSelectOption value="failed">{{ t("Failed") }}</NativeSelectOption>
+        <NativeSelectOption value="created">{{ t("No file yet") }}</NativeSelectOption>
       </NativeSelect>
-      <ToggleGroup v-if="collections.length" type="single" variant="outline" class="sm:ml-auto" aria-label="Show as" :model-value="isFlat ? 'all' : 'collections'" @update:model-value="showAs">
-        <ToggleGroupItem value="collections"><Folder class="max-sm:hidden" /> Collections</ToggleGroupItem>
-        <ToggleGroupItem value="all"><List class="max-sm:hidden" /> All videos</ToggleGroupItem>
+      <ToggleGroup v-if="collections.length" type="single" variant="outline" class="sm:ml-auto" :aria-label="t('Show as')" :model-value="isFlat ? 'all' : 'collections'" @update:model-value="showAs">
+        <ToggleGroupItem value="collections"><Folder class="max-sm:hidden" /> {{ t("Collections") }}</ToggleGroupItem>
+        <ToggleGroupItem value="all"><List class="max-sm:hidden" /> {{ t("All videos") }}</ToggleGroupItem>
       </ToggleGroup>
     </div>
 
     <ErrorAlert class="mt-4" :text="error" />
 
-    <ul v-if="folders.length" class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" aria-label="Collections">
+    <ul v-if="folders.length" class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" :aria-label="t('Collections')">
       <Item
         v-for="folder in folders"
         :key="folder.id"
@@ -353,7 +354,7 @@ async function remove(collection: Collection): Promise<void> {
             <!-- The link covers the whole tile, except for the menu. -->
             <RouterLink :to="path(collectionPage(folder.id))" class="min-w-0 truncate outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-3 focus-visible:after:ring-ring/50" draggable="false" :title="folder.name">{{ folder.name }}</RouterLink>
           </ItemTitle>
-          <ItemDescription class="text-xs">{{ contentsOf(collections, folder).join(" · ") || "Empty" }}</ItemDescription>
+          <ItemDescription class="text-xs">{{ contentsOf(collections, folder).join(" · ") || t("Empty") }}</ItemDescription>
         </ItemContent>
         <ItemActions class="relative">
           <CollectionMenu :name="folder.name" @rename="openNaming(folder)" @move="openMoving([placedCollection(folder)])" @remove="remove(folder)" />
@@ -371,31 +372,31 @@ async function remove(collection: Collection): Promise<void> {
       @move="openMoving([placedVideo($event)])"
       @dragstart="dragVideo"
     />
-    <div v-if="hasMore" class="mt-4 text-center"><Button variant="outline" @click="loadMore">Show more</Button></div>
+    <div v-if="hasMore" class="mt-4 text-center"><Button variant="outline" @click="loadMore">{{ t("Show more") }}</Button></div>
 
     <Empty v-if="videos?.length === 0 && !folders.length" class="mt-4 border">
       <EmptyHeader v-if="isMissing">
-        <EmptyTitle>This collection does not exist any more</EmptyTitle>
-        <EmptyDescription><RouterLink :to="path('videos')">Go to the top level</RouterLink></EmptyDescription>
+        <EmptyTitle>{{ t("This collection does not exist any more") }}</EmptyTitle>
+        <EmptyDescription><RouterLink :to="path('videos')">{{ t("Go to the top level") }}</RouterLink></EmptyDescription>
       </EmptyHeader>
       <EmptyHeader v-else-if="isFlat">
         <EmptyMedia variant="icon"><Search /></EmptyMedia>
-        <EmptyTitle>No video matches</EmptyTitle>
+        <EmptyTitle>{{ t("No video matches") }}</EmptyTitle>
       </EmptyHeader>
       <EmptyHeader v-else>
         <EmptyMedia variant="icon"><Upload /></EmptyMedia>
-        <EmptyTitle>{{ opened ? "This collection is empty" : "No videos yet" }}</EmptyTitle>
-        <EmptyDescription>Drop video files here, or choose Upload.</EmptyDescription>
+        <EmptyTitle>{{ opened ? t("This collection is empty") : t("No videos yet") }}</EmptyTitle>
+        <EmptyDescription>{{ t("Drop video files here, or choose Upload.") }}</EmptyDescription>
       </EmptyHeader>
     </Empty>
-    <p v-else-if="videos && !isFlat" class="mt-4 text-center text-xs text-muted-foreground pointer-coarse:hidden">Drop video files here to upload them<template v-if="folders.length">, or drag videos onto a collection to move them</template>.</p>
+    <p v-else-if="videos && !isFlat" class="mt-4 text-center text-xs text-muted-foreground pointer-coarse:hidden">{{ t("Drop video files here to upload them") }}<template v-if="folders.length">{{ t(", or drag videos onto a collection to move them") }}</template>.</p>
 
     <!-- At the bottom of the window, so that the list does not jump under the pointer. -->
     <div v-if="selectedVideos.length" class="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center md:left-56">
-      <div class="pointer-events-auto flex items-center gap-2 rounded-lg border bg-popover py-2 pr-2 pl-4 text-sm shadow-lg" role="region" aria-label="Selected videos">
-        <span class="mr-2 font-medium">{{ selectedVideos.length }} selected</span>
-        <Button size="sm" @click="openMoving(selectedVideos.map(placedVideo))">Move to…</Button>
-        <Button size="sm" variant="ghost" @click="selected = []">Clear</Button>
+      <div class="pointer-events-auto flex items-center gap-2 rounded-lg border bg-popover py-2 pr-2 pl-4 text-sm shadow-lg" role="region" :aria-label="t('Selected videos')">
+        <span class="mr-2 font-medium">{{ t("{count} selected", { count: selectedVideos.length }) }}</span>
+        <Button size="sm" @click="openMoving(selectedVideos.map(placedVideo))">{{ t("Move to…") }}</Button>
+        <Button size="sm" variant="ghost" @click="selected = []">{{ t("Clear") }}</Button>
       </div>
     </div>
 
