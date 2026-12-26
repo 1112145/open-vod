@@ -94,7 +94,7 @@ def embed_token(video_id: str, viewer_id: str, watermark: str) -> str:
 | --- | --- |
 | `token` | The embed token |
 | `start` | Start at this second, instead of where the viewer stopped last time |
-| `lang` | `en` or `vi`. The browser's language by default |
+| `lang` | A language such as `en`, `vi` or `ja`. The controls are in English or Vietnamese; the [title and the sound](admin-guide.md) are in this language when the video has them. By default, controls and title follow the browser, and the sound is the usual one |
 
 ## Control the player
 

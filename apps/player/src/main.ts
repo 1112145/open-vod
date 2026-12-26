@@ -1,7 +1,9 @@
 import "./style.css";
+import { audioChoice, pickAudioTrack } from "./audio.js";
 import { HostBridge } from "./bridge.js";
 import { createEngine, type EngineCallbacks } from "./engine.js";
 import { type Messages, pickLanguage } from "./i18n.js";
+import { pickTitle } from "./languages.js";
 import { reportProgress } from "./progress.js";
 import { createResumeStore, trackPosition } from "./resume.js";
 import { createUnwrapKey } from "./loader.js";
@@ -59,7 +61,7 @@ function reportError(code: string, messages: Messages, retry?: () => void): void
 }
 
 function startPlayer(request: EmbedRequest, session: PlaySession, messages: Messages): void {
-  document.title = session.video.title;
+  document.title = pickTitle(session.video, request.lang ?? navigator.languages[0]);
   applyTheme(root, session.theme);
   const duration = session.video.durationSeconds ?? 0;
   const video = document.createElement("video");
@@ -93,8 +95,19 @@ function startPlayer(request: EmbedRequest, session: PlaySession, messages: Mess
   };
 
   let retryAfterRefresh = false;
+  let chosenAudio: number | null = null;
   const callbacks: EngineCallbacks = {
     onQualities: (qualities) => ui.setQualities(qualities),
+    onAudioTracks: (tracks, current) => {
+      // The list comes again when the player reloads, and the choice has to survive that.
+      const picked =
+        chosenAudio ??
+        pickAudioTrack(tracks, { chosen: audioChoice.load(), requested: request.lang })?.index ??
+        current;
+      const index = tracks[picked] ? picked : current;
+      if (index !== current) engine?.setAudioTrack(index);
+      ui.setAudioTracks(tracks, index);
+    },
     onError: (error) => {
       if (error === "expired" && !retryAfterRefresh) {
         // Ask once more before giving up: the host page may have been asleep.
@@ -124,6 +137,10 @@ function startPlayer(request: EmbedRequest, session: PlaySession, messages: Mess
     onPlay: play,
     onSeek: seek,
     onQuality: (index) => engine?.setQuality(index),
+    onAudioTrack: (index) => {
+      chosenAudio = index;
+      engine?.setAudioTrack(index);
+    },
   });
   if (!engine) {
     reportError(session.keySecret ? "unsupported_protected" : "unsupported", messages);

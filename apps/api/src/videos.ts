@@ -48,7 +48,13 @@ export async function findVideos(
     const pattern = param(`%${escapeLikePattern(filter.search)}%`);
     conditions.push(
       `(v.search_vector @@ websearch_to_tsquery('simple', immutable_unaccent(${words}))
-        OR lower(immutable_unaccent(v.title)) LIKE lower(immutable_unaccent(${pattern})))`,
+        OR lower(immutable_unaccent(v.title)) LIKE lower(immutable_unaccent(${pattern}))
+        OR EXISTS (
+          SELECT 1 FROM jsonb_each_text(v.titles) AS other
+          WHERE to_tsvector('simple', immutable_unaccent(other.value))
+              @@ websearch_to_tsquery('simple', immutable_unaccent(${words}))
+            OR lower(immutable_unaccent(other.value)) LIKE lower(immutable_unaccent(${pattern}))
+        ))`,
     );
   }
   if (filter.after !== undefined) {

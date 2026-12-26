@@ -1,9 +1,10 @@
 import type { DailyStats, WatchStats } from "@open-vod/sdk";
+import { formatLocale, type Message } from "./i18n";
 import { formatBytes, formatNumber, formatWatchTime } from "./format";
 
 export type Measure = keyof WatchStats;
 
-export const MEASURES: { name: Measure; label: string; format: (value: number) => string }[] = [
+export const MEASURES: { name: Measure; label: Message; format: (value: number) => string }[] = [
   { name: "views", label: "Views", format: formatNumber },
   { name: "watchedSeconds", label: "Watch time", format: formatWatchTime },
   { name: "loadedBytes", label: "Data", format: formatBytes },
@@ -21,15 +22,23 @@ export interface Bar {
   stats: WatchStats;
 }
 
-const dayLabel = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
-const monthLabel = new Intl.DateTimeFormat(undefined, { month: "short", year: "numeric", timeZone: "UTC" });
 const MAX_BARS = 92;
 
 /** One bar for each day, or for each month when there are too many days to tell apart. */
 export function toBars(days: readonly DailyStats[]): Bar[] {
   if (days.length <= MAX_BARS) {
+    const dayLabel = new Intl.DateTimeFormat(formatLocale(), {
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
+    });
     return days.map((stats) => ({ label: dayLabel.format(new Date(stats.day)), stats }));
   }
+  const monthLabel = new Intl.DateTimeFormat(formatLocale(), {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
   const months = new Map<string, Bar>();
   for (const day of days) {
     const month = day.day.slice(0, 7);

@@ -44,6 +44,8 @@ export interface PlaySession {
   video: {
     id: string;
     title: string;
+    /** The title in other languages. */
+    titles: Record<string, string>;
     durationSeconds: number | null;
     chapters: Chapter[];
     posterUrl: { webp: string; jpeg: string } | null;

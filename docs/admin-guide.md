@@ -55,6 +55,15 @@ Below the title, outside of the [collections](#collections), you see how many vi
 - **Add from an address:** when a file is already on the web, give its address and the server fetches it. It must lead to the file itself, not to a page that shows it, and the server must be able to open it without signing in. Links that contain a signature work.
 - **Replace the file:** open the video and choose a new one. Viewers keep the old version until the new one is ready. The embed code stays the same.
 - **Captions:** on the video's page, enter a language and choose a `.vtt` or `.srt` file, up to about 1 MB. Viewers turn captions on with **CC** or the key `c`, and the player remembers their choice. Captions and chapters stay when you replace the file of the video.
+- **Sound in several languages:** put all sound tracks in the file you upload, each with its language, and viewers choose in the player, which remembers their choice. The first track is the usual one. Tracks without a language are left out, because cameras and screen recorders also write one for each microphone. With FFmpeg, you add a dubbed track like this:
+
+  ```sh
+  ffmpeg -i lesson.mp4 -i lesson-vi.m4a -map 0:v -map 0:a -map 1:a -c copy \
+    -metadata:s:a:0 language=eng -metadata:s:a:1 language=vie lesson-2.mp4
+  ```
+
+  Videos from before this version get their other languages when you upload the file again. A long video that can be watched [before it is done](configuration.md) has only the first track until then.
+- **Title in other languages:** under **Translated names** on the video's page. The player and the search know all of them.
 - **Chapters:** one per line, such as `1:05 Practice`. The player marks them on the seek bar and shows their titles there.
 - **Repackage:** encrypts the video again with new keys, without encoding. Use it when a key may have leaked, after changing `KEY_ROTATION_SEGMENTS`, or to give a video from before version 0.2 its previews on the seek bar.
 - **Delete:** playback stops at once. The files are removed after 7 days, or what `DELETED_VIDEO_RETENTION` says.
@@ -168,3 +177,7 @@ KEY=$(docker compose exec -T api open-vod create-api-key "LMS backend" --scope p
 ```
 
 Only the key goes to standard output. With several libraries, choose one with `--library <short name>`.
+
+## Language of the dashboard
+
+The dashboard is in English or Vietnamese. It follows the browser until someone chooses a language, at the bottom of the menu or under the sign-in form. The choice is kept in that browser. Emails and the command line are in English.

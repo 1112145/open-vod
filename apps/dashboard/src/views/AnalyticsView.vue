@@ -13,8 +13,9 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/compon
 import { lastDays, type Measure, MEASURES } from "@/lib/analytics";
 import { attempt } from "@/lib/feedback";
 import { useLibrary } from "@/lib/library";
+import { type Message, t } from "@/lib/i18n";
 
-const PERIODS = [
+const PERIODS: { days: number; label: Message }[] = [
   { days: 7, label: "Last 7 days" },
   { days: 30, label: "Last 30 days" },
   { days: 90, label: "Last 90 days" },
@@ -41,11 +42,11 @@ watch([days, sort], load, { immediate: true });
 <template>
   <div class="flex flex-wrap items-end justify-between gap-3">
     <div>
-      <h1 class="text-2xl font-semibold">Analytics</h1>
-      <p class="mt-1 text-sm text-muted-foreground">A view counts when a video starts to play. Days are in UTC.</p>
+      <h1 class="text-2xl font-semibold">{{ t("Analytics") }}</h1>
+      <p class="mt-1 text-sm text-muted-foreground">{{ t("A view counts when a video starts to play. Days are in UTC.") }}</p>
     </div>
-    <NativeSelect v-model="days" aria-label="Period">
-      <NativeSelectOption v-for="period in PERIODS" :key="period.days" :value="period.days">{{ period.label }}</NativeSelectOption>
+    <NativeSelect v-model="days" :aria-label="t('Period')">
+      <NativeSelectOption v-for="period in PERIODS" :key="period.days" :value="period.days">{{ t(period.label) }}</NativeSelectOption>
     </NativeSelect>
   </div>
 
@@ -55,9 +56,9 @@ watch([days, sort], load, { immediate: true });
     <ListTable v-if="analytics.videos.length" class="mt-6">
       <TableHeader>
         <TableRow>
-          <TableHead>Video</TableHead>
+          <TableHead>{{ t("Video") }}</TableHead>
           <TableHead v-for="item in MEASURES" :key="item.name" class="text-right" :aria-sort="sort === item.name ? 'descending' : undefined">
-            <Button variant="ghost" size="sm" class="-mr-3" :class="sort !== item.name && 'text-muted-foreground'" :title="`Sort by ${item.label.toLowerCase()}`" @click="sort = item.name">{{ item.label }}<ArrowDown v-if="sort === item.name" /></Button>
+            <Button variant="ghost" size="sm" class="-mr-3" :class="sort !== item.name && 'text-muted-foreground'" :title="t('Sort by {measure}', { measure: t(item.label).toLowerCase() })" @click="sort = item.name">{{ t(item.label) }}<ArrowDown v-if="sort === item.name" /></Button>
           </TableHead>
         </TableRow>
       </TableHeader>
@@ -71,7 +72,7 @@ watch([days, sort], load, { immediate: true });
     <Empty v-else class="mt-6 border">
       <EmptyHeader>
         <EmptyMedia variant="icon"><ChartColumn /></EmptyMedia>
-        <EmptyTitle>Nobody watched a video in this time</EmptyTitle>
+        <EmptyTitle>{{ t("Nobody watched a video in this time") }}</EmptyTitle>
       </EmptyHeader>
     </Empty>
   </template>

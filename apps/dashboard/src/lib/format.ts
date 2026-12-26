@@ -1,3 +1,5 @@
+import { formatLocale, t } from "./i18n";
+
 export function formatDuration(seconds: number | null): string {
   if (seconds === null) return "–";
   const total = Math.round(seconds);
@@ -6,17 +8,16 @@ export function formatDuration(seconds: number | null): string {
   return hours > 0 ? `${hours}:${parts.join(":")}` : `${Number(parts[0])}:${parts[1]}`;
 }
 
-const number = new Intl.NumberFormat(undefined);
-const amount = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 3 });
-export const formatNumber = (value: number): string => number.format(value);
+export const formatNumber = (value: number): string => value.toLocaleString(formatLocale());
 
 /** For people: "45 s", "12 min", "3 h 5 min", "1,250 h". */
 export function formatWatchTime(seconds: number): string {
-  if (seconds < 60) return `${Math.round(seconds)} s`;
+  if (seconds < 60) return t("{count} s", { count: Math.round(seconds) });
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} min`;
-  if (minutes >= 6000) return `${number.format(Math.round(minutes / 60))} h`;
-  return `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ""}`;
+  if (minutes < 60) return t("{count} min", { count: minutes });
+  if (minutes >= 6000) return t("{count} h", { count: formatNumber(Math.round(minutes / 60)) });
+  const hours = t("{count} h", { count: Math.floor(minutes / 60) });
+  return minutes % 60 ? `${hours} ${t("{count} min", { count: minutes % 60 })}` : hours;
 }
 
 /** In units of 1000, as storage and CDNs are billed. */
@@ -27,9 +28,11 @@ export function formatBytes(bytes: number): string {
     bytes /= 1000;
     unit += 1;
   }
-  return `${amount.format(bytes)} ${units[unit]}`;
+  const amount = bytes.toLocaleString(formatLocale(), { maximumSignificantDigits: 3 });
+  return `${amount} ${units[unit]}`;
 }
 
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 export const formatDate = (iso: string | null): string =>
-  iso ? dateTime.format(new Date(iso)) : "Never";
+  iso
+    ? new Date(iso).toLocaleString(formatLocale(), { dateStyle: "medium", timeStyle: "short" })
+    : t("Never");

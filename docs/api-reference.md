@@ -23,7 +23,7 @@ List videos, newest first.
 | Query | Type | |
 | --- | --- | --- |
 | `status` (optional) | `created`, `uploading`, `uploaded`, `processing`, `ready`, `failed` |  |
-| `q` (optional) | string | Words from the title, with or without diacritics. At most 200 characters. |
+| `q` (optional) | string | Words from the title in any language, with or without diacritics. At most 200 characters. |
 | `collectionId` (optional) | UUID or `"none"` | The ID of a collection, or "none" for videos outside every collection. |
 | `externalId` (optional) | string | 1 to 255 characters. |
 | `limit` (optional) | integer | 1 to 100. `50` by default. |
@@ -907,6 +907,13 @@ Get the logo of a library.
 
 `full`, `playback`
 
+### AudioTrack
+
+| Property | Type | |
+| --- | --- | --- |
+| `language` | string or null | BCP 47, or null when the source file does not say. |
+| `label` | string | What viewers see in the menu. |
+
 ### AuditAction
 
 `signed_in`, `sign_in_failed`, `password_changed`, `password_link_created`, `two_factor_enabled`, `two_factor_disabled`, `two_factor_reset`, `recovery_codes_renewed`, `instance_settings_changed`, `sign_in_link_created`, `user_invited`, `invitation_withdrawn`, `user_added`, `user_role_changed`, `user_removed`, `api_key_created`, `api_key_revoked`, `library_created`, `library_changed`, `library_deleted`, `embed_secret_shown`, `embed_secret_added`, `embed_secret_retired`, `webhook_changed`, `webhook_secret_shown`, `webhook_secret_replaced`, `video_deleted`
@@ -1209,6 +1216,7 @@ object of [LibraryRole](#libraryrole)
 | Property | Type | |
 | --- | --- | --- |
 | `title` | string | 1 to 500 characters. |
+| `titles` (optional) | object of string | The title in other languages, by BCP 47 tag. Viewers of any other language see `title`. Replaces all of them. |
 | `collectionId` (optional) | UUID or null |  |
 | `externalId` (optional) | string or null | Your own ID for the video, unique in the library. |
 | `metadata` (optional) | object | Whatever you like, at most 16 KiB of JSON. |
@@ -1311,7 +1319,7 @@ object of [LibraryRole](#libraryrole)
 | `watermark` | string or null |  |
 | `heartbeatSeconds` | number or null | How often to report that the player is still open, or null when nobody counts. |
 | `theme` | { accentColor: string or null; logoUrl: string or null } |  |
-| `video` | { id: UUID; title: string; chapters: list of [Chapter](#chapter); durationSeconds: number or null; width: integer or null; height: integer or null; posterUrl: [PosterUrls](#posterurls) or null } |  |
+| `video` | { id: UUID; title: string; titles: object of string; chapters: list of [Chapter](#chapter); durationSeconds: number or null; width: integer or null; height: integer or null; posterUrl: [PosterUrls](#posterurls) or null } |  |
 
 ### PlayerSessionRenewal
 
@@ -1488,6 +1496,7 @@ The ticket of a sign-in that asks for it, or else the current password.
 | --- | --- | --- |
 | `id` | UUID |  |
 | `title` | string |  |
+| `titles` | object of string | The title in other languages, by BCP 47 tag. |
 | `status` | [VideoStatus](#videostatus) |  |
 | `progress` | number | 0 to 100 over the whole processing of a video that is not playable yet. |
 | `error` | [ErrorInfo](#errorinfo) or null |  |
@@ -1496,6 +1505,7 @@ The ticket of a sign-in that asks for it, or else the current password.
 | `metadata` | object |  |
 | `chapters` | list of [Chapter](#chapter) | In order of their start. |
 | `captions` | list of [CaptionTrack](#captiontrack) |  |
+| `audioTracks` | list of [AudioTrack](#audiotrack) | The sound tracks viewers can choose from, the usual one first. Empty when there is one. |
 | `durationSeconds` | number or null |  |
 | `width` | integer or null |  |
 | `height` | integer or null |  |
@@ -1522,6 +1532,7 @@ The ticket of a sign-in that asks for it, or else the current password.
 | Property | Type | |
 | --- | --- | --- |
 | `title` (optional) | string | 1 to 500 characters. |
+| `titles` (optional) | object of string | The title in other languages, by BCP 47 tag. Viewers of any other language see `title`. Replaces all of them. |
 | `collectionId` (optional) | UUID or null |  |
 | `externalId` (optional) | string or null | Your own ID for the video, unique in the library. |
 | `metadata` (optional) | object | Whatever you like, at most 16 KiB of JSON. |
@@ -1532,7 +1543,7 @@ The ticket of a sign-in that asks for it, or else the current password.
 | Property | Type | |
 | --- | --- | --- |
 | `status` (optional) | `created`, `uploading`, `uploaded`, `processing`, `ready`, `failed` |  |
-| `q` (optional) | string | Words from the title, with or without diacritics. At most 200 characters. |
+| `q` (optional) | string | Words from the title in any language, with or without diacritics. At most 200 characters. |
 | `collectionId` (optional) | UUID or `"none"` | The ID of a collection, or "none" for videos outside every collection. |
 | `externalId` (optional) | string | 1 to 255 characters. |
 | `limit` (optional) | integer | 1 to 100. `50` by default. |

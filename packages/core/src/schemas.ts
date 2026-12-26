@@ -158,6 +158,40 @@ export const PackagedRenditionSchema = z.object({
 });
 export type PackagedRendition = z.infer<typeof PackagedRenditionSchema>;
 
+/** A sound track of a source that viewers can choose. */
+export const SourceAudioSchema = z.object({
+  /** Its position among the sound tracks of the source. */
+  index: z.number().int().nonnegative(),
+  /** BCP 47, or null when the file does not say. */
+  language: z.string().nullable(),
+  label: z.string().min(1),
+});
+export type SourceAudio = z.infer<typeof SourceAudioSchema>;
+
+/** A sound track that is ready to be packaged. */
+export const AudioInputSchema = z.object({
+  name: z.string().min(1),
+  /** The file it is in, or null for the one that is in every rendition. */
+  key: z.string().min(1).nullable(),
+  language: z.string().nullable(),
+  label: z.string().min(1),
+  /** Where the time line of the packaged renditions starts. The sound has to start there too. */
+  offsetSeconds: z.number().nonnegative(),
+});
+export type AudioInput = z.infer<typeof AudioInputSchema>;
+
+/** A packaged sound track: everything the API needs to list it in the master playlist. */
+export const PackagedAudioSchema = z.object({
+  name: z.string().min(1),
+  language: z.string().nullable(),
+  label: z.string().min(1),
+  /** It has no segments of its own, because the renditions contain it. */
+  isInVideo: z.boolean(),
+  bandwidth: z.number().int().nonnegative(),
+  averageBandwidth: z.number().int().nonnegative(),
+});
+export type PackagedAudio = z.infer<typeof PackagedAudioSchema>;
+
 export const FetchJobDataSchema = z.object({
   jobId: z.string().uuid(),
   videoId: z.string().uuid(),
@@ -188,6 +222,7 @@ export const TranscodeJobDataSchema = z.object({
   height: z.number().int().positive().optional(),
   fps: z.number().positive().optional(),
   hasAudio: z.boolean().optional(),
+  audioTracks: z.array(SourceAudioSchema).optional(),
   chainPackage: z.boolean().default(true),
   priority: z.number().int().optional(),
 });
@@ -206,6 +241,7 @@ export const PackageJobDataSchema = z.object({
   videoId: z.string().uuid(),
   version: z.number().int().positive().default(1),
   renditions: z.array(RenditionInputSchema).min(1),
+  audioTracks: z.array(AudioInputSchema).default([]),
   durationSeconds: z.number().nonnegative().optional(),
   /** Overrides the library setting and KEY_ROTATION_SEGMENTS. */
   keyRotationSegments: z.number().int().nonnegative().optional(),

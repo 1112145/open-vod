@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
+  type AudioInput,
   JOB_PRIORITIES,
   mediaTargetPrefix,
   type RenditionInput,
@@ -18,6 +19,7 @@ import {
   type EncodedRenditionFile,
   type ProbeResult,
   probeMediaFile,
+  readPackagingOffset,
   selectTranscodeLadder,
   type TranscodeTarget,
   transcodeMediaToRenditions,
@@ -172,6 +174,26 @@ async function encodeLadder(encoding: Encoding, attemptId: string): Promise<Enco
   return encoded;
 }
 
+/** Encodes the sound tracks that are not in the renditions. */
+async function encodeOtherAudio(
+  { sourcePath, workDir, probe, signal }: Encoding,
+  [rendition]: EncodedRenditionFile[],
+): Promise<(Omit<AudioInput, "key"> & { filePath: string | null })[]> {
+  if (probe.audioTracks.length === 0) return [];
+  const offsetSeconds = await readPackagingOffset(rendition!.filePath, signal);
+  const encoded = [];
+  for (const [position, { index, language, label }] of probe.audioTracks.entries()) {
+    const name = `audio-${index}`;
+    const filePath = position === 0 ? null : join(workDir, `${name}.m4a`);
+    if (filePath) {
+      const { durationSeconds } = probe;
+      await encodeAudio({ sourcePath, outputPath: filePath, track: index, durationSeconds, signal });
+    }
+    encoded.push({ name, language, label, offsetSeconds, filePath });
+  }
+  return encoded;
+}
+
 /** Encodes the source into clean renditions, which stay in the private bucket. */
 export const handleTranscodeJob: JobHandler = async (job, attempt, ctx) => {
   const data = TranscodeJobDataSchema.parse(job.data);
@@ -180,11 +202,12 @@ export const handleTranscodeJob: JobHandler = async (job, attempt, ctx) => {
 
   // Encoding is the expensive stage: a retry after it finished only has to queue the next one.
   let renditions: RenditionInput[] = version.clean_renditions;
+  let audioTracks: AudioInput[] = version.clean_audio_tracks;
   let durationSeconds = data.durationSeconds ?? version.duration_seconds ?? undefined;
 
   if (renditions.length === 0) {
     const targetPrefix = renditionsTargetPrefix(data.videoId, data.version);
-    renditions = await withWorkDir("transcode", async (workDir) => {
+    ({ renditions, audioTracks } = await withWorkDir("transcode", async (workDir) => {
       const sourcePath = join(workDir, "source");
       await ctx.store.downloadFile({
         bucket: ctx.env.S3_BUCKET_PRIVATE,
@@ -194,34 +217,36 @@ export const handleTranscodeJob: JobHandler = async (job, attempt, ctx) => {
 
       let probe: ProbeResult;
       const { width, height, fps, hasAudio } = data;
+      // A job from before an upgrade does not say which sound tracks there are.
+      const sourceAudio = hasAudio === false ? [] : data.audioTracks;
       if (
         width !== undefined &&
         height !== undefined &&
         fps !== undefined &&
         hasAudio !== undefined &&
+        sourceAudio !== undefined &&
         durationSeconds !== undefined
       ) {
-        probe = { width, height, fps, hasAudio, durationSeconds };
+        probe = { width, height, fps, hasAudio, audioTracks: sourceAudio, durationSeconds };
       } else {
         probe = await probeMediaFile(sourcePath, job.signal);
         durationSeconds = probe.durationSeconds;
       }
       await ctx.repo.recordProbe(data, probe);
 
-      const encoded = await encodeLadder(
-        {
-          ctx,
-          data,
-          version,
-          sourcePath,
-          outputDir: join(workDir, "renditions"),
-          workDir,
-          probe,
-          priority,
-          signal: job.signal,
-        },
-        attempt.attemptId,
-      );
+      const encoding: Encoding = {
+        ctx,
+        data,
+        version,
+        sourcePath,
+        outputDir: join(workDir, "renditions"),
+        workDir,
+        probe,
+        priority,
+        signal: job.signal,
+      };
+      const encoded = await encodeLadder(encoding, attempt.attemptId);
+      const encodedAudio = await encodeOtherAudio(encoding, encoded);
 
       const session = new StagedOutputSession(
         ctx.store,
@@ -238,11 +263,18 @@ export const handleTranscodeJob: JobHandler = async (job, attempt, ctx) => {
           });
           uploaded.push({ ...rendition, key });
         }
-        return uploaded;
+        const uploadedAudio: AudioInput[] = [];
+        for (const { filePath, ...track } of encodedAudio) {
+          const key = filePath
+            ? await staging.uploadFile(`${track.name}.m4a`, filePath, { contentType: "audio/mp4" })
+            : null;
+          uploadedAudio.push({ ...track, key });
+        }
+        return { renditions: uploaded, audioTracks: uploadedAudio };
       });
       return result;
-    });
-    await ctx.repo.recordCleanRenditions(data, targetPrefix, renditions);
+    }));
+    await ctx.repo.recordCleanRenditions(data, targetPrefix, renditions, audioTracks);
   }
 
   if (data.chainPackage) {
@@ -250,6 +282,7 @@ export const handleTranscodeJob: JobHandler = async (job, attempt, ctx) => {
       videoId: data.videoId,
       version: data.version,
       renditions,
+      audioTracks,
       durationSeconds,
       priority,
     });

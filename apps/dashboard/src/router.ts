@@ -1,6 +1,8 @@
 import { createRouter, createWebHistory } from "vue-router";
+import { watch } from "vue";
 import { whenSignedOut } from "./lib/api";
 import { toastError } from "./lib/feedback";
+import { language, type Message, t } from "./lib/i18n";
 import {
   libraries,
   libraryPath,
@@ -16,7 +18,7 @@ declare module "vue-router" {
     public?: boolean;
     /** Of the library in the address, or else of the instance. */
     ownerOnly?: boolean;
-    title: string;
+    title: Message;
   }
 }
 
@@ -108,13 +110,15 @@ router.beforeEach(async (to) => {
   const isAllowed = typeof library === "string" ? ownsLibrary(library) : isOwner.value;
   if (to.meta.ownerOnly && !isAllowed) return "/";
   if (library !== undefined && !libraries.value.some(({ slug }) => slug === library)) {
-    toastError(`There is no library "${String(library)}"`);
+    toastError(t('There is no library "{name}"', { name: String(library) }));
     return "/";
   }
   return true;
 });
+const showTitle = (title: Message): void => void (document.title = `${t(title)} · open-vod`);
+watch(language, () => showTitle(router.currentRoute.value.meta.title));
 router.afterEach((to) => {
-  document.title = `${to.meta.title} · open-vod`;
+  showTitle(to.meta.title);
   if (typeof to.params.library === "string") rememberLibrary(to.params.library);
 });
 router.onError(toastError);

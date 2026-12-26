@@ -15,6 +15,7 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/compon
 import { attempt, confirmAction } from "@/lib/feedback";
 import { formatDate } from "@/lib/format";
 import { useLibrary } from "@/lib/library";
+import { t } from "@/lib/i18n";
 
 const DAY_MS = 86_400_000;
 const { api } = useLibrary();
@@ -52,35 +53,35 @@ async function create(): Promise<void> {
 }
 async function revoke(apiKey: ApiKey): Promise<void> {
   const confirmed = await confirmAction({
-    title: `Revoke "${apiKey.name}"?`,
-    text: "Programs that use this key stop working at once. This cannot be undone.",
-    action: "Revoke key",
+    title: t('Revoke "{name}"?', { name: apiKey.name }),
+    text: t("Programs that use this key stop working at once. This cannot be undone."),
+    action: t("Revoke key"),
   });
-  if (confirmed && (await attempt(() => api.apiKeys.revoke(apiKey.id), "Key revoked"))) await load();
+  if (confirmed && (await attempt(() => api.apiKeys.revoke(apiKey.id), t("Key revoked")))) await load();
 }
 function state(apiKey: ApiKey): string {
-  if (apiKey.revokedAt) return "Revoked";
-  if (!apiKey.expiresAt) return "Active";
-  return Date.parse(apiKey.expiresAt) <= Date.now() ? "Expired" : `Until ${formatDate(apiKey.expiresAt)}`;
+  if (apiKey.revokedAt) return t("Revoked");
+  if (!apiKey.expiresAt) return t("Active");
+  return Date.parse(apiKey.expiresAt) <= Date.now() ? t("Expired") : t("Until {date}", { date: formatDate(apiKey.expiresAt) });
 }
 </script>
 
 <template>
   <div class="flex items-center justify-between gap-4">
-    <h1 class="text-2xl font-semibold">API keys</h1>
-    <Button @click="start"><Plus /> Create key</Button>
+    <h1 class="text-2xl font-semibold">{{ t("API keys") }}</h1>
+    <Button @click="start"><Plus /> {{ t("Create key") }}</Button>
   </div>
   <p class="mt-1 text-sm text-muted-foreground">
-    For programs that work in this library. A playback key can only create playback sessions; a full key also manages videos.
+    {{ t("For programs that work in this library. A playback key can only create playback sessions; a full key also manages videos.") }}
   </p>
   <ListTable v-if="keys.length" class="mt-5">
     <TableHeader>
       <TableRow>
-        <TableHead>Name</TableHead>
-        <TableHead>Scope</TableHead>
-        <TableHead>Last used</TableHead>
-        <TableHead>State</TableHead>
-        <TableHead><span class="sr-only">Actions</span></TableHead>
+        <TableHead>{{ t("Name") }}</TableHead>
+        <TableHead>{{ t("Scope") }}</TableHead>
+        <TableHead>{{ t("Last used") }}</TableHead>
+        <TableHead>{{ t("State") }}</TableHead>
+        <TableHead><span class="sr-only">{{ t("Actions") }}</span></TableHead>
       </TableRow>
     </TableHeader>
     <TableBody>
@@ -89,50 +90,50 @@ function state(apiKey: ApiKey): string {
           <p class="font-medium">{{ entry.name }}</p>
           <p class="font-mono text-xs text-muted-foreground">{{ entry.prefix }}…</p>
         </TableCell>
-        <TableCell>{{ entry.scope }}</TableCell>
+        <TableCell>{{ t(entry.scope) }}</TableCell>
         <TableCell class="text-muted-foreground">{{ formatDate(entry.lastUsedAt) }}</TableCell>
         <TableCell>{{ state(entry) }}</TableCell>
-        <TableCell class="text-right"><Button v-if="!entry.revokedAt" size="sm" variant="ghost" :aria-label="`Revoke ${entry.name}`" @click="revoke(entry)">Revoke</Button></TableCell>
+        <TableCell class="text-right"><Button v-if="!entry.revokedAt" size="sm" variant="ghost" :aria-label="t('Revoke {name}', { name: entry.name })" @click="revoke(entry)">{{ t("Revoke") }}</Button></TableCell>
       </TableRow>
     </TableBody>
   </ListTable>
   <Empty v-else-if="isLoaded" class="mt-5 border">
     <EmptyHeader>
       <EmptyMedia variant="icon"><KeyRound /></EmptyMedia>
-      <EmptyTitle>No API keys yet</EmptyTitle>
+      <EmptyTitle>{{ t("No API keys yet") }}</EmptyTitle>
     </EmptyHeader>
   </Empty>
 
-  <AppDialog v-model:open="creating" title="Create an API key" :description="key ? 'Copy the key now. It is not shown again.' : undefined">
+  <AppDialog v-model:open="creating" :title="t('Create an API key')" :description="key ? t('Copy the key now. It is not shown again.') : undefined">
     <template v-if="key">
-      <SecretValue :value="key" label="API key" />
-      <DialogFooter><Button @click="creating = false">Done</Button></DialogFooter>
+      <SecretValue :value="key" :label="t('API key')" />
+      <DialogFooter><Button @click="creating = false">{{ t("Done") }}</Button></DialogFooter>
     </template>
     <form v-else @submit.prevent="create">
       <FieldGroup>
         <Field>
-          <FieldLabel for="key-name">Name</FieldLabel>
+          <FieldLabel for="key-name">{{ t("Name") }}</FieldLabel>
           <Input id="key-name" v-model="name" placeholder="LMS backend" required maxlength="200" />
         </Field>
         <Field>
-          <FieldLabel for="key-scope">Scope</FieldLabel>
+          <FieldLabel for="key-scope">{{ t("Scope") }}</FieldLabel>
           <NativeSelect id="key-scope" v-model="scope">
-            <NativeSelectOption value="playback">playback: create playback sessions only</NativeSelectOption>
-            <NativeSelectOption value="full">full: manage videos and collections</NativeSelectOption>
+            <NativeSelectOption value="playback">{{ t("playback: create playback sessions only") }}</NativeSelectOption>
+            <NativeSelectOption value="full">{{ t("full: manage videos and collections") }}</NativeSelectOption>
           </NativeSelect>
         </Field>
         <Field>
-          <FieldLabel for="key-days">Expires</FieldLabel>
+          <FieldLabel for="key-days">{{ t("Expires") }}</FieldLabel>
           <NativeSelect id="key-days" v-model="days">
-            <NativeSelectOption value="">Never</NativeSelectOption>
-            <NativeSelectOption value="30">In 30 days</NativeSelectOption>
-            <NativeSelectOption value="90">In 90 days</NativeSelectOption>
-            <NativeSelectOption value="365">In one year</NativeSelectOption>
+            <NativeSelectOption value="">{{ t("Never") }}</NativeSelectOption>
+            <NativeSelectOption value="30">{{ t("In 30 days") }}</NativeSelectOption>
+            <NativeSelectOption value="90">{{ t("In 90 days") }}</NativeSelectOption>
+            <NativeSelectOption value="365">{{ t("In one year") }}</NativeSelectOption>
           </NativeSelect>
         </Field>
         <DialogFooter>
-          <Button variant="outline" @click="creating = false">Cancel</Button>
-          <Button type="submit">Create key</Button>
+          <Button variant="outline" @click="creating = false">{{ t("Cancel") }}</Button>
+          <Button type="submit">{{ t("Create key") }}</Button>
         </DialogFooter>
       </FieldGroup>
     </form>

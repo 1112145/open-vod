@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { api, errorText } from "@/lib/api";
+import { t } from "@/lib/i18n";
 
 const props = defineProps<{ challenge: Extract<SignInResult, { ticket: string }> }>();
 const emit = defineEmits<{ done: [user: User] }>();
@@ -42,20 +43,20 @@ async function verify(): Promise<void> {
 </script>
 
 <template>
-  <h1 class="text-xl font-semibold">{{ challenge.twoFactor === "setup" ? "Set up two-factor authentication" : "Enter your code" }}</h1>
+  <h1 class="text-xl font-semibold">{{ challenge.twoFactor === "setup" ? t("Set up two-factor authentication") : t("Enter your code") }}</h1>
   <ErrorAlert class="mt-4" :text="error" />
   <div v-if="challenge.twoFactor === 'setup'" class="mt-4">
-    <p class="mb-4 text-sm text-muted-foreground">An owner requires it for everyone who signs in with a password.</p>
+    <p class="mb-4 text-sm text-muted-foreground">{{ t("An owner requires it for everyone who signs in with a password.") }}</p>
     <TwoFactorSetup v-if="setup" :setup="setup" :ticket="challenge.ticket" @done="emit('done', $event)" />
   </div>
   <form v-else class="mt-6" @submit.prevent="verify">
     <FieldGroup>
       <Field>
-        <FieldLabel for="code">Code from your authenticator app</FieldLabel>
+        <FieldLabel for="code">{{ t("Code from your authenticator app") }}</FieldLabel>
         <Input id="code" v-model="code" autocomplete="one-time-code" maxlength="40" autofocus required />
-        <FieldDescription>Without your device, use one of your recovery codes. If you have none left, ask an owner.</FieldDescription>
+        <FieldDescription>{{ t("Without your device, use one of your recovery codes. If you have none left, ask an owner.") }}</FieldDescription>
       </Field>
-      <Button type="submit" :disabled="busy">Sign in</Button>
+      <Button type="submit" :disabled="busy">{{ t("Sign in") }}</Button>
     </FieldGroup>
   </form>
 </template>

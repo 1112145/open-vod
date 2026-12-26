@@ -3,6 +3,7 @@ import {
   AuditActionSchema,
   InvitationKindSchema,
   LibraryRoleSchema,
+  normalizeLanguage,
   RenditionNameSchema,
   RoleSchema,
   UploadStatusSchema,
@@ -596,10 +597,22 @@ export const NewCaptions = z
   })
   .meta({ id: "NewCaptions" });
 
+export const AudioTrack = z
+  .object({
+    language: z.string().nullable().meta({
+      description: "BCP 47, or null when the source file does not say.",
+    }),
+    label: z.string().meta({ description: "What viewers see in the menu." }),
+  })
+  .meta({ id: "AudioTrack" });
+
 export const Video = z
   .object({
     id,
     title: z.string(),
+    titles: z.record(z.string(), z.string()).meta({
+      description: "The title in other languages, by BCP 47 tag.",
+    }),
     status: VideoStatus,
     progress: z.number().meta({
       description: "0 to 100 over the whole processing of a video that is not playable yet.",
@@ -610,6 +623,9 @@ export const Video = z
     metadata: z.record(z.string(), z.unknown()),
     chapters: z.array(Chapter).meta({ description: "In order of their start." }),
     captions: z.array(CaptionTrack),
+    audioTracks: z.array(AudioTrack).meta({
+      description: "The sound tracks viewers can choose from, the usual one first. Empty when there is one.",
+    }),
     durationSeconds: z.number().nullable(),
     width: count.nullable(),
     height: count.nullable(),
@@ -630,6 +646,23 @@ export const Video = z
   .meta({ id: "Video" });
 
 const title = z.string().trim().min(1).max(500);
+const titles = z
+  .record(z.string(), title)
+  .refine(
+    (value) => Object.keys(value).every((language) => normalizeLanguage(language) !== null),
+    'must have languages such as "en" or "pt-BR" as names',
+  )
+  .refine((value) => Object.keys(value).length <= 50, "must be at most 50 languages")
+  .transform((value) =>
+    Object.fromEntries(
+      Object.entries(value).map(([language, text]) => [normalizeLanguage(language) ?? language, text]),
+    ),
+  )
+  .optional()
+  .meta({
+    description:
+      "The title in other languages, by BCP 47 tag. Viewers of any other language see `title`. Replaces all of them.",
+  });
 const externalId = z.string().trim().min(1).max(255);
 const externalIdDescription = "Your own ID for the video, unique in the library.";
 const metadata = z
@@ -651,6 +684,7 @@ const chapters = z
 export const NewVideo = z
   .object({
     title,
+    titles,
     collectionId: z.uuid().nullish(),
     externalId: externalId.nullish().meta({ description: externalIdDescription }),
     metadata,
@@ -660,6 +694,7 @@ export const NewVideo = z
 export const VideoChanges = z
   .object({
     title: title.optional(),
+    titles,
     collectionId: z.uuid().nullable().optional(),
     externalId: externalId.nullable().optional().meta({ description: externalIdDescription }),
     metadata,
@@ -670,7 +705,7 @@ export const VideoFilter = z
   .object({
     status: VideoStatusSchema.exclude(["deleted"]).optional(),
     q: z.string().max(200).optional().meta({
-      description: "Words from the title, with or without diacritics.",
+      description: "Words from the title in any language, with or without diacritics.",
     }),
     collectionId: z.union([z.uuid(), z.literal("none")]).optional().meta({
       description: 'The ID of a collection, or "none" for videos outside every collection.',
@@ -763,6 +798,7 @@ export const PlayerSession = z
     video: z.object({
       id,
       title: z.string(),
+      titles: z.record(z.string(), z.string()),
       chapters: z.array(Chapter),
       durationSeconds: z.number().nullable(),
       width: count.nullable(),

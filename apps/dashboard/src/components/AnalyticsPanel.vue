@@ -5,6 +5,7 @@ import StatsChart from "@/components/StatsChart.vue";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { attempt } from "@/lib/feedback";
 import { useLibrary } from "@/lib/library";
+import { t } from "@/lib/i18n";
 
 const props = defineProps<{ videoId: string }>();
 const { api } = useLibrary();
@@ -17,9 +18,9 @@ watch(
 </script>
 
 <template>
-  <section v-if="analytics" aria-label="Analytics">
+  <section v-if="analytics" :aria-label="t('Analytics')">
     <Card>
-      <CardHeader><CardTitle>Last 30 days</CardTitle></CardHeader>
+      <CardHeader><CardTitle>{{ t("Last 30 days") }}</CardTitle></CardHeader>
       <CardContent><StatsChart :totals="analytics.totals" :days="analytics.days" /></CardContent>
     </Card>
   </section>

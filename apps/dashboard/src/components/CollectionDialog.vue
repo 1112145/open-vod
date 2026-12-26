@@ -8,6 +8,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { attempt } from "@/lib/feedback";
 import { useLibrary } from "@/lib/library";
+import { t } from "@/lib/i18n";
 
 const props = defineProps<{
   /** The one to rename. Without it, the dialog makes a new one inside `parentId`. */
@@ -37,15 +38,15 @@ async function save(): Promise<void> {
 </script>
 
 <template>
-  <AppDialog v-model:open="open" :title="collection ? `Rename &quot;${collection.name}&quot;` : 'New collection'">
+  <AppDialog v-model:open="open" :title="collection ? t('Rename {name}', { name: `&quot;${collection.name}&quot;` }) : t('New collection')">
     <form class="grid gap-6" @submit.prevent="save">
       <Field>
-        <FieldLabel for="collection-name">Name</FieldLabel>
+        <FieldLabel for="collection-name">{{ t("Name") }}</FieldLabel>
         <Input id="collection-name" v-model="name" required maxlength="200" />
       </Field>
       <DialogFooter>
-        <Button variant="outline" @click="open = false">Cancel</Button>
-        <Button type="submit">{{ collection ? "Rename" : "Create collection" }}</Button>
+        <Button variant="outline" @click="open = false">{{ t("Cancel") }}</Button>
+        <Button type="submit">{{ collection ? t("Rename") : t("Create collection") }}</Button>
       </DialogFooter>
     </form>
   </AppDialog>

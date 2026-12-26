@@ -8,6 +8,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { t } from "@/lib/i18n";
 
 defineProps<{ name: string }>();
 defineEmits<{ rename: []; move: []; remove: [] }>();
@@ -16,13 +17,13 @@ defineEmits<{ rename: []; move: []; remove: [] }>();
 <template>
   <DropdownMenu>
     <DropdownMenuTrigger as-child>
-      <Button variant="ghost" size="icon-sm" :aria-label="`Actions for ${name}`"><EllipsisVertical /></Button>
+      <Button variant="ghost" size="icon-sm" :aria-label="t('Actions for {name}', { name })"><EllipsisVertical /></Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end">
-      <DropdownMenuItem @select="$emit('rename')"><Pencil /> Rename</DropdownMenuItem>
-      <DropdownMenuItem @select="$emit('move')"><FolderInput /> Move to…</DropdownMenuItem>
+      <DropdownMenuItem @select="$emit('rename')"><Pencil /> {{ t("Rename") }}</DropdownMenuItem>
+      <DropdownMenuItem @select="$emit('move')"><FolderInput /> {{ t("Move to…") }}</DropdownMenuItem>
       <DropdownMenuSeparator />
-      <DropdownMenuItem variant="destructive" @select="$emit('remove')"><Trash2 /> Delete</DropdownMenuItem>
+      <DropdownMenuItem variant="destructive" @select="$emit('remove')"><Trash2 /> {{ t("Delete") }}</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>
 </template>

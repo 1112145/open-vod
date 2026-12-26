@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { attempt } from "@/lib/feedback";
 import { libraries, libraryPath } from "@/lib/library";
+import { t } from "@/lib/i18n";
 
 const open = defineModel<boolean>("open", { required: true });
 const router = useRouter();
@@ -31,26 +32,26 @@ async function create(): Promise<void> {
     open.value = false;
     // No site may show its videos yet, so that comes next.
     await router.push(libraryPath(library.slug, "settings"));
-  }, "Library added");
+  }, t("Library added"));
 }
 </script>
 
 <template>
-  <AppDialog v-model:open="open" title="Add a library" description="For another team, site or customer. Its videos, API keys, embed secret and settings are separate from the others.">
+  <AppDialog v-model:open="open" :title="t('Add a library')" :description="t('For another team, site or customer. Its videos, API keys, embed secret and settings are separate from the others.')">
     <form @submit.prevent="create">
       <FieldGroup>
         <Field>
-          <FieldLabel for="new-library-name">Name</FieldLabel>
-          <Input id="new-library-name" v-model="name" placeholder="Internal training" required maxlength="200" />
+          <FieldLabel for="new-library-name">{{ t("Name") }}</FieldLabel>
+          <Input id="new-library-name" v-model="name" :placeholder="t('Internal training')" required maxlength="200" />
         </Field>
         <Field>
-          <FieldLabel for="new-library-slug">Short name</FieldLabel>
-          <Input id="new-library-slug" v-model="slug" class="font-mono" placeholder="internal-training" maxlength="60" pattern="[a-z0-9]+(-[a-z0-9]+)*" title="a-z, 0-9 and single hyphens" />
-          <FieldDescription>Part of every embed code, so it cannot be changed later. Leave it empty to make it from the name.</FieldDescription>
+          <FieldLabel for="new-library-slug">{{ t("Short name") }}</FieldLabel>
+          <Input id="new-library-slug" v-model="slug" class="font-mono" placeholder="internal-training" maxlength="60" pattern="[a-z0-9]+(-[a-z0-9]+)*" :title="t('a-z, 0-9 and single hyphens')" />
+          <FieldDescription>{{ t("Part of every embed code, so it cannot be changed later. Leave it empty to make it from the name.") }}</FieldDescription>
         </Field>
         <DialogFooter>
-          <Button variant="outline" @click="open = false">Cancel</Button>
-          <Button type="submit">Add library</Button>
+          <Button variant="outline" @click="open = false">{{ t("Cancel") }}</Button>
+          <Button type="submit">{{ t("Add library") }}</Button>
         </DialogFooter>
       </FieldGroup>
     </form>

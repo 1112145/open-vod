@@ -5,6 +5,9 @@ Notable changes for people who run or embed open-vod.
 ## 1.0.0 (unreleased)
 
 - **Stable:** the API, webhooks, embedding, SDK, command line and settings stay compatible within 1.x. [Versions and stability](docs/stability.md) has the details.
+- **Sound in several languages:** viewers choose between the sound tracks of a video in the player, in apps and in Safari. Every new upload with tracks that name their language has this.
+- **Titles in several languages:** `titles` in the API and **Translated names** in the dashboard. The player shows the one in the viewer's language, and the search finds all of them.
+- **Dashboard in Vietnamese:** it follows the browser, and everyone can choose.
 - **Moving from another host:** `open-vod import-list` has the server fetch videos, captions and chapters from a list, and a script makes that list for Bunny Stream. See the [guide](docs/migration.md).
 - **Embed code with a size:** the code from the dashboard, the API and the SDK takes the full width and is 600 pixels high. Code that is already on a page keeps its size until you paste the new one.
 - **Size of a library:** the **Videos** page and `GET /v1/library/usage` show how many videos a library has and how big their source files are.

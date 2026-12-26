@@ -1,7 +1,11 @@
 import type { Collection, Video } from "@open-vod/sdk";
+import { t } from "./i18n";
 
 const byName = new Intl.Collator(undefined, { numeric: true });
-const count = (amount: number, noun: string): string => `${amount} ${noun}${amount === 1 ? "" : "s"}`;
+const countVideos = (count: number): string =>
+  count === 1 ? t("1 video") : t("{count} videos", { count });
+const countCollections = (count: number): string =>
+  count === 1 ? t("1 collection") : t("{count} collections", { count });
 
 /** The collections right inside one, or at the top level: "Module 2" comes before "Module 10". */
 export function childrenOf(
@@ -40,8 +44,8 @@ export function collectionTree(
 export function contentsOf(collections: readonly Collection[], { id, videoCount }: Collection): string[] {
   const inside = childrenOf(collections, id).length;
   return [
-    ...(inside ? [count(inside, "collection")] : []),
-    ...(videoCount ? [count(videoCount, "video")] : []),
+    ...(inside ? [countCollections(inside)] : []),
+    ...(videoCount ? [countVideos(videoCount)] : []),
   ];
 }
 
@@ -80,4 +84,4 @@ export function canMove(
 }
 
 export const describeItems = (items: readonly Placed[]): string =>
-  items.length === 1 ? `"${items[0]!.name}"` : count(items.length, "video");
+  items.length === 1 ? `"${items[0]!.name}"` : countVideos(items.length);

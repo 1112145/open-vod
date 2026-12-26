@@ -5,11 +5,14 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import {
   deriveSegmentIv,
+  languageName,
+  normalizeLanguage,
   PREVIEW_COLUMNS,
   PREVIEW_INTERVAL_SECONDS,
   PREVIEW_ROWS,
   type PreviewLayout,
   type RenditionName,
+  type SourceAudio,
 } from "@open-vod/core";
 import { DEFAULT_ENCODER, type Encoder, videoEncoderArgs } from "./encoder.js";
 import { ProcessingError } from "./errors.js";
@@ -229,6 +232,8 @@ export interface ProbeResult {
   fps: number;
   durationSeconds: number;
   hasAudio: boolean;
+  /** What viewers can choose from. The first one is in every rendition. Empty without a choice. */
+  audioTracks: SourceAudio[];
 }
 
 interface FfprobeStream {
@@ -242,7 +247,7 @@ interface FfprobeStream {
   r_frame_rate?: string;
   duration?: string;
   disposition?: { attached_pic?: number };
-  tags?: { rotate?: string };
+  tags?: { rotate?: string; language?: string; title?: string };
   side_data_list?: Array<{ rotation?: number }>;
 }
 
@@ -307,6 +312,35 @@ async function measureDuration(input: string, signal?: AbortSignal): Promise<num
   return last;
 }
 
+/** Tags for "unknown", "several", "none" and "uncoded", which are no languages to choose. */
+const NOT_A_LANGUAGE = new Set(["und", "mul", "zxx", "mis"]);
+const MAX_AUDIO_TRACKS = 32;
+
+/**
+ * Picks the sound tracks that viewers can choose from. The first track always comes first. Of the
+ * others only those with a language count: cameras and screen recorders also write tracks for each
+ * microphone, which nobody meant to publish.
+ */
+export function selectAudioTracks(
+  streams: readonly { tags?: { language?: string; title?: string } }[],
+): SourceAudio[] {
+  const tracks: SourceAudio[] = [];
+  for (const [index, { tags }] of streams.entries()) {
+    const tag = normalizeLanguage(tags?.language ?? "und");
+    const language = tag && !NOT_A_LANGUAGE.has(tag.split("-")[0]!) ? tag : null;
+    if (index > 0 && !language) continue;
+    const name = language ? languageName(language) : "Original";
+    // The second one in a language needs a title that says what it is, such as "Commentary".
+    const title = tags?.title?.trim().slice(0, 100);
+    const label = [name, title && `${name} (${title})`].find(
+      (candidate) => candidate && tracks.every((track) => track.label !== candidate),
+    );
+    if (label) tracks.push({ index, language, label });
+    if (tracks.length === MAX_AUDIO_TRACKS) break;
+  }
+  return tracks.length > 1 ? tracks : [];
+}
+
 /** Inspects a media file or URL with `ffprobe`. */
 export async function probeMediaFile(input: string, signal?: AbortSignal): Promise<ProbeResult> {
   const { streams = [], format } = await runFfprobe(input, signal);
@@ -344,12 +378,30 @@ export async function probeMediaFile(input: string, signal?: AbortSignal): Promi
       parseRatio(video.avg_frame_rate, "/") ?? parseRatio(video.r_frame_rate, "/") ?? 30,
     durationSeconds,
     hasAudio: streams.some((stream) => stream.codec_type === "audio"),
+    audioTracks: selectAudioTracks(streams.filter((stream) => stream.codec_type === "audio")),
   };
 }
 
 /** The timestamp at which a file starts. Some formats, such as MPEG-TS, do not start at 0. */
 export async function readStartTime(input: string, signal?: AbortSignal): Promise<number> {
   return Number((await runFfprobe(input, signal)).format?.start_time) || 0;
+}
+
+/**
+ * How far packaging moves the time line of a clean rendition. FFmpeg starts it at 0, and pictures
+ * that refer to later ones, and the start of AAC, are stored before that.
+ */
+export async function readPackagingOffset(input: string, signal?: AbortSignal): Promise<number> {
+  const { stdout } = await execFileAsync(
+    "ffprobe",
+    [
+      ...["-v", "error", "-show_entries", "packet=dts_time", "-read_intervals", "%+1"],
+      ...["-of", "csv=p=0", input],
+    ],
+    { maxBuffer: 16 * 1024 * 1024, ...(signal ? { signal } : {}) },
+  );
+  const times = stdout.split("\n").map(Number.parseFloat).filter(Number.isFinite);
+  return Math.max(0, -Math.min(0, ...times));
 }
 
 /** Lists the video packets that are read when one seeks to `from`, up to `to` or the end. */
@@ -500,10 +552,11 @@ export function scaleFilters(targets: readonly TranscodeTarget[]): string {
   return `split=${targets.length}${splits};${scales.join(";")}`;
 }
 
+// Fills gaps in the sound, so it stays in step with the picture.
+export const AUDIO_FILTER = "aresample=async=1:first_pts=0";
 export const audioEncoderArgs: readonly string[] = [
   ...["-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000"],
-  // Fills gaps in the sound, so it stays in step with the picture.
-  ...["-af", "aresample=async=1:first_pts=0"],
+  ...["-af", AUDIO_FILTER],
 ];
 
 export function toEncodedFiles(
@@ -625,20 +678,10 @@ function parseMediaPlaylist(playlist: string): { header: string[]; segments: Pla
 
 const SEGMENT_UPLOAD_CONCURRENCY = 6;
 
-/**
- * Cuts a clean rendition into 6-second MPEG-TS segments and encrypts each one with AES-128-CBC.
- * Segments are handed to `onSegment` one by one instead of being collected, so a video of
- * several hours does not have to fit in memory. The playlist template names each key by its
- * index only: the API turns it into a URL for every playback session.
- */
-export async function packageRenditionToHls(params: {
+interface PackagingParams {
   inputPath: string;
   workDir: string;
   name: string;
-  width: number;
-  height: number;
-  frameRate: number;
-  hasAudio: boolean;
   durationSeconds?: number | undefined;
   /** How many segments share a key. 0 uses one key for the whole video. */
   rotationSegments: number;
@@ -647,8 +690,25 @@ export async function packageRenditionToHls(params: {
   onSegment: (filename: string, encryptedBytes: Buffer) => Promise<void>;
   signal?: AbortSignal | undefined;
   onProgress?: ((percent: number) => void | Promise<void>) | undefined;
-}): Promise<PackagedRenditionResult> {
-  const { inputPath, workDir, name, rotationSegments, signal, onProgress } = params;
+}
+
+/**
+ * Cuts a clean file into 6-second MPEG-TS segments and encrypts each one with AES-128-CBC.
+ * Segments are handed to `onSegment` one by one instead of being collected, so a video of
+ * several hours does not have to fit in memory. The playlist template names each key by its
+ * index only: the API turns it into a URL for every playback session.
+ */
+async function packageToHls(
+  params: PackagingParams & {
+    /** Moves the time line by exactly this much. By default FFmpeg makes it start at 0. */
+    offsetSeconds?: number | undefined;
+    /** Shorter segments do not count for the peak bitrate, unless all are. */
+    minPeakSeconds?: number;
+  },
+): Promise<
+  Pick<PackagedRenditionResult, "bandwidth" | "averageBandwidth" | "segments" | "playlistTemplate">
+> {
+  const { inputPath, workDir, name, rotationSegments, offsetSeconds, signal, onProgress } = params;
   await mkdir(workDir, { recursive: true });
   const rawPlaylist = join(workDir, "raw.m3u8");
 
@@ -661,6 +721,9 @@ export async function packageRenditionToHls(params: {
       inputPath,
       "-c",
       "copy",
+      ...(offsetSeconds === undefined
+        ? []
+        : ["-avoid_negative_ts", "disabled", "-output_ts_offset", offsetSeconds.toFixed(6)]),
       "-f",
       "hls",
       "-hls_time",
@@ -718,6 +781,8 @@ export async function packageRenditionToHls(params: {
   let totalBits = 0;
   let totalSeconds = 0;
   let peakBitrate = 0;
+  const { minPeakSeconds = 0 } = params;
+  const hasLongSegment = segments.some((segment) => segment.durationSeconds >= minPeakSeconds);
   for (const [index, segment] of segments.entries()) {
     const keyIndex = keyIndexOf(index);
     if (index === 0 || keyIndex !== keyIndexOf(index - 1)) {
@@ -729,27 +794,45 @@ export async function packageRenditionToHls(params: {
     const bits = sizes[index]! * 8;
     totalBits += bits;
     totalSeconds += segment.durationSeconds;
-    peakBitrate = Math.max(peakBitrate, bits / segment.durationSeconds);
+    if (!hasLongSegment || segment.durationSeconds >= minPeakSeconds) {
+      peakBitrate = Math.max(peakBitrate, bits / segment.durationSeconds);
+    }
   }
   lines.push("#EXT-X-ENDLIST", "");
+
+  return {
+    bandwidth: Math.ceil(peakBitrate),
+    averageBandwidth: Math.ceil(totalBits / totalSeconds),
+    segments: segments.length,
+    playlistTemplate: lines.join("\n"),
+  };
+}
+
+/** Packages a clean rendition, with the sound that is in it. */
+export async function packageRenditionToHls(
+  params: PackagingParams & {
+    width: number;
+    height: number;
+    frameRate: number;
+    hasAudio: boolean;
+  },
+): Promise<PackagedRenditionResult> {
+  const { inputPath, name, width, height, frameRate, signal } = params;
+  const packaged = await packageToHls(params);
 
   const { streams = [] } = await runFfprobe(inputPath, signal);
   const video = streams.find((stream) => stream.codec_type === "video");
   const codecs = [h264CodecString(video?.profile, video?.level)];
   if (params.hasAudio) codecs.push("mp4a.40.2");
-
-  return {
-    name,
-    width: params.width,
-    height: params.height,
-    frameRate: params.frameRate,
-    bandwidth: Math.ceil(peakBitrate),
-    averageBandwidth: Math.ceil(totalBits / totalSeconds),
-    codecs: codecs.join(","),
-    segments: segments.length,
-    playlistTemplate: lines.join("\n"),
-  };
+  return { name, width, height, frameRate, codecs: codecs.join(","), ...packaged };
 }
+
+/** Packages a sound track of its own, on the time line of the packaged renditions. */
+export const packageAudioToHls = (
+  params: PackagingParams & { offsetSeconds: number },
+): ReturnType<typeof packageToHls> =>
+  // Sound is cut anywhere, so the last segment can be a few milliseconds, which are mostly headers.
+  packageToHls({ ...params, minPeakSeconds: 3 });
 
 /** Where the poster comes from: far enough in to skip a black first frame or a title card. */
 const POSTER_POSITION = 0.1;

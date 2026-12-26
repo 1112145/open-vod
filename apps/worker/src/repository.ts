@@ -1,5 +1,6 @@
 import {
   announceVideoEvent,
+  type AudioInput,
   enqueueJob,
   type EnqueueOptions,
   enqueuePackaging,
@@ -8,6 +9,7 @@ import {
   type JobQueueName,
   type JobSender,
   lockVideo,
+  type PackagedAudio,
   type PackagedRendition,
   type RenditionInput,
   type RenditionName,
@@ -273,16 +275,18 @@ export class JobRepository {
     { videoId, version }: VersionRef,
     renditionsPrefix: string,
     renditions: RenditionInput[],
+    audioTracks: AudioInput[],
   ): Promise<void> {
     await this.pool.query(
       `WITH version AS (
          UPDATE video_versions
-         SET renditions_prefix = $3, clean_renditions = $4::jsonb, encoding_plan = NULL
+         SET renditions_prefix = $3, clean_renditions = $4::jsonb,
+           clean_audio_tracks = $5::jsonb, encoding_plan = NULL
          WHERE video_id = $1 AND version = $2
          RETURNING id
        )
        DELETE FROM encoding_chunks WHERE video_version_id IN (SELECT id FROM version)`,
-      [videoId, version, renditionsPrefix, JSON.stringify(renditions)],
+      [videoId, version, renditionsPrefix, JSON.stringify(renditions), JSON.stringify(audioTracks)],
     );
   }
 
@@ -444,15 +448,22 @@ export class JobRepository {
    */
   async publishRenditions(
     { videoId, version }: VersionRef,
-    packaged: { mediaPrefix: string; renditions: PackagedRendition[]; isComplete: boolean },
+    packaged: {
+      mediaPrefix: string;
+      renditions: PackagedRendition[];
+      /** Left out while they are not packaged yet. */
+      audioTracks?: PackagedAudio[];
+      isComplete: boolean;
+    },
   ): Promise<boolean> {
-    const { mediaPrefix, renditions, isComplete } = packaged;
+    const { mediaPrefix, renditions, audioTracks, isComplete } = packaged;
     return withTransaction(this.pool, async (tx) => {
       const video = await lockVideo(tx, videoId);
       if (!video) return false;
       const res = await tx.query<VideoVersionRow>(
         `UPDATE video_versions
          SET media_prefix = $3, renditions = $4::jsonb,
+           audio_tracks = COALESCE($6::jsonb, audio_tracks),
            status = CASE WHEN $5 THEN 'ready' ELSE status END,
            progress = CASE WHEN $5 THEN 100 ELSE progress END,
            error_code = CASE WHEN $5 THEN NULL ELSE error_code END,
@@ -460,7 +471,14 @@ export class JobRepository {
            ready_at = CASE WHEN $5 THEN now() ELSE ready_at END
          WHERE video_id = $1 AND version = $2
          RETURNING *`,
-        [videoId, version, mediaPrefix, JSON.stringify(renditions), isComplete],
+        [
+          videoId,
+          version,
+          mediaPrefix,
+          JSON.stringify(renditions),
+          isComplete,
+          audioTracks ? JSON.stringify(audioTracks) : null,
+        ],
       );
       const row = res.rows[0];
       if (!row) return false;

@@ -95,8 +95,8 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
     const id = uuidv7();
     await withTransaction(pool, async (tx) => {
       await tx.query(
-        `INSERT INTO videos (id, library_id, title, collection_id, external_id, metadata, chapters)
-         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb)`,
+        `INSERT INTO videos (id, library_id, title, collection_id, external_id, metadata, chapters, titles)
+         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::jsonb)`,
         [
           id,
           library.id,
@@ -105,6 +105,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
           body.externalId ?? null,
           JSON.stringify(body.metadata ?? {}),
           JSON.stringify(body.chapters ?? []),
+          JSON.stringify(body.titles ?? {}),
         ],
       );
       await announceVideoEvent(tx, boss, "video.created", { videoId: id });
@@ -128,7 +129,8 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
            collection_id = CASE WHEN $4 THEN $5::uuid ELSE collection_id END,
            external_id = CASE WHEN $6 THEN $7::text ELSE external_id END,
            metadata = COALESCE($8::jsonb, metadata),
-           chapters = COALESCE($9::jsonb, chapters)
+           chapters = COALESCE($9::jsonb, chapters),
+           titles = COALESCE($10::jsonb, titles)
          WHERE id = $1 AND library_id = $2 AND deleted_at IS NULL`,
         [
           id,
@@ -140,6 +142,7 @@ export function createVideoRoutes(services: ApiServices): Hono<ApiHonoEnv> {
           body.externalId ?? null,
           body.metadata ? JSON.stringify(body.metadata) : null,
           body.chapters ? JSON.stringify(body.chapters) : null,
+          body.titles ? JSON.stringify(body.titles) : null,
         ],
       )
       .catch(explainVideoError);

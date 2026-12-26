@@ -16,8 +16,11 @@ import {
 import type { Encoder } from "./encoder.js";
 import {
   extractPosterFrames,
+  packageAudioToHls,
   packageRenditionToHls,
   probeMediaFile,
+  readPackagingOffset,
+  selectAudioTracks,
   selectTranscodeLadder,
   transcodeMediaToRenditions,
 } from "./ffmpeg.js";
@@ -55,6 +58,10 @@ function packets(file: string, stream: "v" | "a"): string[] {
   return out.toString().trim().split("\n").sort();
 }
 
+/** The time of the first sound in a segment, in seconds. */
+const soundStart = (file: string): number =>
+  Math.min(...packets(file, "a").map((packet) => Number.parseInt(packet, 10))) / 90_000;
+
 /** How much the least similar pair of frames has in common, in dB. */
 function worstSimilarity(one: string, other: string): number {
   const { stderr } = spawnSync("ffmpeg", ["-i", one, "-i", other, "-lavfi", "psnr", "-f", "null", "-"]);
@@ -70,6 +77,30 @@ it("cuts the time line at keyframes", () => {
   // The first frame at or after 20 seconds, which is where the encoder puts the keyframe.
   expect(splitTimeline(41, 20, 30_000 / 1001)[1]).toEqual({ startFrame: 600, endFrame: null });
   expect(splitTimeline(12, 20, 25)).toEqual([{ startFrame: 0, endFrame: null }]);
+});
+
+describe("the sound tracks viewers can choose from", () => {
+  const labels = (...tags: { language?: string; title?: string }[]) =>
+    selectAudioTracks(tags.map((entry) => ({ tags: entry }))).map(({ index, label }) => [index, label]);
+
+  it("are those with a language, after the first one", () => {
+    expect(labels({ language: "eng" }, { language: "vie" })).toEqual([[0, "English"], [1, "Tiếng Việt"]]);
+    expect(labels({}, { language: "jpn" })).toEqual([[0, "Original"], [1, "日本語"]]);
+  });
+  it("leave out the microphones of cameras and screen recorders", () => {
+    expect(labels({}, {}, { language: "und", title: "Microphone" })).toEqual([]);
+    expect(labels({ language: "eng" }, { language: "eng" })).toEqual([]);
+  });
+  it("tell two in the same language apart by their title", () => {
+    expect(labels({ language: "eng" }, { language: "eng", title: "Commentary" })).toEqual([
+      [0, "English"],
+      [1, "English (Commentary)"],
+    ]);
+  });
+  it("are none when there is only one", () => {
+    expect(labels({ language: "eng" })).toEqual([]);
+    expect(labels()).toEqual([]);
+  });
 });
 
 /** Runs real media files through FFmpeg. Skipped on machines that do not have it. */
@@ -248,6 +279,68 @@ describe.skipIf(!hasFfmpeg)("media files", () => {
       encoder,
     });
     expect(await probeMediaFile(rendition!.filePath)).toMatchObject({ fps: 60, hasAudio: false });
+  }, 60_000);
+
+  it("packages every language in step with the picture", async () => {
+    ffmpeg(
+      ..."-f lavfi -i testsrc2=size=640x360:rate=30:duration=14".split(" "),
+      ..."-f lavfi -i sine=frequency=440:duration=14 -f lavfi -i sine=frequency=880:duration=10".split(" "),
+      ..."-map 0:v -map 1:a -map 2:a -map 1:a -c:v libx264 -preset ultrafast -pix_fmt yuv420p".split(" "),
+      ..."-c:a aac -metadata:s:a:0 language=eng -metadata:s:a:1 language=vie".split(" "),
+      at("languages.mkv"),
+    );
+    const sourcePath = at("languages.mkv");
+    const probe = await probeMediaFile(sourcePath);
+    expect(probe.audioTracks).toEqual([
+      { index: 0, language: "en", label: "English" },
+      { index: 1, language: "vi", label: "Tiếng Việt" },
+    ]);
+
+    const [rendition] = await transcodeMediaToRenditions({
+      sourcePath,
+      outputDir: at("languages"),
+      probe,
+      encoder,
+    });
+    const dubbed = at("dubbed.m4a");
+    await encodeAudio({
+      sourcePath,
+      outputPath: dubbed,
+      track: 1,
+      durationSeconds: probe.durationSeconds,
+    });
+    const key = randomBytes(16);
+    const firstSoundOf = async (name: string, run: typeof packageAudioToHls | typeof packageRenditionToHls) => {
+      let first: Buffer | undefined;
+      const packaged = await run({
+        ...rendition!,
+        name,
+        inputPath: name === "360p" ? rendition!.filePath : dubbed,
+        workDir: at(`languages-${name}`),
+        rotationSegments: 0,
+        offsetSeconds: await readPackagingOffset(rendition!.filePath),
+        loadContentKeys: async () => [key],
+        onSegment: async (filename, bytes) => {
+          if (filename === "seg_00000.ts") first = bytes;
+        },
+      });
+      const iv = Buffer.from(/IV=0x([0-9a-f]{32})/.exec(packaged.playlistTemplate)![1]!, "hex");
+      const decipher = createDecipheriv("aes-128-cbc", key, iv);
+      const path = at(`first-${name}.ts`);
+      await writeFile(path, Buffer.concat([decipher.update(first!), decipher.final()]));
+      return { time: soundStart(path), packaged };
+    };
+    const inVideo = await firstSoundOf("360p", packageRenditionToHls);
+    const alone = await firstSoundOf("audio-1", packageAudioToHls);
+    // Without the offset it would come 40 milliseconds or more too early.
+    expect(Math.abs(alone.time - inVideo.time)).toBeLessThan(0.002);
+
+    // It is shorter in the source. Silence fills the rest, or players would wait at its end.
+    const seconds = [...alone.packaged.playlistTemplate.matchAll(/#EXTINF:([\d.]+)/g)]
+      .map((match) => Number(match[1]))
+      .reduce((sum, length) => sum + length, 0);
+    expect(seconds).toBeCloseTo(probe.durationSeconds, 0);
+    expect(alone.packaged.bandwidth).toBeLessThan(200_000);
   }, 60_000);
 
   it("takes the poster at 10% of the duration", async () => {

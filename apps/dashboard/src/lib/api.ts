@@ -1,4 +1,5 @@
 import { OpenVodClient, OpenVodError } from "@open-vod/sdk";
+import { serverText } from "./i18n";
 
 type Listener = () => void;
 let onSignedOut: Listener = () => undefined;
@@ -33,7 +34,7 @@ export function apiOf(library: string): OpenVodClient {
 }
 
 export function errorText(error: unknown): string {
-  if (error instanceof OpenVodError) return error.message;
+  if (error instanceof OpenVodError) return serverText(error);
   return error instanceof Error ? error.message : String(error);
 }
 

@@ -3,7 +3,7 @@ import type { JobRow, UploadRow, VideoRow, VideoVersionRow } from "./db/types.js
 import { uuidv7 } from "./id.js";
 import { JOB_PRIORITIES, renditionsTargetPrefix } from "./jobs.js";
 import { enqueueJob, type JobSender } from "./queue.js";
-import type { RenditionInput } from "./schemas.js";
+import type { AudioInput, RenditionInput } from "./schemas.js";
 import { announceVideoEvent } from "./webhooks.js";
 
 export type ProcessingStateErrorCode =
@@ -91,15 +91,15 @@ async function insertVersion(
       | "fps"
       | "has_audio"
     >
-  > & { status: "uploaded" | "processing"; clean_renditions?: RenditionInput[] },
+  > & { status: "uploaded" | "processing"; clean_renditions?: RenditionInput[]; clean_audio_tracks?: AudioInput[] },
 ): Promise<VideoVersionRow> {
   const version = video.latest_version_number + 1;
   const res = await tx.query<VideoVersionRow>(
     `INSERT INTO video_versions
        (id, library_id, video_id, version, status, source_key, source_size_bytes,
         source_content_type, renditions_prefix, clean_renditions, duration_seconds, width, height,
-        fps, has_audio, source_url)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15, $16)
+        fps, has_audio, source_url, clean_audio_tracks)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15, $16, $17::jsonb)
      RETURNING *`,
     [
       uuidv7(),
@@ -118,6 +118,7 @@ async function insertVersion(
       values.fps ?? null,
       values.has_audio ?? null,
       values.source_url ?? null,
+      JSON.stringify(values.clean_audio_tracks ?? []),
     ],
   );
   // A video that viewers can already play stays "ready" while its next version is made.
@@ -220,18 +221,19 @@ export async function enqueuePackaging(
     videoId: string;
     version: number;
     renditions: RenditionInput[];
+    audioTracks: AudioInput[];
     durationSeconds?: number | undefined;
     priority: number;
   },
 ): Promise<void> {
-  const { videoId, version, renditions, durationSeconds, priority } = params;
+  const { videoId, version, renditions, audioTracks, durationSeconds, priority } = params;
   const [smallest, ...larger] = [...renditions].sort((a, b) => a.width * a.height - b.width * b.height);
   const best = larger.at(-1) ?? smallest!;
   await enqueueJob(
     db,
     boss,
     "package",
-    { jobId: uuidv7(), videoId, version, renditions, durationSeconds },
+    { jobId: uuidv7(), videoId, version, renditions, audioTracks, durationSeconds },
     { priority, durationSeconds },
   );
   // Higher priority than its siblings: a poster takes a second and makes the video list useful.
@@ -282,6 +284,7 @@ export async function repackageVideo(
     source_content_type: source.source_content_type,
     renditions_prefix: source.renditions_prefix,
     clean_renditions: source.clean_renditions,
+    clean_audio_tracks: source.clean_audio_tracks,
     duration_seconds: source.duration_seconds,
     width: source.width,
     height: source.height,
@@ -292,6 +295,7 @@ export async function repackageVideo(
     videoId: video.id,
     version: version.version,
     renditions: source.clean_renditions,
+    audioTracks: source.clean_audio_tracks,
     durationSeconds: source.duration_seconds ?? undefined,
     priority,
   });
@@ -351,6 +355,7 @@ export async function retryProcessing(
       videoId: video.id,
       version: version.version,
       renditions: version.clean_renditions,
+      audioTracks: version.clean_audio_tracks,
       durationSeconds: version.duration_seconds ?? undefined,
       priority,
     });

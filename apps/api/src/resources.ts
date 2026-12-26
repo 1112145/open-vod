@@ -215,6 +215,7 @@ export function videoResource(
   return {
     id: video.id,
     title: video.title,
+    titles: video.titles,
     status: video.status,
     progress: video.progress,
     error: video.error_code
@@ -225,6 +226,7 @@ export function videoResource(
     metadata: video.metadata,
     chapters: video.chapters,
     captions: video.captions,
+    audioTracks: (current?.audio_tracks ?? []).map(({ language, label }) => ({ language, label })),
     durationSeconds: video.duration_seconds,
     width: video.width,
     height: video.height,

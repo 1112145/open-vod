@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { matchLanguage } from "./captions.js";
+import { pickAudioTrack } from "./audio.js";
 import { chapterAt } from "./chapters.js";
 import { createEngine, isIos } from "./engine.js";
 import { pickLanguage } from "./i18n.js";
+import { matchLanguage, pickTitle } from "./languages.js";
 import { createWatchClock } from "./progress.js";
 import { createResumeStore } from "./resume.js";
 import { readEmbedRequest, refreshDelay } from "./session.js";
@@ -28,7 +29,11 @@ describe("a video that stands still", () => {
   const video = { canPlayType: () => "", HAVE_FUTURE_DATA: 3, readyState: 3, currentTime: 5 };
   const onError = vi.fn();
   const session = { manifestUrl: "/master.m3u8", segmentQuery: null, expiresAt: "" };
-  createEngine(video as never, session, { onQualities: () => undefined, onError });
+  createEngine(video as never, session, {
+    onQualities: () => undefined,
+    onAudioTracks: () => undefined,
+    onError,
+  });
   const reportStall = () => hlsListeners.get("error")!("error", { details: "stalled", fatal: false });
 
   it("is moved on when it has what it needs to play", () => {
@@ -116,6 +121,27 @@ describe("seek previews", () => {
     expect(parsePreviews(vtt)).toEqual([
       { start: 3610, end: 3614.5, url: "https://m.example.com/s.jpg?a=b", x: 160, y: 90, width: 160, height: 90 },
     ]);
+  });
+});
+
+describe("languages", () => {
+  const tracks = [
+    { index: 0, language: "en", label: "English" },
+    { index: 1, language: "vi", label: "Tiếng Việt" },
+  ];
+  it("starts with the sound the viewer chose before, then the one the page asks for", () => {
+    const pick = (chosen: string | null, requested: string | null) =>
+      pickAudioTrack(tracks, { chosen, requested })?.index;
+    expect(pick("vi", "en")).toBe(1);
+    expect(pick(null, "vi-VN")).toBe(1);
+    expect(pick("ja", null)).toBeUndefined();
+    expect(pick(null, null)).toBeUndefined();
+  });
+  it("shows the title in the language of the viewer", () => {
+    const video = { title: "Introduction", titles: { vi: "Giới thiệu" } };
+    expect(pickTitle(video, "vi-VN")).toBe("Giới thiệu");
+    expect(pickTitle(video, "en")).toBe("Introduction");
+    expect(pickTitle(video, undefined)).toBe("Introduction");
   });
 });
 

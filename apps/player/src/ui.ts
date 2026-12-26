@@ -1,7 +1,9 @@
-import { attachCaptions, captionChoice, type CaptionSource, matchLanguage } from "./captions.js";
+import { audioChoice } from "./audio.js";
+import { attachCaptions, captionChoice, type CaptionSource } from "./captions.js";
 import { attachChapterMarks, type Chapter, chapterAt } from "./chapters.js";
-import type { Quality } from "./engine.js";
+import type { AudioTrack, Quality } from "./engine.js";
 import type { Messages } from "./i18n.js";
+import { matchLanguage } from "./languages.js";
 import { attachPreviews } from "./previews.js";
 import { formatTime } from "./time.js";
 
@@ -158,11 +160,14 @@ export interface PlayerUiOptions {
   onPlay: () => void;
   onSeek: (seconds: number) => void;
   onQuality: (index: number | null) => void;
+  onAudioTrack: (index: number) => void;
 }
 
 /** The controls over the video. Keeps no state of its own: the video element is the truth. */
 export class PlayerUi {
   private readonly quality: ChoiceMenu<number | null>;
+  private readonly audio: ChoiceMenu<number>;
+  private audioTracks: AudioTrack[] = [];
   private readonly spinner = document.createElement("div");
   private readonly bigPlay: HTMLButtonElement;
   private readonly controls = document.createElement("div");
@@ -230,6 +235,16 @@ export class PlayerUi {
       options.onQuality,
     );
     this.quality.root.hidden = true;
+    this.audio = new ChoiceMenu<number>(
+      messages.audio,
+      0,
+      ({ value, label }) => this.audioTracks[value]?.language?.split("-")[0]!.toUpperCase() ?? label,
+      (index) => {
+        audioChoice.save(this.audioTracks[index]?.language ?? null);
+        options.onAudioTrack(index);
+      },
+    );
+    this.audio.root.hidden = true;
 
     const languages = options.captions.map(({ language }) => language);
     const captions = attachCaptions({ root, video, sources: options.captions });
@@ -268,7 +283,7 @@ export class PlayerUi {
     row.className = "row";
     const spacer = document.createElement("div");
     spacer.className = "spacer";
-    row.append(playButton, mute, volume, time, spacer, captionsMenu.root, speed.root, this.quality.root);
+    row.append(playButton, mute, volume, time, spacer, this.audio.root, captionsMenu.root, speed.root, this.quality.root);
 
     if (options.allowBareVideo && document.pictureInPictureEnabled) {
       const pip = createButton(messages.pictureInPicture);
@@ -380,6 +395,18 @@ export class PlayerUi {
       ...qualities.map(({ index, name }) => ({ value: index, label: name })),
     ]);
     this.quality.root.hidden = qualities.length < 2;
+  }
+
+  setAudioTracks(tracks: AudioTrack[], current: number): void {
+    this.audioTracks = tracks;
+    this.audio.selected = current;
+    this.audio.setItems(
+      tracks.map(({ index, language, label }) => ({
+        value: index,
+        label: language ? label : this.options.messages.originalAudio,
+      })),
+    );
+    this.audio.root.hidden = tracks.length < 2;
   }
 
   private get duration(): number {

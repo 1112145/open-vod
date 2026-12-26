@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { type Encoder, videoEncoderArgs } from "./encoder.js";
 import { ProcessingError } from "./errors.js";
 import {
+  AUDIO_FILTER,
   audioEncoderArgs,
   type EncodedRenditionFile,
   type ProbeResult,
@@ -188,14 +189,24 @@ export async function encodeChunk(
 export async function encodeAudio(params: {
   sourcePath: string;
   outputPath: string;
+  /** Which sound track of the source, counted from 0. */
+  track?: number;
+  /** Makes the sound exactly this long, for a track that is played next to the video. */
+  durationSeconds?: number;
   signal?: AbortSignal | undefined;
 }): Promise<void> {
+  const { sourcePath, outputPath, track = 0, durationSeconds, signal } = params;
+  // Players wait when one of the two ends before the other, so silence fills the rest.
+  const length =
+    durationSeconds === undefined
+      ? []
+      : ["-af", `${AUDIO_FILTER},apad`, "-t", durationSeconds.toFixed(6)];
   await runFfmpegWithProgress(
     [
-      ...["-hide_banner", "-nostdin", "-y", "-i", params.sourcePath, "-map", "0:a:0"],
-      ...["-map_metadata", "-1", "-map_chapters", "-1", ...audioEncoderArgs, params.outputPath],
+      ...["-hide_banner", "-nostdin", "-y", "-i", sourcePath, "-map", `0:a:${track}`],
+      ...["-map_metadata", "-1", "-map_chapters", "-1", ...audioEncoderArgs, ...length, outputPath],
     ],
-    { signal: params.signal },
+    { signal },
   );
 }
 
