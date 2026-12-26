@@ -3,8 +3,8 @@ name: open-vod
 description: Self-hosted video platform with encrypted HLS, signed embeds and a dashboard
 type: application
 # Both follow the release of open-vod. The version of the app is the tag of its images.
-version: 1.0.0-rc.3
-appVersion: 1.0.0-rc.3
+version: 1.0.0-rc.4
+appVersion: 1.0.0-rc.4
 kubeVersion: ">=1.25.0-0"
 home: https://github.com/1112145/open-vod
 sources:
