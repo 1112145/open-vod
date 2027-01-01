@@ -115,7 +115,7 @@ router.beforeEach(async (to) => {
   }
   return true;
 });
-const showTitle = (title: Message): void => void (document.title = `${t(title)} · open-vod`);
+const showTitle = (title: Message): void => void (document.title = `${t(title)} · Open VOD`);
 watch(language, () => showTitle(router.currentRoute.value.meta.title));
 router.afterEach((to) => {
   showTitle(to.meta.title);

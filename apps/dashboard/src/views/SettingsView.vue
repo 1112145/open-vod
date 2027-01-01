@@ -148,7 +148,7 @@ return res.json({ iframe });`;
 </script>
 
 <template>
-  <h1 class="text-2xl font-semibold">{{ t("Settings") }}</h1>
+  <h1 class="page-title">{{ t("Settings") }}</h1>
   <div v-if="library" class="mt-5 max-w-2xl space-y-6">
     <form @submit.prevent="save">
       <Card>

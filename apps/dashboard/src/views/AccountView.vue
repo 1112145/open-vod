@@ -28,7 +28,7 @@ async function change(): Promise<void> {
 </script>
 
 <template>
-  <h1 class="text-2xl font-semibold">{{ t("Your account") }}</h1>
+  <h1 class="page-title">{{ t("Your account") }}</h1>
   <p class="mt-1 text-sm text-muted-foreground">
     {{ user?.email }}<template v-if="user">, {{ t(ROLES[user.role]) }}</template><template v-if="user?.roleManagedBy"> ({{ t("managed by {provider}", { provider: user.roleManagedBy }) }})</template>
   </p>

@@ -36,7 +36,7 @@ const save = () =>
     <Card>
       <CardContent>
         <Field>
-          <FieldLabel for="chapters" class="text-base font-semibold">{{ t("Chapters") }}</FieldLabel>
+          <FieldLabel for="chapters" class="text-[1.1875rem] font-bold">{{ t("Chapters") }}</FieldLabel>
           <Textarea id="chapters" v-model="text" class="min-h-28" placeholder="0:00 Welcome&#10;1:05 Practice" />
           <FieldDescription>{{ t("One per line: the time it begins, then its title. The player marks them on the seek bar.") }}</FieldDescription>
           <div><Button type="submit" variant="outline" :disabled="text === saved">{{ t("Save chapters") }}</Button></div>

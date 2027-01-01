@@ -62,7 +62,7 @@ async function remove(track: Video["captions"][number]): Promise<void> {
             <datalist id="captions-languages">
               <option v-for="tag in SUGGESTED_LANGUAGES" :key="tag" :value="tag">{{ languageName(tag) }}</option>
             </datalist>
-            <Button as="label" variant="outline" class="focus-within:ring-3 focus-within:ring-ring/50" :class="busy || !language.trim() ? 'pointer-events-none opacity-50' : 'cursor-pointer'">
+            <Button as="label" variant="outline" class="focus-within:ring-3 focus-within:ring-ring" :class="busy || !language.trim() ? 'pointer-events-none opacity-50' : 'cursor-pointer'">
               {{ t("Choose file") }}
               <input class="sr-only" type="file" accept=".vtt,.srt,text/vtt" :aria-label="t('Captions file')" :disabled="busy || !language.trim()" @change="upload" />
             </Button>

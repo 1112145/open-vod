@@ -11,6 +11,7 @@
     "lint": "vue-tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource/be-vietnam-pro": "^6.0.2",
     "@lucide/vue": "^1.84.0",
     "@open-vod/sdk": "workspace:*",
     "@uppy/aws-s3": "^5.1.0",

@@ -204,6 +204,7 @@ export const vi = {
   "Looked at embed secrets": "Đã xem mã bí mật nhúng",
   "Looked at the webhook secret": "Đã xem mã bí mật webhook",
   "Made new recovery codes": "Đã tạo mã khôi phục mới",
+  Menu: "Menu",
   "Move here": "Chuyển vào đây",
   "Move to…": "Chuyển đến…",
   "Move {items} to": "Chuyển {items} đến",

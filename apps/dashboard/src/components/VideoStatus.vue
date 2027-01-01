@@ -18,11 +18,11 @@ const LABELS: Record<Video["status"], Message> = {
   deleted: "Deleted",
 };
 const COLORS: Partial<Record<Video["status"], string>> = {
-  uploading: "bg-blue-100 text-blue-800",
-  uploaded: "bg-amber-100 text-amber-900",
-  processing: "bg-amber-100 text-amber-900",
-  ready: "bg-green-100 text-green-800",
-  failed: "bg-red-100 text-red-800",
+  uploading: "bg-amber-200 text-amber-900",
+  uploaded: "bg-amber-200 text-amber-900",
+  processing: "bg-amber-200 text-amber-900",
+  ready: "bg-pine-50 text-pine-900",
+  failed: "bg-red-50 text-red-800",
 };
 
 const localUpload = computed(() => activeUploads.get(props.video.id));

@@ -68,7 +68,7 @@ function state(apiKey: ApiKey): string {
 
 <template>
   <div class="flex items-center justify-between gap-4">
-    <h1 class="text-2xl font-semibold">{{ t("API keys") }}</h1>
+    <h1 class="page-title">{{ t("API keys") }}</h1>
     <Button @click="start"><Plus /> {{ t("Create key") }}</Button>
   </div>
   <p class="mt-1 text-sm text-muted-foreground">
@@ -97,7 +97,7 @@ function state(apiKey: ApiKey): string {
       </TableRow>
     </TableBody>
   </ListTable>
-  <Empty v-else-if="isLoaded" class="mt-5 border">
+  <Empty v-else-if="isLoaded" class="mt-5">
     <EmptyHeader>
       <EmptyMedia variant="icon"><KeyRound /></EmptyMedia>
       <EmptyTitle>{{ t("No API keys yet") }}</EmptyTitle>

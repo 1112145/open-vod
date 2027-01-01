@@ -60,7 +60,7 @@ async function chooseLogo(event: Event): Promise<void> {
             <FieldTitle>{{ t("Logo") }}</FieldTitle>
             <div class="flex flex-wrap items-center gap-2">
               <span v-if="library.logoUrl" class="rounded-md bg-neutral-800 p-2"><img :src="library.logoUrl" alt="Logo" class="max-h-10 max-w-40" /></span>
-              <Button as="label" variant="outline" class="cursor-pointer focus-within:ring-3 focus-within:ring-ring/50">
+              <Button as="label" variant="outline" class="cursor-pointer focus-within:ring-3 focus-within:ring-ring">
                 {{ library.logoUrl ? t("Replace logo") : t("Choose logo") }}
                 <input class="sr-only" type="file" accept="image/png,image/jpeg,image/webp" :aria-label="t('Logo file')" @change="chooseLogo" />
               </Button>

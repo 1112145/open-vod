@@ -138,7 +138,7 @@ async function remove(): Promise<void> {
   <ErrorAlert class="mt-4" :text="error" />
 
   <template v-if="video">
-    <h1 class="mt-1 break-words text-2xl font-semibold">{{ video.title }}</h1>
+    <h1 class="mt-1 break-words page-title">{{ video.title }}</h1>
     <div class="mt-5 grid gap-6 xl:grid-cols-[3fr_2fr]">
       <div class="min-w-0 space-y-6">
         <div class="aspect-video overflow-hidden rounded-lg bg-black">
@@ -236,7 +236,7 @@ async function remove(): Promise<void> {
               <Button size="sm" variant="outline" @click="run(() => cancelUpload(slug, id, localUpload!.fileId))">{{ t("Cancel upload") }}</Button>
             </template>
             <template v-else>
-              <Button v-if="!isProcessing" as="label" size="sm" variant="outline" class="cursor-pointer focus-within:ring-3 focus-within:ring-ring/50">
+              <Button v-if="!isProcessing" as="label" size="sm" variant="outline" class="cursor-pointer focus-within:ring-3 focus-within:ring-ring">
                 {{ video.upload ? t("Continue upload") : video.version !== null ? t("Replace video") : t("Upload file") }}
                 <input class="sr-only" type="file" accept="video/*,.mkv,.mxf,.ts,.mts,.m2ts,.flv" @change="chooseFile" />
               </Button>

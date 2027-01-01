@@ -80,7 +80,9 @@ Given("AUTH_DISABLE_DEFAULT is {string}", function (this: ProviderWorld, value: 
 
 Then("they only see the button {string}", async function (this: ProviderWorld, name: string) {
   await this.page!.getByRole("link", { name }).waitFor();
-  assert.equal(await this.page!.locator("main a, main button, a[href*=providers]").count(), 1);
+  // The buttons for the language, which are always there, are the only ones with a pressed state.
+  const choices = this.page!.locator("main a, main button:not([aria-pressed]), a[href*=providers]");
+  assert.equal(await choices.count(), 1);
   assert.equal(await this.page!.locator("input").count(), 0);
 });
 

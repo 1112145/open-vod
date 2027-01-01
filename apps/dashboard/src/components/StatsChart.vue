@@ -37,12 +37,12 @@ const middle = (index: number): number => ((index + 0.5) / bars.value.length) * 
       :key="item.name"
       type="button"
       :aria-pressed="measure === item.name"
-      class="min-w-0 rounded-md border px-3 py-2 text-left hover:bg-accent aria-pressed:border-foreground"
+      class="min-w-0 rounded-lg border px-3 py-2 text-left hover:bg-accent aria-pressed:border-foreground"
       :data-testid="`total-${item.name}`"
       @click="measure = item.name"
     >
       <span class="block text-xs text-muted-foreground">{{ t(item.label) }}</span>
-      <span class="block truncate text-lg font-semibold sm:text-xl">{{ item.format(totals[item.name]) }}</span>
+      <span class="block truncate text-lg font-bold sm:text-xl">{{ item.format(totals[item.name]) }}</span>
     </button>
   </div>
 

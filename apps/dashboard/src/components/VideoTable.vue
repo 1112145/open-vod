@@ -61,7 +61,7 @@ function toggle(id: string): void {
           <div class="flex items-center gap-3">
             <!-- Inside a row that can be dragged, a link or picture would be dragged on its own. -->
             <RouterLink :to="path(`videos/${video.id}`)" class="shrink-0" draggable="false" tabindex="-1" aria-hidden="true">
-              <img v-if="video.posterUrl" :src="video.posterUrl.webp" alt="" loading="lazy" draggable="false" class="h-10 w-18 rounded bg-black object-contain" />
+              <img v-if="video.posterUrl" :src="video.posterUrl.webp" alt="" loading="lazy" draggable="false" class="h-10 w-18 max-w-none rounded bg-black object-contain" />
               <span v-else class="flex h-10 w-18 items-center justify-center rounded bg-muted"><Film class="size-4 text-muted-foreground" /></span>
             </RouterLink>
             <div class="min-w-32 break-words">
