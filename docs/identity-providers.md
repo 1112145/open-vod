@@ -70,7 +70,7 @@ Each starts with `AUTH_<NAME>_`.
 | `ALLOW_PUBLIC_REGISTRATION` | `false` | See above | Same |
 | `REQUIRE_VERIFIED_EMAIL` | `false` | Refuse everyone whose address the provider has not verified. Turn it on with `ALLOW_PUBLIC_REGISTRATION` if people choose their own address at the provider | Same |
 | `TRUST_EMAIL` | `false` | Count every address as verified. Only for a provider where people cannot choose their own: otherwise anyone could take over an account by entering its address | |
-| `DEFAULT_ROLE` | `editor` | Role name for open registration | `DEFAULT_ROLE_ID`, a role ID |
+| `DEFAULT_ROLE` | `editor` | Role name for open registration: `owner`, `editor`, or `member` for people who see nothing until an owner gives them a role in **Users** | `DEFAULT_ROLE_ID`, a role ID |
 | `ROLE_MAPPING` | | JSON from group name to `owner` or `editor`, or to a role in one library: `{"training-editors":{"library":"training","role":"editor"}}`, with the short name of the library. Roles of several groups add up | Same name, with role IDs |
 | `GROUP_CLAIM_NAME` | `groups` | Claim with the list of groups | Same |
 | `SYNC_USER_INFO` | `false` | Copy name and email address at every sign-in | Same |

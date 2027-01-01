@@ -5,8 +5,9 @@ import {
   type ApiKeyScope,
   ApiKeyScopeSchema,
   type AuthProviderDriver,
-  type LibraryRole,
   LibraryRoleSchema,
+  type Role,
+  RoleSchema,
 } from "../schemas.js";
 
 export const LOCAL_PROVIDER = "local";
@@ -29,7 +30,8 @@ export interface ExternalProviderSettings {
   /** Let anyone the provider knows get an account with `defaultRole`. */
   allowPublicRegistration: boolean;
   requireVerifiedEmail: boolean;
-  defaultRole: LibraryRole;
+  /** As a "member" they see nothing until an owner gives them a role in a library. */
+  defaultRole: Role;
   /** Group name to what it grants. Null means roles are managed in the dashboard. */
   roleMapping: RoleMapping | null;
   groupClaimName: string;
@@ -143,12 +145,12 @@ function readBoolean(name: string, raw: string | undefined, fallback: boolean): 
   throw new Error(`${name} must be "true" or "false"`);
 }
 
-function readRole(name: string, raw: string | undefined, fallback: LibraryRole): LibraryRole {
+function readRole(name: string, raw: string | undefined, fallback: Role): Role {
   const value = raw?.trim();
   if (!value) return fallback;
-  const parsed = LibraryRoleSchema.safeParse(value);
+  const parsed = RoleSchema.safeParse(value);
   if (!parsed.success) {
-    throw new Error(`${name} must be a role name: ${LibraryRoleSchema.options.join(" or ")}`);
+    throw new Error(`${name} must be a role name: ${RoleSchema.options.join(", ")}`);
   }
   return parsed.data;
 }

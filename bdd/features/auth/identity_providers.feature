@@ -51,6 +51,14 @@ Feature: Identity providers
     When a person signs in through "company" for the first time
     Then an account with the role "editor" is created for them
 
+  @v1.0
+  Scenario: Open registration without access until an owner grants it
+    Given the provider "company" has no role mapping
+    And it allows public registration with the default role "member"
+    When a person signs in through "company" for the first time
+    Then an account with the role "member" is created for them
+    And the dashboard tells them to ask an owner for a role in a library
+
   @v0.1
   Scenario Outline: Without a mapping or open registration, only invited people get in
     Given the provider "company" has no role mapping and does not allow public registration
