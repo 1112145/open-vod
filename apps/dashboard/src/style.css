@@ -1,3 +1,7 @@
+@import "@fontsource/be-vietnam-pro/400.css";
+@import "@fontsource/be-vietnam-pro/500.css";
+@import "@fontsource/be-vietnam-pro/600.css";
+@import "@fontsource/be-vietnam-pro/700.css";
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "vue-sonner/style.css";
@@ -5,7 +9,31 @@
 /* There is one, light theme. Without this, components turn partly dark along with the computer. */
 @custom-variant dark (&:is(.dark *));
 
+@theme {
+  --font-sans: "Be Vietnam Pro", "Segoe UI", sans-serif;
+
+  /* The sidebar, and what is well. */
+  --color-pine-50: #ddefea;
+  --color-pine-100: #cfe8e1;
+  --color-pine-200: #b5d0c9;
+  --color-pine-500: #2b5b53;
+  --color-pine-600: #12695c;
+  --color-pine-700: #0e574c;
+  --color-pine-900: #0c3b34;
+
+  /* Tailwind's names for a warmer yellow and red. */
+  --color-amber-50: #fff4e4;
+  --color-amber-200: #ffe3bd;
+  --color-amber-300: #ffd6a1;
+  --color-amber-400: #ffb45e;
+  --color-amber-700: #96590f;
+  --color-amber-900: #6b3f08;
+  --color-red-50: #fbeae4;
+  --color-red-800: #852d16;
+}
+
 @theme inline {
+  --color-ground: var(--ground);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -13,6 +41,7 @@
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
@@ -33,27 +62,30 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.141 0.005 285.823);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.141 0.005 285.823);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.141 0.005 285.823);
-  --primary: oklch(0.21 0.006 285.885);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.967 0.001 286.375);
-  --secondary-foreground: oklch(0.21 0.006 285.885);
-  --muted: oklch(0.967 0.001 286.375);
-  --muted-foreground: oklch(0.552 0.016 285.938);
-  --accent: oklch(0.967 0.001 286.375);
-  --accent-foreground: oklch(0.21 0.006 285.885);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.92 0.004 286.32);
-  --input: oklch(0.92 0.004 286.32);
-  --ring: oklch(0.705 0.015 286.067);
-  --chart: #257de0;
-  --radius: 0.5rem;
+  /* Behind the cards. */
+  --ground: #f3f6f4;
+  --background: #fff;
+  --foreground: #10241f;
+  --card: #fff;
+  --card-foreground: #10241f;
+  --popover: #fff;
+  --popover-foreground: #10241f;
+  --primary: #1c0a02;
+  --primary-hover: #3a2317;
+  --primary-foreground: #fff;
+  --secondary: #e3eae7;
+  --secondary-foreground: #33443f;
+  --muted: #edf2f0;
+  --muted-foreground: #51635e;
+  --accent: #edf2f0;
+  --accent-foreground: #10241f;
+  --destructive: #a33a1e;
+  --destructive-foreground: #fff;
+  --border: #e3eae7;
+  --input: #a9bdb6;
+  --ring: #ffb45e;
+  --chart: #12695c;
+  --radius: 0.75rem;
 }
 
 @layer base {
@@ -61,6 +93,12 @@
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-ground text-foreground;
+  }
+}
+
+@layer components {
+  .page-title {
+    @apply text-[1.75rem] leading-tight font-bold tracking-[-0.02em] wrap-anywhere md:text-[2rem];
   }
 }

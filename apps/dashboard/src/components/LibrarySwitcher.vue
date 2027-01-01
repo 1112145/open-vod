@@ -24,11 +24,11 @@ function switchTo(slug: string): void {
 </script>
 
 <template>
-  <div v-if="isNeeded" class="flex shrink-0 items-center gap-1 md:mb-2 md:*:data-[slot=native-select-wrapper]:flex-1">
-    <NativeSelect class="w-36 font-medium md:w-full" :aria-label="t('Library')" :model-value="current" @update:model-value="switchTo(String($event))">
+  <div v-if="isNeeded" class="flex shrink-0 items-center gap-1 *:data-[slot=native-select-wrapper]:flex-1">
+    <NativeSelect class="h-11 border-transparent font-semibold text-foreground" :aria-label="t('Library')" :model-value="current" @update:model-value="switchTo(String($event))">
       <NativeSelectOption v-for="library in libraries" :key="library.id" :value="library.slug">{{ library.name }}</NativeSelectOption>
     </NativeSelect>
-    <Button v-if="isOwner" variant="ghost" size="icon" :aria-label="t('Add a library')" :title="t('Add a library')" @click="adding = true"><Plus /></Button>
+    <Button v-if="isOwner" variant="ghost" size="icon" class="text-pine-50 hover:bg-pine-700 hover:text-white" :aria-label="t('Add a library')" :title="t('Add a library')" @click="adding = true"><Plus /></Button>
     <NewLibraryDialog v-model:open="adding" />
   </div>
 </template>

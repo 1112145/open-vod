@@ -47,7 +47,7 @@ function submit(): void {
           :style="{ paddingLeft: `${0.5 + place.depth * 1.25}rem` }"
         >
           <RadioGroupItem :value="place.id" />
-          <component :is="place.icon" class="size-4 shrink-0" :class="place.icon === Folder && 'fill-amber-300 text-amber-600'" />
+          <component :is="place.icon" class="size-4 shrink-0" :class="place.icon === Folder && 'fill-amber-300 text-amber-700'" />
           <span class="min-w-0 break-words leading-normal">{{ place.name }}</span>
         </Label>
       </RadioGroup>

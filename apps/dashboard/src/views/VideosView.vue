@@ -288,13 +288,13 @@ async function remove(collection: Collection): Promise<void> {
     <CollectionPath v-if="opened" class="mb-1" :collections="collections" :id="opened.parentId" :link-attrs="dropTarget" />
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex min-w-0 items-center gap-1">
-        <h1 class="min-w-0 break-words text-2xl font-semibold">{{ opened?.name ?? t("Videos") }}</h1>
+        <h1 class="min-w-0 break-words page-title">{{ opened?.name ?? t("Videos") }}</h1>
         <CollectionMenu v-if="opened" :name="opened.name" @rename="openNaming(opened)" @move="openMoving([placedCollection(opened)])" @remove="remove(opened)" />
       </div>
       <div class="flex flex-wrap gap-2">
         <Button v-if="!isFlat && !isMissing" variant="outline" @click="openNaming()"><FolderPlus /> {{ t("New collection") }}</Button>
         <Button variant="outline" @click="isImporting = true"><Link /> {{ t("Add from an address") }}</Button>
-        <Button as="label" class="cursor-pointer focus-within:ring-3 focus-within:ring-ring/50 max-sm:order-first">
+        <Button as="label" class="cursor-pointer focus-within:ring-3 focus-within:ring-ring max-sm:order-first">
           <Upload /> {{ t("Upload") }}
           <input class="sr-only" type="file" multiple accept="video/*,.mkv,.mxf,.ts,.mts,.m2ts,.flv" :aria-label="t('Upload videos')" @change="pick" />
         </Button>
@@ -327,7 +327,7 @@ async function remove(collection: Collection): Promise<void> {
         <NativeSelectOption value="failed">{{ t("Failed") }}</NativeSelectOption>
         <NativeSelectOption value="created">{{ t("No file yet") }}</NativeSelectOption>
       </NativeSelect>
-      <ToggleGroup v-if="collections.length" type="single" variant="outline" class="sm:ml-auto" :aria-label="t('Show as')" :model-value="isFlat ? 'all' : 'collections'" @update:model-value="showAs">
+      <ToggleGroup v-if="collections.length" type="single" :spacing="1" class="rounded-lg bg-secondary p-1 sm:ml-auto" :aria-label="t('Show as')" :model-value="isFlat ? 'all' : 'collections'" @update:model-value="showAs">
         <ToggleGroupItem value="collections"><Folder class="max-sm:hidden" /> {{ t("Collections") }}</ToggleGroupItem>
         <ToggleGroupItem value="all"><List class="max-sm:hidden" /> {{ t("All videos") }}</ToggleGroupItem>
       </ToggleGroup>
@@ -340,19 +340,18 @@ async function remove(collection: Collection): Promise<void> {
         v-for="folder in folders"
         :key="folder.id"
         as="li"
-        variant="outline"
         size="sm"
-        class="relative flex-nowrap bg-card shadow-xs hover:bg-accent data-over:border-primary data-over:bg-accent data-over:ring-2 data-over:ring-primary"
+        class="relative flex-nowrap rounded-xl bg-card hover:shadow-[0_6px_20px_rgb(12_59_52/0.12)] data-over:border-primary data-over:bg-accent data-over:ring-2 data-over:ring-primary"
         data-testid="collection"
         draggable="true"
         v-bind="dropTarget(folder.id)"
         @dragstart="drag($event, [placedCollection(folder)])"
       >
-        <ItemMedia class="!translate-y-0 !self-center"><Folder class="size-8 fill-amber-300 text-amber-600" /></ItemMedia>
+        <ItemMedia class="!translate-y-0 !self-center"><Folder class="size-8 fill-amber-300 text-amber-700" /></ItemMedia>
         <ItemContent class="min-w-0 gap-0">
           <ItemTitle class="w-full">
             <!-- The link covers the whole tile, except for the menu. -->
-            <RouterLink :to="path(collectionPage(folder.id))" class="min-w-0 truncate outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-3 focus-visible:after:ring-ring/50" draggable="false" :title="folder.name">{{ folder.name }}</RouterLink>
+            <RouterLink :to="path(collectionPage(folder.id))" class="min-w-0 truncate outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring" draggable="false" :title="folder.name">{{ folder.name }}</RouterLink>
           </ItemTitle>
           <ItemDescription class="text-xs">{{ contentsOf(collections, folder).join(" · ") || t("Empty") }}</ItemDescription>
         </ItemContent>
@@ -374,7 +373,7 @@ async function remove(collection: Collection): Promise<void> {
     />
     <div v-if="hasMore" class="mt-4 text-center"><Button variant="outline" @click="loadMore">{{ t("Show more") }}</Button></div>
 
-    <Empty v-if="videos?.length === 0 && !folders.length" class="mt-4 border">
+    <Empty v-if="videos?.length === 0 && !folders.length" class="mt-4">
       <EmptyHeader v-if="isMissing">
         <EmptyTitle>{{ t("This collection does not exist any more") }}</EmptyTitle>
         <EmptyDescription><RouterLink :to="path('videos')">{{ t("Go to the top level") }}</RouterLink></EmptyDescription>
@@ -392,8 +391,8 @@ async function remove(collection: Collection): Promise<void> {
     <p v-else-if="videos && !isFlat" class="mt-4 text-center text-xs text-muted-foreground pointer-coarse:hidden">{{ t("Drop video files here to upload them") }}<template v-if="folders.length">{{ t(", or drag videos onto a collection to move them") }}</template>.</p>
 
     <!-- At the bottom of the window, so that the list does not jump under the pointer. -->
-    <div v-if="selectedVideos.length" class="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center md:left-56">
-      <div class="pointer-events-auto flex items-center gap-2 rounded-lg border bg-popover py-2 pr-2 pl-4 text-sm shadow-lg" role="region" :aria-label="t('Selected videos')">
+    <div v-if="selectedVideos.length" class="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center md:left-58">
+      <div class="pointer-events-auto flex items-center gap-2 rounded-xl bg-popover py-2 pr-2 pl-4 text-sm shadow-lg" role="region" :aria-label="t('Selected videos')">
         <span class="mr-2 font-medium">{{ t("{count} selected", { count: selectedVideos.length }) }}</span>
         <Button size="sm" @click="openMoving(selectedVideos.map(placedVideo))">{{ t("Move to…") }}</Button>
         <Button size="sm" variant="ghost" @click="selected = []">{{ t("Clear") }}</Button>

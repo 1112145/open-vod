@@ -138,7 +138,7 @@ async function revoke(invitation: Invitation): Promise<void> {
 
 <template>
   <div class="flex items-center justify-between gap-4">
-    <h1 class="text-2xl font-semibold">{{ t("Users") }}</h1>
+    <h1 class="page-title">{{ t("Users") }}</h1>
     <Button @click="startInvitation"><UserPlus /> {{ t("Add user") }}</Button>
   </div>
   <p class="mt-1 text-sm text-muted-foreground">
@@ -184,7 +184,7 @@ async function revoke(invitation: Invitation): Promise<void> {
   </Field>
 
   <template v-if="invitations.length">
-    <h2 class="mt-8 font-medium">{{ t("Open invitations") }}</h2>
+    <h2 class="mt-8 text-[1.1875rem] font-bold">{{ t("Open invitations") }}</h2>
     <ListTable class="mt-3">
       <TableHeader>
         <TableRow>

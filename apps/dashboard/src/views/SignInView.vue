@@ -81,10 +81,10 @@ async function submit(): Promise<void> {
 <template>
   <SecondStep v-if="challenge" :challenge="challenge" @done="enter" />
   <template v-else>
-    <h1 class="text-xl font-semibold">{{ t("Sign in to open-vod") }}</h1>
+    <h1 class="page-title">{{ t("Sign in to open-vod") }}</h1>
     <ErrorAlert class="mt-4" :text="error" />
 
-    <section v-if="options?.needsFirstOwner" class="mt-4 rounded-md border p-3 text-sm" data-testid="first-owner">
+    <section v-if="options?.needsFirstOwner" class="mt-4 rounded-lg bg-card p-4 text-sm" data-testid="first-owner">
       <h2 class="font-medium">{{ t("This instance has no owner yet") }}</h2>
       <template v-if="options.local">
         <p class="mt-2">{{ t("Create the first owner on the server, then open the link it prints:") }}</p>

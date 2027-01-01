@@ -23,7 +23,7 @@ Then("the dashboard is in {word}", async function (this: OpenVodWorld, language:
 When(
   "I choose {string} as the language of the dashboard",
   async function (this: OpenVodWorld, name: string) {
-    await this.page!.getByLabel("Display in").selectOption({ label: name });
+    await this.page!.getByRole("group", { name: "Display in" }).getByRole("button", { name }).click();
   },
 );
 

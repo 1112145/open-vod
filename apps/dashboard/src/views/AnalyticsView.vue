@@ -42,7 +42,7 @@ watch([days, sort], load, { immediate: true });
 <template>
   <div class="flex flex-wrap items-end justify-between gap-3">
     <div>
-      <h1 class="text-2xl font-semibold">{{ t("Analytics") }}</h1>
+      <h1 class="page-title">{{ t("Analytics") }}</h1>
       <p class="mt-1 text-sm text-muted-foreground">{{ t("A view counts when a video starts to play. Days are in UTC.") }}</p>
     </div>
     <NativeSelect v-model="days" :aria-label="t('Period')">
@@ -69,7 +69,7 @@ watch([days, sort], load, { immediate: true });
         </TableRow>
       </TableBody>
     </ListTable>
-    <Empty v-else class="mt-6 border">
+    <Empty v-else class="mt-6">
       <EmptyHeader>
         <EmptyMedia variant="icon"><ChartColumn /></EmptyMedia>
         <EmptyTitle>{{ t("Nobody watched a video in this time") }}</EmptyTitle>

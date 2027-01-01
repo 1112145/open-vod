@@ -83,7 +83,7 @@ async function submit(): Promise<void> {
 <template>
   <SecondStep v-if="challenge" :challenge="challenge" @done="enter" />
   <template v-else>
-    <h1 class="text-xl font-semibold">{{ link ? title : "open-vod" }}</h1>
+    <h1 class="page-title">{{ link ? title : "open-vod" }}</h1>
     <ErrorAlert class="mt-4" :text="error" />
     <template v-if="link">
       <p class="mt-2 text-sm text-muted-foreground">

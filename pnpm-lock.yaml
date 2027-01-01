@@ -60,6 +60,9 @@ importers:
 
   apps/dashboard:
     dependencies:
+      '@fontsource/be-vietnam-pro':
+        specifier: ^6.0.2
+        version: 6.0.2
       '@lucide/vue':
         specifier: ^1.84.0
         version: 1.84.0(vue@3.5.46(typescript@5.9.3))
@@ -658,6 +661,9 @@ packages:
     resolution: {integrity: sha512-043dyEKD9TDSfz080YH2vobubgg+NIo/9Fw4RAl7sEMpD8Am1DNrrSTl/GpMBjyGHoD/FbJY2QLawY+HSQsEIA==}
     peerDependencies:
       vue: '>=3.3.0'
+
+  '@fontsource/be-vietnam-pro@6.0.2':
+    resolution: {integrity: sha512-eZ4w4YpvGqlxqKiiK766amug8Mu0toppQBQcD+UQagvqO2hO5ncgiQ7Ai09V5WMDSQNihBj8y3xDkNBRzaHPjQ==}
 
   '@hono/node-server@2.1.11':
     resolution: {integrity: sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog==}
@@ -2797,6 +2803,8 @@ snapshots:
       '@floating-ui/dom': 1.8.0
       '@floating-ui/utils': 0.2.12
       vue: 3.5.46(typescript@5.9.3)
+
+  '@fontsource/be-vietnam-pro@6.0.2': {}
 
   '@hono/node-server@2.1.11(hono@4.13.23)':
     dependencies:

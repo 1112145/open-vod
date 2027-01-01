@@ -104,7 +104,7 @@ function detailLines(details: Record<string, unknown>): string[] {
 </script>
 
 <template>
-  <h1 class="text-2xl font-semibold">{{ t("Audit log") }}</h1>
+  <h1 class="page-title">{{ t("Audit log") }}</h1>
   <p class="mt-1 text-sm text-muted-foreground">{{ t("Who did what in this instance, from where and when. Entries cannot be changed.") }}</p>
 
   <form class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4" @submit.prevent="load()">
@@ -155,7 +155,7 @@ function detailLines(details: Record<string, unknown>): string[] {
       </TableRow>
     </TableBody>
   </ListTable>
-  <Empty v-else-if="loaded" class="mt-5 border">
+  <Empty v-else-if="loaded" class="mt-5">
     <EmptyHeader>
       <EmptyMedia variant="icon"><Search /></EmptyMedia>
       <EmptyTitle>{{ t("Nothing matches") }}</EmptyTitle>

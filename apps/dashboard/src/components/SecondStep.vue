@@ -43,7 +43,7 @@ async function verify(): Promise<void> {
 </script>
 
 <template>
-  <h1 class="text-xl font-semibold">{{ challenge.twoFactor === "setup" ? t("Set up two-factor authentication") : t("Enter your code") }}</h1>
+  <h1 class="page-title">{{ challenge.twoFactor === "setup" ? t("Set up two-factor authentication") : t("Enter your code") }}</h1>
   <ErrorAlert class="mt-4" :text="error" />
   <div v-if="challenge.twoFactor === 'setup'" class="mt-4">
     <p class="mb-4 text-sm text-muted-foreground">{{ t("An owner requires it for everyone who signs in with a password.") }}</p>

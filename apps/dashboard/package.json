@@ -1,6 +1,6 @@
 {
   "name": "@open-vod/dashboard",
-  "version": "1.0.0-rc.5",
+  "version": "1.0.0-rc.6",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -11,6 +11,7 @@
     "lint": "vue-tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource/be-vietnam-pro": "^6.0.2",
     "@lucide/vue": "^1.84.0",
     "@open-vod/sdk": "workspace:*",
     "@uppy/aws-s3": "^5.1.0",
