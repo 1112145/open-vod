@@ -54,6 +54,13 @@ describe("parseAuthSettings", () => {
     expect(() => parseAuthSettings({ ...company, ...override })).toThrow(message);
   });
 
+  it("takes every role as the default one", () => {
+    for (const role of ["owner", "editor", "member"]) {
+      const settings = parseAuthSettings({ ...company, AUTH_COMPANY_DEFAULT_ROLE: role });
+      expect(settings.external[0]!.defaultRole).toBe(role);
+    }
+  });
+
   it("reads OAuth 2.0 and header providers", () => {
     const { external } = parseAuthSettings({
       AUTH_PROVIDERS: "github,proxy",

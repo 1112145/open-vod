@@ -215,6 +215,15 @@ Given(
   },
 );
 
+Then(
+  "the dashboard tells them to ask an owner for a role in a library",
+  async function (this: ProviderWorld) {
+    const page = await openDashboard(this, { session: this.outcome.session });
+    await page.getByText("You have no access to a library yet").waitFor();
+    assert.equal(new URL(page.url()).pathname, "/account");
+  },
+);
+
 When(
   "a person signs in through {string} for the first time",
   async function (this: ProviderWorld, name: string) {
