@@ -20,7 +20,7 @@ Feature: Identity providers
   Scenario: Local sign-in can be turned off
     Given AUTH_DISABLE_DEFAULT is "true"
     When someone opens the sign-in page
-    Then they only see the button "Sign in with company"
+    Then they only see the buttons "Sign in with company" and "Sign in with another account"
     And a sign-in with an email and a password through the API is refused
 
   @v0.1
@@ -131,6 +131,12 @@ Feature: Identity providers
     Given "dana@example.com" signed in through "company"
     When they sign out of the dashboard
     Then they are sent to the provider's end-session endpoint
+
+  @v1.0
+  Scenario: Somebody else signs in at a provider that still knows the last person
+    Given "dana@example.com" signed in through "company"
+    When somebody chooses "Sign in with another account" on the sign-in page
+    Then the provider is asked to show its sign-in form again
 
   @v0.2
   Scenario: Access ends soon after the provider disables someone

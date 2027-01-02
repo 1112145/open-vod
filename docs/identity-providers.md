@@ -44,6 +44,8 @@ Someone who already has an account can also use another provider, if that provid
 
 **Sign out** in the dashboard also ends the session at the provider, if it announces an `end_session_endpoint`. Otherwise the next person at the same computer could sign in again without a password.
 
+A provider may still know the browser, for example from another application, and then signs the same person in without asking. **Sign in with another account** on the sign-in page has an OpenID Connect provider show its sign-in form anyway (`prompt=login`).
+
 Somebody who is blocked at the provider cannot sign in any more. To also end sessions that are already open, let the provider issue refresh tokens: most want `offline_access` in the scope, and some a setting of the client.
 
 ```sh

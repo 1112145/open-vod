@@ -13,6 +13,7 @@ Notable changes for people who run or embed open-vod.
 - **Embed code with a size:** the code from the dashboard, the API and the SDK takes the full width and is 600 pixels high. Code that is already on a page keeps its size until you paste the new one.
 - **Size of a library:** the **Videos** page and `GET /v1/library/usage` show how many videos a library has and how big their source files are.
 - **Collections as folders:** the dashboard shows collections like folders. Open them, drag videos and files onto them, and move several videos at once. The search goes through all of them.
+- **Another account:** people can choose **Sign in with another account** on the sign-in page when an OpenID Connect provider still knows somebody else.
 - **Accounts without access:** with `AUTH_<NAME>_DEFAULT_ROLE=member`, everyone at an identity provider can sign in, and sees nothing until an owner gives them a role. See [who gets in](docs/identity-providers.md#who-gets-in).
 - **Fixed:** collections could not be deleted in the dashboard, because the question whether to go on was hidden behind another window. What is in a deleted collection now moves up to where it was; in the API, that is `DELETE /v1/collections/{id}?contents=move_up`.
 - **Changed in the API:** `DELETE /v1/videos/{id}` answers 204 without a body, and `POST /v1/videos/{id}/retry` answers 202. `GET /v1/library/embed-secret` is gone; use `GET /v1/library/embed-secrets`, which lists them all.

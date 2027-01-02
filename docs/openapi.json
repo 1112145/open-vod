@@ -4480,6 +4480,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "prompt",
+            "in": "query",
+            "required": false,
+            "description": "Ask an OpenID Connect provider to show its sign-in form, even if it still knows the browser.",
+            "schema": {
+              "type": "string",
+              "const": "login"
+            }
           }
         ],
         "responses": {

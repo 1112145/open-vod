@@ -60,7 +60,13 @@ export class OpenIdDriver implements AuthDriver {
     return this.configuration;
   }
 
-  async beginSignIn({ callbackUrl }: { callbackUrl: string }): Promise<SignInRedirect> {
+  async beginSignIn({
+    callbackUrl,
+    askAgain = false,
+  }: {
+    callbackUrl: string;
+    askAgain?: boolean;
+  }): Promise<SignInRedirect> {
     const config = await this.getConfiguration();
     const codeVerifier = client.randomPKCECodeVerifier();
     const state = client.randomState();
@@ -72,6 +78,7 @@ export class OpenIdDriver implements AuthDriver {
       code_challenge_method: "S256",
       state,
       nonce,
+      ...(askAgain && { prompt: "login" }),
     });
     return { url: url.href, state: { codeVerifier, state, nonce } };
   }
