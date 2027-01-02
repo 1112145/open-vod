@@ -78,13 +78,16 @@ Given("AUTH_DISABLE_DEFAULT is {string}", function (this: ProviderWorld, value: 
   this.apiEnvOverrides.AUTH_DISABLE_DEFAULT = value;
 });
 
-Then("they only see the button {string}", async function (this: ProviderWorld, name: string) {
-  await this.page!.getByRole("link", { name }).waitFor();
-  // The buttons for the language, which are always there, are the only ones with a pressed state.
-  const choices = this.page!.locator("main a, main button:not([aria-pressed]), a[href*=providers]");
-  assert.equal(await choices.count(), 1);
-  assert.equal(await this.page!.locator("input").count(), 0);
-});
+Then(
+  "they only see the buttons {string} and {string}",
+  async function (this: ProviderWorld, first: string, second: string) {
+    await this.page!.getByRole("link", { name: first }).waitFor();
+    // The buttons for the language, which are always there, are the only ones with a pressed state.
+    const choices = this.page!.locator("main a, main button:not([aria-pressed]), a[href*=providers]");
+    assert.deepEqual(await choices.allInnerTexts(), [first, second]);
+    assert.equal(await this.page!.locator("input").count(), 0);
+  },
+);
 
 Then(
   "a sign-in with an email and a password through the API is refused",

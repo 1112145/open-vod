@@ -743,6 +743,7 @@ Open it in the browser, which is sent on to the provider.
 | Query | Type | |
 | --- | --- | --- |
 | `returnTo` (optional) | string | A path in the dashboard. |
+| `prompt` (optional) | `"login"` | Ask an OpenID Connect provider to show its sign-in form, even if it still knows the browser. |
 
 ### `GET /v1/auth/providers/{name}/callback`
 

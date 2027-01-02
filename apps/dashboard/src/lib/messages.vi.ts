@@ -341,6 +341,7 @@ export const vi = {
   'Sign in below with a provider account whose group is mapped to the role "owner".':
     'Đăng nhập bên dưới bằng tài khoản có nhóm được ánh xạ tới vai trò "owner".',
   "Sign in to open-vod": "Đăng nhập open-vod",
+  "Sign in with another account": "Đăng nhập bằng tài khoản khác",
   "Sign out": "Đăng xuất",
   "Sign-in failed": "Đăng nhập thất bại",
   "Signed in": "Đã đăng nhập",

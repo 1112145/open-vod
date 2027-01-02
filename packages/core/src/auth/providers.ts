@@ -117,7 +117,11 @@ export interface SignInRedirect {
  */
 export interface AuthDriver {
   readonly settings: ExternalProviderSettings;
-  beginSignIn(params: { callbackUrl: string }): Promise<SignInRedirect>;
+  beginSignIn(params: {
+    callbackUrl: string;
+    /** Have the provider ask who it is, even if it still knows the browser. */
+    askAgain?: boolean;
+  }): Promise<SignInRedirect>;
   completeSignIn(params: {
     /** The full URL the provider sent the browser back to. */
     currentUrl: URL;

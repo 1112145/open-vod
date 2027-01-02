@@ -513,7 +513,10 @@ export function createAuthRoutes(services: ApiServices): Hono<ApiHonoEnv> {
       throw new ApiError(404, "provider_not_found", "This sign-in provider is not configured");
     }
     try {
-      const redirect = await driver.beginSignIn({ callbackUrl: callbackUrl(name) });
+      const redirect = await driver.beginSignIn({
+        callbackUrl: callbackUrl(name),
+        askAgain: c.req.query("prompt") === "login",
+      });
       const state: z.infer<typeof SignInStateSchema> = {
         provider: name,
         returnTo: safeReturnPath(c.req.query("returnTo")),

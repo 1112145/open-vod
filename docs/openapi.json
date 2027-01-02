@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "open-vod",
-    "version": "1.0.0-rc.6",
+    "version": "1.0.0-rc.7",
     "description": "Upload videos, manage them and let viewers play them. The guide is in docs/api.md.",
     "license": {
       "name": "AGPL-3.0-only",
@@ -4479,6 +4479,16 @@
             "description": "A path in the dashboard.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "prompt",
+            "in": "query",
+            "required": false,
+            "description": "Ask an OpenID Connect provider to show its sign-in form, even if it still knows the browser.",
+            "schema": {
+              "type": "string",
+              "const": "login"
             }
           }
         ],

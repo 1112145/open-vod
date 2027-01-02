@@ -640,6 +640,10 @@ export const operations: Record<string, Record<string, Operation>> = {
       access: "anyone",
       query: z.object({
         returnTo: z.string().optional().meta({ description: "A path in the dashboard." }),
+        prompt: z.literal("login").optional().meta({
+          description:
+            "Ask an OpenID Connect provider to show its sign-in form, even if it still knows the browser.",
+        }),
       }),
       status: 302,
     },

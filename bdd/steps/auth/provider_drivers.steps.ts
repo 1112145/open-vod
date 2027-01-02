@@ -123,6 +123,20 @@ Then("they are sent to the provider's end-session endpoint", async function (thi
   assert.equal(await isSignedIn(this, this.outcome.session), false);
 });
 
+When(
+  "somebody chooses {string} on the sign-in page",
+  async function (this: DriverWorld, name: string) {
+    const page = await openDashboard(this, { path: "/sign-in" });
+    await page.getByRole("link", { name }).click();
+    await page.getByRole("button", { name: "Sign out" }).waitFor();
+  },
+);
+
+Then("the provider is asked to show its sign-in form again", function (this: DriverWorld) {
+  const prompts = this.provider!.authorizations.map((request) => request.get("prompt"));
+  assert.deepEqual(prompts, [null, "login"]);
+});
+
 Given(
   "{string} signed in through {string} and the provider issued a refresh token",
   async function (this: DriverWorld, email: string, provider: string) {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SignInOptions, SignInResult, User } from "@open-vod/sdk";
+import type { SignInOptions, SignInProvider, SignInResult, User } from "@open-vod/sdk";
 import { onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import ErrorAlert from "@/components/ErrorAlert.vue";
@@ -44,6 +44,10 @@ onMounted(async () => {
     error.value = errorText(cause);
   }
 });
+
+function signInUrl(provider: SignInProvider): string {
+  return `${provider.signInUrl}?returnTo=${encodeURIComponent(returnTo)}`;
+}
 
 async function enter(signedIn: User): Promise<void> {
   user.value = signedIn;
@@ -144,17 +148,16 @@ async function submit(): Promise<void> {
 
     <div v-if="options?.providers.length" class="mt-4 space-y-2">
       <p v-if="options.local && !options.needsFirstOwner" class="text-center text-xs text-muted-foreground">{{ t("or") }}</p>
-      <Button
-        v-for="provider in options.providers"
-        :key="provider.name"
-        as="a"
-        variant="outline"
-        class="w-full"
-        :href="`${provider.signInUrl}?returnTo=${encodeURIComponent(returnTo)}`"
-      >
-        <img v-if="provider.icon?.startsWith('https://')" :src="provider.icon" alt="" class="size-4" />
-        {{ provider.label }}
-      </Button>
+      <template v-for="provider in options.providers" :key="provider.name">
+        <Button as="a" variant="outline" class="w-full" :href="signInUrl(provider)">
+          <img v-if="provider.icon?.startsWith('https://')" :src="provider.icon" alt="" class="size-4" />
+          {{ provider.label }}
+        </Button>
+        <!-- The provider may still know the last person, and lets them in again without asking. -->
+        <Button v-if="provider.driver === 'openid'" as="a" variant="outline" class="w-full" :href="`${signInUrl(provider)}&prompt=login`">
+          {{ t("Sign in with another account") }}
+        </Button>
+      </template>
     </div>
   </template>
 </template>
